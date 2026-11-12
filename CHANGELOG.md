@@ -4,6 +4,13 @@ Notable changes to Pi for Android are documented here. Entries are grouped by re
 
 ## Unreleased
 
+- Model metadata refreshes independently of pi-ai releases: the user-requested provider refresh
+  also fetches models.dev's public catalogue and uses it to fill context/output limits, cost,
+  modalities, the reasoning flag and the model's explicit effort ladder. The result is cached in
+  SQLite with an ETag and restored offline; curated pi-ai values stay authoritative, a failed or
+  aborted refresh keeps the previous overlay, and no per-provider metadata is hand-written.
+- Bump the bundled pi-ai catalogue to 1.5.2 (new models and one more provider) and declare the
+  `pi-mcp` dependency the MCP client always needed, so a clean install still resolves it.
 - The sandbox runtimes answer with structure and honesty: a structured failure report — phase
   (boot / install / execution), the interpreter's own error type and message, and the user-code
   line when a frame proves one — instead of a Pyodide/WebAssembly traceback blob or a JS stack

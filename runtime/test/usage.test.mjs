@@ -67,7 +67,9 @@ test('usageState reports the real model buckets a completed turn recorded', asyn
     const row = state.models[0];
     assert.equal(row.provider, 'faux');
     assert.equal(row.modelId, faux.getModel().id);
-    assert.equal(row.input > 0, true);
+    // pi-ai 1.5's faux provider simulates a prompt cache: the prompt tokens arrive as cacheWrite
+    // with input 0 on the first turn, so the prompt size is the sum, not one field.
+    assert.equal(row.input + row.cacheRead + row.cacheWrite > 0, true);
     assert.equal(row.output > 0, true);
     assert.equal(row.cacheWrite >= 0, true);
     assert.equal(row.cost, 0);

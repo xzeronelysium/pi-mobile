@@ -40,7 +40,7 @@ test('every advertised OAuth provider has a source-reviewed transport entry', as
   const native = fakeNative();
   const host = createPiNative(native.bridge);
   const catalog = await host.providers();
-  assert.equal(catalog.length, 42);
+  assert.equal(catalog.length, 43);
   const withOAuth = catalog.filter(row => row.oauth);
   assert.equal(withOAuth.length, 9);
   for (const row of withOAuth) {
@@ -72,7 +72,7 @@ test('auth status reports configured providers without resolving secrets', async
   await host.init();
   try {
     const before = await host.authState();
-    assert.equal(before.providers.length, 42);
+    assert.equal(before.providers.length, 43);
     assert.deepEqual(before.providers.find(row => row.provider === 'openai'), { provider: 'openai', name: 'OpenAI', configured: false, source: null, type: null, stored: null });
     await host.setKey({ provider: 'openai', apiKey: 'status-key' });
     const after = await host.authState();

@@ -24,6 +24,7 @@ DurableRuntime ── NativeRuntimeHost (WebView)
 - **Android UI** — Kotlin and Jetpack Compose under `app/src/main/java/dev/pi/mobile`.
 - **Runtime source** — JavaScript modules under `runtime/src`.
 - **Runtime bundle** — esbuild produces `app/src/main/assets/native-runtime/runtime.js`, which the app loads locally. The APK includes the generated bundle and the isolated JavaScript sandbox assets.
+- **Model metadata** — pi-ai ships the runnable provider/model catalogue and its API wiring. `catalog-sync.mjs` refreshes the metadata pi-ai does not own (context/output limits, cost, modalities, reasoning and the explicit effort ladder) from models.dev on the user-requested provider refresh; `catalog-store.mjs` caches the overlay in SQLite with its ETag, and `providers.mjs` projects it into the picker rows without replacing curated pi-ai values.
 - **WebView host** — `NativeRuntimeHost` loads the runtime; `DurableRuntime` exposes the UI-facing operations and typed events.
 - **Platform adapters** — Kotlin implements workspace file operations, bounded shell execution and streaming, HTTP transport, SQLite-backed storage, credential protection, and lifecycle cleanup.
 - **Workspace store** — sessions are workspace-bound: each resolved workspace owns a durable SQLite database named from its canonical-path digest, and the app remembers the last conversation separately for each one. Switching workspace opens that workspace's store instead of reusing an app-wide session list.

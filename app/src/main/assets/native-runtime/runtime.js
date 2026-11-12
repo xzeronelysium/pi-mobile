@@ -3067,9 +3067,9 @@ ${value}`);
             redirect: "manual"
           });
           if (!response.ok) {
-            let errorText2 = await response.text(), body2;
+            let errorText3 = await response.text(), body2;
             try {
-              body2 = JSON.parse(errorText2);
+              body2 = JSON.parse(errorText3);
             } catch {
             }
             throw response.status === 400 || response.status === 401 || response.status === 403 ? new OAuthError(response.status, body2, response.headers) : APIError.generate(response.status, body2, `Token exchange failed with status ${response.status}`, response.headers);
@@ -49925,11 +49925,11 @@ ${meanings.join(`
     if (output.stopReason === "error" || output.stopReason === "aborted")
       throw new Error(output.errorMessage || "An unknown error occurred");
   }
-  function isTerminalRateLimitError(errorText2) {
-    return /GoUsageLimitError|FreeUsageLimitError|Monthly usage limit reached|available balance|insufficient_quota|out of budget|quota exceeded|billing/i.test(errorText2);
+  function isTerminalRateLimitError(errorText3) {
+    return /GoUsageLimitError|FreeUsageLimitError|Monthly usage limit reached|available balance|insufficient_quota|out of budget|quota exceeded|billing/i.test(errorText3);
   }
-  function isRetryableError2(status, errorText2) {
-    return status === 429 && isTerminalRateLimitError(errorText2) ? !1 : status === 429 || status === 500 || status === 502 || status === 503 || status === 504 ? !0 : /rate.?limit|overloaded|service.?unavailable|upstream.?connect|connection.?refused/i.test(errorText2);
+  function isRetryableError2(status, errorText3) {
+    return status === 429 && isTerminalRateLimitError(errorText3) ? !1 : status === 429 || status === 500 || status === 502 || status === 503 || status === 504 ? !0 : /rate.?limit|overloaded|service.?unavailable|upstream.?connect|connection.?refused/i.test(errorText3);
   }
   function getRetryAfterDelayMs(headers) {
     let retryAfterMs = headers.get("retry-after-ms");
@@ -50667,13 +50667,13 @@ ${meanings.join(`
                 }
                 if (await options?.onResponse?.({ status: response.status, headers: headersToRecord(response.headers) }, model), response.ok)
                   break;
-                let errorText2 = await response.text();
-                if (attempt < maxRetries && isRetryableError2(response.status, errorText2)) {
+                let errorText3 = await response.text();
+                if (attempt < maxRetries && isRetryableError2(response.status, errorText3)) {
                   let retryAfterDelayMs = getRetryAfterDelayMs(response.headers), delayMs = retryAfterDelayMs === void 0 ? BASE_DELAY_MS * 2 ** attempt : validateRetryDelayMs(retryAfterDelayMs, options);
                   await sleep4(delayMs, options?.signal);
                   continue;
                 }
-                let fakeResponse = new Response(errorText2, {
+                let fakeResponse = new Response(errorText3, {
                   status: response.status,
                   statusText: response.statusText
                 }), info = await parseErrorResponse(fakeResponse);
@@ -73637,6 +73637,130 @@ ${stderr}`);
     ];
   }
 
+  // src/thinking.mjs
+  init_buffer();
+  var THINKING_LEVELS = ["minimal", "low", "medium", "high", "xhigh", "max"];
+
+  // src/catalog-sync.mjs
+  init_buffer();
+  var MODELS_DEV_URL = "https://models.dev/api.json", MAX_CATALOG_BYTES = 12 * 1024 * 1024, PROVIDER_ALIASES = Object.freeze({
+    fireworks: "fireworks-ai",
+    together: "togetherai",
+    "vercel-ai-gateway": "vercel"
+  });
+  function providerAlias(providerId) {
+    return PROVIDER_ALIASES[providerId] ?? providerId;
+  }
+  var finite = (value) => typeof value == "number" && Number.isFinite(value) ? value : void 0, stringsOf = (value) => Array.isArray(value) ? value.filter((entry) => typeof entry == "string") : void 0;
+  function effortLevels(options) {
+    let found = /* @__PURE__ */ new Set();
+    for (let option of Array.isArray(options) ? options : [])
+      if (!(!option || option.type !== "effort" || !Array.isArray(option.values)))
+        for (let value of option.values)
+          value === "none" ? found.add("off") : THINKING_LEVELS.includes(value) && found.add(value);
+    if (found.size !== 0)
+      return ["off", ...THINKING_LEVELS].filter((level) => found.has(level));
+  }
+  function costOf(cost) {
+    if (!cost || typeof cost != "object") return;
+    let input = finite(cost.input), output = finite(cost.output), cacheRead = finite(cost.cache_read), cacheWrite = finite(cost.cache_write), value = {
+      ...input === void 0 ? {} : { input },
+      ...output === void 0 ? {} : { output },
+      ...cacheRead === void 0 ? {} : { cacheRead },
+      ...cacheWrite === void 0 ? {} : { cacheWrite }
+    };
+    return Object.keys(value).length > 0 ? value : void 0;
+  }
+  function projectModelsDev(document, { providerIds } = {}) {
+    let overlay = {};
+    if (!document || typeof document != "object") return overlay;
+    let wanted = Array.isArray(providerIds) ? new Set(providerIds.map(providerAlias)) : void 0;
+    for (let [providerId, provider] of Object.entries(document)) {
+      if (wanted && !wanted.has(providerId)) continue;
+      let models = provider && typeof provider == "object" ? provider.models : void 0;
+      if (!models || typeof models != "object") continue;
+      let entries = {};
+      for (let [modelId, model] of Object.entries(models)) {
+        if (!model || typeof model != "object") continue;
+        let entry = {}, contextWindow = finite(model.limit?.context);
+        contextWindow !== void 0 && (entry.contextWindow = contextWindow);
+        let maxTokens = finite(model.limit?.output);
+        maxTokens !== void 0 && (entry.maxTokens = maxTokens);
+        let cost = costOf(model.cost);
+        cost && (entry.cost = cost);
+        let input = stringsOf(model.modalities?.input);
+        input?.length && (entry.input = input);
+        let output = stringsOf(model.modalities?.output);
+        output?.length && (entry.output = output), typeof model.reasoning == "boolean" && (entry.reasoning = model.reasoning);
+        let levels = effortLevels(model.reasoning_options);
+        levels && (entry.thinkingLevels = levels), Object.keys(entry).length > 0 && (entries[modelId] = entry);
+      }
+      Object.keys(entries).length > 0 && (overlay[providerId] = entries);
+    }
+    return overlay;
+  }
+  function countModels(overlay) {
+    let total = 0;
+    for (let models of Object.values(overlay ?? {})) total += Object.keys(models).length;
+    return total;
+  }
+  var errorText2 = (error) => error instanceof Error ? error.message : String(error);
+  function createCatalogSync({ transport: transport4, store, url = MODELS_DEV_URL, providerIds } = {}) {
+    let overlay = null, meta = { etag: null, fetchedAt: null }, ids = Array.isArray(providerIds) ? [...providerIds] : void 0, snapshot = () => ({
+      providers: overlay ? Object.keys(overlay).length : 0,
+      models: overlay ? countModels(overlay) : 0,
+      fetchedAt: meta.fetchedAt
+    });
+    return {
+      /** Load the persisted overlay; never touches the network. */
+      async restore(signal) {
+        let saved = await store.load(signal);
+        return overlay = saved.overlay, meta = saved.meta, { ...snapshot(), overlay };
+      },
+      /**
+       * Fetch the catalogue and replace the cache. Returns a status rather than throwing: a failed
+       * refresh is a note on the refresh event, not a reason to take the picker's metadata away.
+       */
+      async refresh({ signal, force = !1, allowNetwork = !0 } = {}) {
+        if (!allowNetwork) return { status: "offline", ...snapshot() };
+        let headers = { accept: "application/json" };
+        meta.etag && !force && (headers["if-none-match"] = meta.etag);
+        let response;
+        try {
+          response = await transport4(url, { method: "GET", headers, ...signal ? { signal } : {} });
+        } catch (error) {
+          return { status: signal?.aborted ? "aborted" : "failed", ...snapshot(), error: errorText2(error) };
+        }
+        if (response?.status === 304) return { status: "not-modified", ...snapshot() };
+        if (!response?.ok)
+          return { status: "failed", ...snapshot(), error: `models.dev returned HTTP ${response?.status ?? "unknown"}` };
+        let text3;
+        try {
+          text3 = await response.text();
+        } catch (error) {
+          return { status: "failed", ...snapshot(), error: errorText2(error) };
+        }
+        if (typeof text3 != "string" || text3.length > MAX_CATALOG_BYTES)
+          return { status: "failed", ...snapshot(), error: "models.dev catalogue is too large" };
+        let document;
+        try {
+          document = JSON.parse(text3);
+        } catch {
+          return { status: "failed", ...snapshot(), error: "models.dev catalogue is not valid JSON" };
+        }
+        let next = projectModelsDev(document, { providerIds: ids }), fetchedAt = (/* @__PURE__ */ new Date()).toISOString(), etag = response.headers?.get?.("etag") ?? null;
+        try {
+          await store.save({ overlay: next, etag, fetchedAt, signal });
+        } catch (error) {
+          return { status: "failed", ...snapshot(), error: errorText2(error) };
+        }
+        return overlay = next, meta = { etag, fetchedAt }, { status: "updated", ...snapshot(), overlay };
+      },
+      /** What the last successful restore/refresh knows, for the refresh event. */
+      snapshot
+    };
+  }
+
   // src/providers.mjs
   var OAUTH_MECHANISMS = {
     anthropic: { loopback: !0, loopbackRequired: !1, deviceCode: !1, manualCode: !0 },
@@ -73684,11 +73808,20 @@ ${stderr}`);
       row && Object.assign(row, providerRow(models, provider));
     }
   }
-  var THINKING_LEVELS = ["minimal", "low", "medium", "high", "xhigh", "max"], ALL_LEVELS = ["off", ...THINKING_LEVELS];
+  var ALL_LEVELS = ["off", ...THINKING_LEVELS], catalogOverlay = {};
+  function setCatalogOverlay(overlay) {
+    catalogOverlay = overlay && typeof overlay == "object" ? overlay : {};
+  }
+  function overlayEntry(providerId, modelId) {
+    let entry = (catalogOverlay[providerAlias(providerId)] ?? catalogOverlay[providerId])?.[modelId];
+    return entry && typeof entry == "object" ? entry : void 0;
+  }
+  function withOverlay(row, entry) {
+    return entry && (row.contextWindow === void 0 && entry.contextWindow !== void 0 && (row.contextWindow = entry.contextWindow), row.maxTokens === void 0 && entry.maxTokens !== void 0 && (row.maxTokens = entry.maxTokens), row.cost === void 0 && entry.cost !== void 0 && (row.cost = entry.cost), (!row.input || row.input.length === 0) && Array.isArray(entry.input) && entry.input.length > 0 && (row.input = entry.input), (!row.output || row.output.length === 0) && Array.isArray(entry.output) && entry.output.length > 0 && (row.output = entry.output), entry.reasoning === !0 && (row.reasoning = !0), Array.isArray(entry.thinkingLevels) && entry.thinkingLevels.length > 0 && (row.thinkingLevels = entry.thinkingLevels)), row;
+  }
   function modelRows(list) {
     return list.map((model) => {
-      let levels = model.thinkingLevelMap ? ALL_LEVELS.filter((level) => model.thinkingLevelMap[level] !== null) : void 0;
-      return {
+      let levels = model.thinkingLevelMap ? ALL_LEVELS.filter((level) => model.thinkingLevelMap[level] !== null) : void 0, row = {
         provider: model.provider,
         id: model.id,
         name: model.name ?? model.id,
@@ -73702,6 +73835,7 @@ ${stderr}`);
         ...model.cost && typeof model.cost == "object" ? { cost: model.cost } : {},
         ...levels ? { thinkingLevels: levels } : {}
       };
+      return withOverlay(row, overlayEntry(model.provider, model.id));
     });
   }
   function capabilityRows(catalog) {
@@ -73711,6 +73845,54 @@ ${stderr}`);
       let operations = [];
       return provider.counts.chat > 0 && operations.push("chat"), provider.counts.image > 0 && operations.push("images"), provider.counts.classifier > 0 && operations.push("classify"), provider.deferred && operations.push("deferred"), { id: provider.id, name: provider.name, signIn, operations };
     });
+  }
+
+  // src/catalog-store.mjs
+  init_buffer();
+  function createCatalogStore(database) {
+    let opening, ready = () => opening ??= (async () => {
+      await database.exec("CREATE TABLE IF NOT EXISTS catalog_overlay (provider_id TEXT PRIMARY KEY NOT NULL, payload TEXT NOT NULL, fetched_at TEXT NOT NULL)"), await database.exec("CREATE TABLE IF NOT EXISTS catalog_meta (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)");
+    })().catch((error) => {
+      throw opening = void 0, error;
+    });
+    return {
+      /** The persisted overlay and its validators; an absent cache is an empty overlay. */
+      async load(signal) {
+        signal?.throwIfAborted(), await ready(), signal?.throwIfAborted();
+        let rows = await database.all("SELECT provider_id, payload FROM catalog_overlay"), metaRows = await database.all("SELECT key, value FROM catalog_meta"), overlay = {};
+        for (let row of rows)
+          try {
+            let payload = JSON.parse(row.payload);
+            payload && typeof payload == "object" && (overlay[row.provider_id] = payload);
+          } catch {
+          }
+        let meta = Object.fromEntries(metaRows.map((row) => [row.key, row.value]));
+        return {
+          overlay,
+          meta: { etag: meta.etag || null, fetchedAt: meta.fetchedAt || null }
+        };
+      },
+      /** Replace the cache atomically: the overlay and its validators land in one transaction. */
+      async save({ overlay, etag, fetchedAt, signal }) {
+        signal?.throwIfAborted(), await ready(), signal?.throwIfAborted(), await database.transaction(async (tx) => {
+          await tx.run("DELETE FROM catalog_overlay");
+          for (let [provider, models] of Object.entries(overlay))
+            await tx.run(
+              "INSERT INTO catalog_overlay (provider_id, payload, fetched_at) VALUES (?, ?, ?)",
+              provider,
+              JSON.stringify(models),
+              fetchedAt
+            );
+          await tx.run("INSERT OR REPLACE INTO catalog_meta (key, value) VALUES (?, ?)", "etag", etag ?? ""), await tx.run("INSERT OR REPLACE INTO catalog_meta (key, value) VALUES (?, ?)", "fetchedAt", fetchedAt);
+        });
+      },
+      /** Drop the cache (used when the app decides a stale overlay is worse than none). */
+      async clear(signal) {
+        signal?.throwIfAborted(), await ready(), await database.transaction(async (tx) => {
+          await tx.run("DELETE FROM catalog_overlay"), await tx.run("DELETE FROM catalog_meta");
+        });
+      }
+    };
   }
 
   // src/oauth-flows.mjs
@@ -77542,7 +77724,7 @@ ${stderr}`);
   }
 
   // src/host/providers.mjs
-  function createProviderSurface({ bridge: bridge3, models, credentials, catalog, requireOpen }) {
+  function createProviderSurface({ bridge: bridge3, models, credentials, catalog, catalogSync, requireOpen }) {
     let login = null, providerOf = (id) => {
       let providerId = typeof id == "string" ? id.trim() : "", provider = models.getProviders().find((entry) => entry.id === providerId);
       if (!provider) throw new Error(providerId ? `Unknown provider: ${providerId}` : "Provider required");
@@ -77667,9 +77849,19 @@ ${stderr}`);
         return login = null, bridge3.emit({ type: "auth.finished", provider, cancelled: !0 }), { cancelled: !0, provider };
       },
       async refresh(query = {}) {
-        let controller = new AbortController(), providers = typeof query.provider == "string" && query.provider ? [query.provider] : void 0, result = await models.refresh({ allowNetwork: query.allowNetwork !== !1, force: query.force === !0, ...providers ? { providers } : {}, signal: controller.signal });
-        updateProviderCatalog(models, catalog);
-        let value = { aborted: result.aborted === !0, errors: [...result.errors].map(([id, error]) => ({ id, message: message(error) })) };
+        let controller = new AbortController(), allowNetwork = query.allowNetwork !== !1, force = query.force === !0, providers = typeof query.provider == "string" && query.provider ? [query.provider] : void 0, result = await models.refresh({ allowNetwork, force, ...providers ? { providers } : {}, signal: controller.signal }), catalogResult;
+        allowNetwork ? (catalogResult = await catalogSync.refresh({ signal: controller.signal, force }), catalogResult.overlay && setCatalogOverlay(catalogResult.overlay)) : catalogResult = { status: "offline", ...catalogSync.snapshot() }, updateProviderCatalog(models, catalog);
+        let value = {
+          aborted: result.aborted === !0,
+          errors: [...result.errors].map(([id, error]) => ({ id, message: message(error) })),
+          catalog: {
+            status: catalogResult.status,
+            providers: catalogResult.providers,
+            models: catalogResult.models,
+            fetchedAt: catalogResult.fetchedAt ?? null,
+            ...catalogResult.error ? { error: catalogResult.error } : {}
+          }
+        };
         return bridge3.emit({ type: "refresh", value }), value;
       },
       /** Real image generation through the provider that owns the image model. */
@@ -79738,7 +79930,11 @@ printf ${PROBE_SCRIPT_OUTPUT}
       modelsStore: createModelsStore(database),
       authContext: { env: async () => {
       }, fileExists: async () => !1 }
-    }), transport4), catalog = installProviders(models), registry2 = createRegistry();
+    }), transport4), catalog = installProviders(models), catalogSync = createCatalogSync({
+      transport: transport4,
+      store: createCatalogStore(database),
+      providerIds: catalog.map((row) => row.id)
+    }), registry2 = createRegistry();
     registry2.install({
       name: "coding-tools",
       tools: [createReadTool(), createWriteTool(), createEditTool()]
@@ -79776,7 +79972,7 @@ printf ${PROBE_SCRIPT_OUTPUT}
       requireOpen,
       workspaceRoot: () => state3.workspaceRoot,
       registry: registry2
-    }), providerSurface = createProviderSurface({ bridge: bridge3, models, credentials, catalog, requireOpen }), mcp = createMcpManager({
+    }), providerSurface = createProviderSurface({ bridge: bridge3, models, credentials, catalog, catalogSync, requireOpen }), mcp = createMcpManager({
       call: bridge3.call,
       emit: bridge3.emit,
       registry: registry2,
@@ -79806,6 +80002,12 @@ printf ${PROBE_SCRIPT_OUTPUT}
       return opening || (opening = (async () => {
         let storage = await SqliteStorage.open(database);
         await credentials.load();
+        try {
+          let cached = await catalogSync.restore();
+          setCatalogOverlay(cached.overlay);
+        } catch (error) {
+          bridge3.emit({ type: "error", operation: "models.catalog", message: message(error) });
+        }
         let restored = await models.refresh({ allowNetwork: !1 });
         for (let [provider, error] of restored.errors)
           bridge3.emit({ type: "error", operation: "models.restore", provider, message: message(error) });

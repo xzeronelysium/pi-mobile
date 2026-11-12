@@ -7,6 +7,10 @@
 // capability the host cannot supply is labelled instead of silently failing.
 
 import { builtinProviders } from '@earendil-works/pi-ai/providers/all';
+import { THINKING_LEVELS } from './thinking.mjs';
+import { providerAlias } from './catalog-sync.mjs';
+
+export { THINKING_LEVELS };
 
 /**
  * Per-provider OAuth transport requirements, read from the upstream flows:
@@ -74,12 +78,45 @@ export function updateProviderCatalog(models, catalog) {
   }
 }
 
-/**
- * The ladder of pi thinking levels, lowest first. Used to project a model's `thinkingLevelMap`
- * into the flat list the Model/Effort sheet renders.
- */
-export const THINKING_LEVELS = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 const ALL_LEVELS = ['off', ...THINKING_LEVELS];
+
+/**
+ * The models.dev metadata overlay the picker projection reads. Derived data, replaced wholesale by
+ * the host after a restore or refresh; an empty object means "pi-ai's catalogue only".
+ */
+let catalogOverlay = {};
+
+/** Replace the overlay (host-owned): `{ providerId: { modelId: { ...fields } } }`. */
+export function setCatalogOverlay(overlay) {
+  catalogOverlay = overlay && typeof overlay === 'object' ? overlay : {};
+}
+
+function overlayEntry(providerId, modelId) {
+  const provider = catalogOverlay[providerAlias(providerId)] ?? catalogOverlay[providerId];
+  const entry = provider?.[modelId];
+  return entry && typeof entry === 'object' ? entry : undefined;
+}
+
+/**
+ * Apply the overlay to one project row.
+ *
+ * Missing metadata is filled from models.dev; metadata pi-ai already publishes is kept, because it
+ * is curated per API variant (a context window or price can legitimately differ by endpoint). The
+ * exception is the effort ladder: models.dev's `reasoning_options` are explicit about which levels
+ * the model accepts, while pi-ai's `thinkingLevelMap` is a projection hint, so an overlay ladder
+ * wins when present.
+ */
+function withOverlay(row, entry) {
+  if (!entry) return row;
+  if (row.contextWindow === undefined && entry.contextWindow !== undefined) row.contextWindow = entry.contextWindow;
+  if (row.maxTokens === undefined && entry.maxTokens !== undefined) row.maxTokens = entry.maxTokens;
+  if (row.cost === undefined && entry.cost !== undefined) row.cost = entry.cost;
+  if ((!row.input || row.input.length === 0) && Array.isArray(entry.input) && entry.input.length > 0) row.input = entry.input;
+  if ((!row.output || row.output.length === 0) && Array.isArray(entry.output) && entry.output.length > 0) row.output = entry.output;
+  if (entry.reasoning === true) row.reasoning = true;
+  if (Array.isArray(entry.thinkingLevels) && entry.thinkingLevels.length > 0) row.thinkingLevels = entry.thinkingLevels;
+  return row;
+}
 
 /**
  * Catalog projection for the picker. Everything the Model sheet shows travels with the row —
@@ -94,7 +131,7 @@ export function modelRows(list) {
     const levels = model.thinkingLevelMap
       ? ALL_LEVELS.filter(level => model.thinkingLevelMap[level] !== null)
       : undefined;
-    return {
+    const row = {
       provider: model.provider,
       id: model.id,
       name: model.name ?? model.id,
@@ -108,6 +145,7 @@ export function modelRows(list) {
       ...(model.cost && typeof model.cost === 'object' ? { cost: model.cost } : {}),
       ...(levels ? { thinkingLevels: levels } : {}),
     };
+    return withOverlay(row, overlayEntry(model.provider, model.id));
   });
 }
 

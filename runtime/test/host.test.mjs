@@ -66,8 +66,9 @@ test('refreshed provider catalog survives a runtime restart offline before ready
     thinkingLevelMap: { off: null, low: 'low', high: 'high', max: null },
   };
   let networkCalls = 0;
-  globalThis.fetch = async () => {
-    networkCalls++;
+  globalThis.fetch = async input => {
+    // The catalog sync also uses the transport; this test counts the provider's own catalog call.
+    if (!String(input?.url ?? input).includes('models.dev')) networkCalls++;
     return Response.json({ baseUrl: 'https://catalog.test/v1', models: [remote] });
   };
   let host;

@@ -31,7 +31,9 @@ import { createPyTools } from './py-tools.mjs';
 import { createSandboxInfo } from './sandbox-info.mjs';
 import { createRunScriptTools } from './run-script-tool.mjs';
 import { baseExtensions } from './skills.mjs';
-import { installProviders, updateProviderCatalog } from './providers.mjs';
+import { installProviders, setCatalogOverlay, updateProviderCatalog } from './providers.mjs';
+import { createCatalogStore } from './catalog-store.mjs';
+import { createCatalogSync } from './catalog-sync.mjs';
 import { installOAuthFlows } from './oauth-flows.mjs';
 import { createMcpManager } from './mcp.mjs';
 import { message } from './host/util.mjs';
@@ -65,6 +67,14 @@ export function createPiNative(bridge, options = {}) {
     authContext: { env: async () => undefined, fileExists: async () => false },
   }), transport);
   const catalog = installProviders(models);
+  // Provider model rows stay pi-ai's (that catalogue is what can actually run); models.dev supplies
+  // the metadata those rows lack and the explicit effort ladder. The cache is restored offline in
+  // `init()`; the network is touched only by the user-requested provider refresh.
+  const catalogSync = createCatalogSync({
+    transport,
+    store: createCatalogStore(database),
+    providerIds: catalog.map(row => row.id),
+  });
 
   const registry = createRegistry();
   // The upstream file tools (read/write/edit) touch files only through the conversation's
@@ -147,7 +157,7 @@ export function createPiNative(bridge, options = {}) {
     workspaceRoot: () => state.workspaceRoot,
     registry,
   });
-  const providerSurface = createProviderSurface({ bridge, models, credentials, catalog, requireOpen });
+  const providerSurface = createProviderSurface({ bridge, models, credentials, catalog, catalogSync, requireOpen });
   const mcp = createMcpManager({
     call: bridge.call,
     emit: bridge.emit,
@@ -187,6 +197,14 @@ export function createPiNative(bridge, options = {}) {
       // so a flow checkpoint and a durable commit have to be ordered through the same queue.
       const storage = await SqliteStorage.open(database);
       await credentials.load();
+      // Restore the cached models.dev overlay before any ready/picker event. Offline by design:
+      // a cold start shows the last good metadata, and only the explicit refresh reaches the net.
+      try {
+        const cached = await catalogSync.restore();
+        setCatalogOverlay(cached.overlay);
+      } catch (error) {
+        bridge.emit({ type: 'error', operation: 'models.catalog', message: message(error) });
+      }
       // Restore provider-owned catalogs before any ready/picker event, without network or auth
       // refresh. Upstream reports per-provider storage failures without hiding other providers.
       const restored = await models.refresh({ allowNetwork: false });

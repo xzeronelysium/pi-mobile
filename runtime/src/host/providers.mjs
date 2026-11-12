@@ -5,7 +5,7 @@
 // catalog, and drive the image/classifier/deferred operations. The module owns the one in-flight
 // login it guards; the conversation state stays with the session surface.
 
-import { capabilityRows, modelRows, updateProviderCatalog } from '../providers.mjs';
+import { capabilityRows, modelRows, setCatalogOverlay, updateProviderCatalog } from '../providers.mjs';
 import { describeCredential, rememberKey } from '../credentials.mjs';
 import { createInteraction } from '../interaction.mjs';
 import {
@@ -17,7 +17,7 @@ import {
   summarizeMessage,
 } from './util.mjs';
 
-export function createProviderSurface({ bridge, models, credentials, catalog, requireOpen }) {
+export function createProviderSurface({ bridge, models, credentials, catalog, catalogSync, requireOpen }) {
   /** One sign-in at a time: the flow is interactive, so a second one would race the first's prompts. */
   let login = null;
 
@@ -186,10 +186,32 @@ export function createProviderSurface({ bridge, models, credentials, catalog, re
 
     async refresh(query = {}) {
       const controller = new AbortController();
+      const allowNetwork = query.allowNetwork !== false;
+      const force = query.force === true;
       const providers = typeof query.provider === 'string' && query.provider ? [query.provider] : undefined;
-      const result = await models.refresh({ allowNetwork: query.allowNetwork !== false, force: query.force === true, ...(providers ? { providers } : {}), signal: controller.signal });
+      const result = await models.refresh({ allowNetwork, force, ...(providers ? { providers } : {}), signal: controller.signal });
+      // The provider-owned catalogs are refreshed above; this fills the metadata pi-ai does not own.
+      // A failure here is reported beside the provider errors, never instead of them, and never
+      // removes the overlay already loaded from cache.
+      let catalogResult;
+      if (allowNetwork) {
+        catalogResult = await catalogSync.refresh({ signal: controller.signal, force });
+        if (catalogResult.overlay) setCatalogOverlay(catalogResult.overlay);
+      } else {
+        catalogResult = { status: 'offline', ...catalogSync.snapshot() };
+      }
       updateProviderCatalog(models, catalog);
-      const value = { aborted: result.aborted === true, errors: [...result.errors].map(([id, error]) => ({ id, message: message(error) })) };
+      const value = {
+        aborted: result.aborted === true,
+        errors: [...result.errors].map(([id, error]) => ({ id, message: message(error) })),
+        catalog: {
+          status: catalogResult.status,
+          providers: catalogResult.providers,
+          models: catalogResult.models,
+          fetchedAt: catalogResult.fetchedAt ?? null,
+          ...(catalogResult.error ? { error: catalogResult.error } : {}),
+        },
+      };
       bridge.emit({ type: 'refresh', value });
       return value;
     },

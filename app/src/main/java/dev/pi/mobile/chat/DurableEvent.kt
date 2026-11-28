@@ -90,6 +90,35 @@ sealed class DurableEvent {
    */
   data class Conversations(val list: SessionList) : DurableEvent()
 
+  /**
+   * A tool call the bot's level did not allow, waiting for a person (`approval.ask`).
+   *
+   * The run is paused on this card: the gate's `beforeTool` is blocked on the reply, so dismissing the
+   * app or ignoring the card does not silently approve anything — it times out into a refusal.
+   */
+  data class ApprovalAsk(val state: ApprovalState) : DurableEvent()
+
+  /** The card was answered, or the gate gave up on it; [approved] is what the tool call received. */
+  data class ApprovalSettled(val requestId: String, val approved: Boolean) : DurableEvent()
+
+  /**
+   * A bot stopped mid-run to ask the person a question (`human.ask`). The run is paused on this card
+   * exactly like an approval; dismissed and timed-out cards are real answers, never implicit ones.
+   */
+  data class HumanAsk(val state: HumanAskState) : DurableEvent()
+
+  /** The question card was answered or dismissed; the typed text went with it. */
+  data class HumanSettled(val requestId: String) : DurableEvent()
+
+  /**
+   * The roster: bots as identities that own conversations, projected by [BotListReducer].
+   *
+   * Pushed at launch and after every create, update and archive, so the roster is never a stale copy
+   * of the registry. Which row is open is a property of the session surface
+   * ([SessionList.currentId]), not of the record, so it is derived where the roster is shown.
+   */
+  data class Bots(val list: BotList) : DurableEvent()
+
   /** The active conversation's entry tree, flattened parents-first by [ConversationTreeReducer]. */
   data class Tree(val tree: ConversationTree) : DurableEvent()
 
@@ -291,6 +320,14 @@ sealed class DurableEvent {
       // The session surface: exactly the frames `runtime/src/host.mjs` emits, each projected by the
       // sibling reducer that owns its shape.
       "conversations" -> Conversations(SessionListReducer.fromValue(json.optJSONObject("value")))
+      "bots" -> Bots(BotListReducer.fromValue(json.optJSONObject("value")))
+      "approval.ask" -> ApprovalAsk(ApprovalReducer.fromValue(json.optJSONObject("value")))
+      "human.ask" -> HumanAsk(HumanAskReducer.fromValue(json.optJSONObject("value")))
+      "human.settled" -> HumanSettled(json.optString("requestId"))
+      "approval.settled" -> ApprovalSettled(
+        requestId = json.optString("requestId"),
+        approved = json.optBoolean("approved"),
+      )
       "tree" -> Tree(ConversationTreeReducer.fromValue(json.optJSONObject("value")))
       // The app-owned commands and the MCP server surface: one frame each, projected by the reducer
       // that owns its shape.

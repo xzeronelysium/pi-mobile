@@ -5,6 +5,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.DocumentsContract
 import androidx.activity.ComponentActivity
+import androidx.activity.addCallback
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -19,6 +20,12 @@ import dev.pi.mobile.backend.WorkspaceIdentity
 import dev.pi.mobile.backend.hasAllFilesAccess
 import dev.pi.mobile.backend.workspaceBinding
 import dev.pi.mobile.chat.AttachmentController
+import dev.pi.mobile.chat.BotDialogReducer
+import dev.pi.mobile.chat.ApprovalState
+import dev.pi.mobile.chat.HumanAskReducer
+import dev.pi.mobile.chat.HumanAskState
+import dev.pi.mobile.chat.BotDialogState
+import dev.pi.mobile.chat.BotList
 import dev.pi.mobile.chat.AttachmentLifecycle
 import dev.pi.mobile.chat.AuthBrowserHandoff
 import dev.pi.mobile.chat.ChatEntry
@@ -201,10 +208,34 @@ class MainActivity : ComponentActivity() {
    */
   internal val activeSession by lazy { activeSessionStore(this) }
   internal var sessions by mutableStateOf(SessionList())
+  /**
+   * The roster. Held apart from [sessions] on purpose: a bot is an identity that owns a
+   * conversation, and its record lives in the app's own store rather than in this workspace's
+   * database — the two lists refresh for different reasons and must not be confused.
+   */
+  internal var bots by mutableStateOf(BotList())
   internal var tree by mutableStateOf(ConversationTree())
   internal var usage by mutableStateOf(UsageState())
   internal var inbox by mutableStateOf(InboxState())
   internal var drawer by mutableStateOf(SessionDrawerState())
+  /** The bot dialog: closed unless a create or edit is on screen. */
+  internal var botDialog by mutableStateOf(BotDialogState())
+  /** The approval card the run is paused on, if one is waiting. */
+  internal var approval by mutableStateOf(ApprovalState())
+  /** The question card a bot is waiting on, if one is asking. */
+  internal var humanAsk by mutableStateOf(HumanAskState())
+  /** The Termux-hosted Pi: what it is doing, and the one line the sheet shows. */
+  internal var piBackend by mutableStateOf(PiBackendState())
+  /** True once this launch has tried autoconnect: one attempt per launch, Start remains recovery. */
+  internal var piAutoconnectAttempted = false
+  /** Stop pressed this launch: autoconnect will not override it. */
+  internal var piManualStopFlag = false
+  /** The front of the app: the roster home, or the conversation behind it. */
+  internal var screen by mutableStateOf(HomeScreen.Home)
+  /** The Termux Pi chat screen is open. */
+  internal var piChatOpen by mutableStateOf(false)
+  /** The live relay connection, when there is one. Closed with the Activity. */
+  internal var piRelay: dev.pi.mobile.backend.PiRelayClient? = null
   internal var compactInstructions by mutableStateOf("")
 
   /** The left-edge workspace file drawer: folder, listing, filter and any open preview. */
@@ -271,6 +302,30 @@ class MainActivity : ComponentActivity() {
       compactInstructions = ""
     },
     resetContext = { runtime?.resetSession(null) },
+    newBot = { newBot() },
+    openBot = { openBot(it) },
+    editBot = { editBot(it) },
+    archiveBot = { archiveBot(it) },
+    setBotName = { botDialog = BotDialogReducer.setName(botDialog, it) },
+    setBotRole = { botDialog = BotDialogReducer.setRole(botDialog, it) },
+    setBotInstructions = { botDialog = BotDialogReducer.setInstructions(botDialog, it) },
+    setBotApproval = { botDialog = BotDialogReducer.setApprovalMode(botDialog, it) },
+    saveBot = { saveBot() },
+    dismissBot = { closeBotDialog() },
+    approveTool = { always -> answerApproval(approved = true, always = always) },
+    denyTool = { answerApproval(approved = false, always = false) },
+    answerHuman = { text -> answerHuman(text) },
+    declineHuman = { answerHuman(null) },
+    setHumanTyped = { humanAsk = HumanAskReducer.setTyped(humanAsk, it) },
+    openPiBackend = {
+      refreshPiBackend()
+      piBackendOpen = true
+    },
+    startPiBackend = { startPiBackend() },
+    installPi = { installPiInTermux() },
+    stopPiBackend = { stopPiBackend() },
+    refreshPiBackend = { refreshPiBackend() },
+    closePiBackend = { piBackendOpen = false },
   )
 
   /** The file drawer's callbacks, mirroring [sessionActions]' shape. */
@@ -304,7 +359,57 @@ class MainActivity : ComponentActivity() {
     workspace = binding.resolve()
     setContent {
       PiAITheme {
-        ChatScreen(
+        // The front of the app is the team; a conversation is what a row of it opens.
+        when (screen) {
+          HomeScreen.Home -> {
+            dev.pi.mobile.chat.BotsHome(
+              workspaceLine = SessionDrawerReducer.workspaceLine(workspace?.label, allFilesAccess),
+              bots = dev.pi.mobile.chat.BotListReducer.select(bots, sessions.currentId),
+              piBackend = piBackend,
+              onOpenBot = { openBot(it); screen = HomeScreen.Chat },
+              onEditBot = { editBot(it) },
+              onArchiveBot = { archiveBot(it) },
+              onNewBot = { newBot() },
+              onOpenPiChat = { piChatOpen = true },
+              onOpenPiSheet = {
+                refreshPiBackend()
+                piBackendOpen = true
+              },
+              onOpenSessions = { screen = HomeScreen.Chat },
+            )
+            if (botDialog.isOpen) {
+              dev.pi.mobile.chat.BotDialog(
+                state = botDialog,
+                busy = busy,
+                onName = { text -> botDialog = BotDialogReducer.setName(botDialog, text) },
+                onRole = { text -> botDialog = BotDialogReducer.setRole(botDialog, text) },
+                onInstructions = { text -> botDialog = BotDialogReducer.setInstructions(botDialog, text) },
+                onApproval = { mode -> botDialog = BotDialogReducer.setApprovalMode(botDialog, mode) },
+                onSave = { saveBot(); screen = HomeScreen.Chat },
+                onDismiss = { closeBotDialog() },
+              )
+            }
+            if (piBackendOpen) {
+              dev.pi.mobile.chat.PiBackendDialog(
+                state = piBackend,
+                onStart = { startPiBackend() },
+                onInstall = { installPiInTermux() },
+                onStop = { stopPiBackend() },
+                onRefresh = { refreshPiBackend() },
+                onDismiss = { piBackendOpen = false },
+              )
+            }
+            if (piChatOpen) {
+              dev.pi.mobile.chat.PiChatScreen(
+                state = piBackend,
+                onDraft = { setPiDraft(it) },
+                onSend = { sendToPi() },
+                onBack = { piChatOpen = false },
+              )
+            }
+          }
+          HomeScreen.Chat -> {
+            ChatScreen(
           workspace = workspace,
           allFilesAccess = allFilesAccess,
           ready = ready,
@@ -314,6 +419,14 @@ class MainActivity : ComponentActivity() {
           noticeDialog = noticeDialog,
           settings = settings,
           sessions = sessions,
+          // The roster's "current" is the conversation the session surface reports, marked here so
+          // the bot list and the drawer cannot disagree about which one is open.
+          bots = dev.pi.mobile.chat.BotListReducer.select(bots, sessions.currentId),
+          botDialog = botDialog,
+          approval = approval,
+          humanAsk = humanAsk,
+          piBackend = piBackend,
+          piBackendOpen = piBackendOpen,
           tree = tree,
           usage = usage,
           inbox = inbox,
@@ -325,7 +438,9 @@ class MainActivity : ComponentActivity() {
           mcp = mcp,
           commandQuery = commandQuery,
           dock = ComposerDockState(
-            model = selectedModel()?.name ?: settings.selectedModel,
+            // When the real Pi in Termux is answering, the model line says so: the app's pickers
+            // drive the embedded runtime, and pretending otherwise is the lie this row told.
+            model = if (piBackend.connected) "Pi in Termux" else (selectedModel()?.name ?: settings.selectedModel),
             effort = settings.effort,
             usage = usage,
             inbox = inbox,
@@ -372,9 +487,20 @@ class MainActivity : ComponentActivity() {
           onMcpDraftUrl = { mcp = dev.pi.mobile.chat.McpUiReducer.setDraftUrl(mcp, it) },
         )
         SettingsSheetHost()
+          }
+        }
       }
     }
     startRuntime()
+    maybeAutoconnectPi()
+    onBackPressedDispatcher.addCallback(this) {
+      when {
+        piChatOpen -> piChatOpen = false
+        piBackendOpen -> piBackendOpen = false
+        screen == HomeScreen.Chat -> screen = HomeScreen.Home
+        else -> finish()
+      }
+    }
   }
 
   override fun onResume() {
@@ -389,9 +515,17 @@ class MainActivity : ComponentActivity() {
     // A restart clears staged files against the workspace being left; installing the new
     // resolution first would make that cleanup look in the wrong directory.
     if (changed && runtime != null) startRuntime() else workspace = resolved
+    // Back from the background: the relay may have died while the app was away, so this is where a
+    // dead connection is noticed and a live one adopted. One attempt per resume, never a loop.
+    maybeAutoconnectPi()
   }
 
+  /** True while the Pi-backend sheet is on screen. */
+  internal var piBackendOpen by mutableStateOf(false)
+
   override fun onDestroy() {
+    piRelay?.close()
+    piRelay = null
     runtimeEpoch++
     runtime?.close()
     runtime = null

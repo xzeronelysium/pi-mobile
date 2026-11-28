@@ -1,0 +1,123 @@
+package dev.pi.mobile.chat
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.Locale
+
+/**
+ * One bot in the roster: an identity that owns a conversation, not the conversation itself.
+ *
+ * Mirrors the `bots` payload rows (`runtime/src/bots.mjs`): `{id, name, role, instructions, model,
+ * approvalMode, folder, threadId, createdAt, updatedAt}`. A field the payload does not carry stays
+ * absent or defaulted — nothing is invented for a bot whose record never said it.
+ */
+data class BotRow(
+  val id: String,
+  val name: String,
+  /** The one-line "what it does", shown under the name. Empty when the person wrote none. */
+  val role: String = "",
+  /** The job in the model's own words: what this bot is told on every turn. */
+  val instructions: String = "",
+  val provider: String? = null,
+  val modelId: String? = null,
+  /** `ask`, `auto` or `full` — the runtime's ladder, enforced by the tool gate. */
+  val approvalMode: String = "full",
+  /** The bot's own app-private folder — its computer. Empty when the host was built without one. */
+  val folder: String = "",
+  /** The conversation its turns land in, as a string like every other session id in the UI. */
+  val threadId: String? = null,
+  /** True while this bot's conversation is the one on screen. */
+  val current: Boolean = false,
+  val createdAt: Long = 0L,
+  val updatedAt: Long = 0L,
+  /** `working` | `waiting-on-you` | `idle`, from the runtime's own task list. Absent means unknown. */
+  val activity: String = "",
+) {
+  /** The roster dot's colour: honest for each state, quiet when there is nothing to say. */
+  val isWorking: Boolean get() = activity == "working"
+  val isWaiting: Boolean get() = activity == "waiting-on-you"
+  /** The model line the roster shows: `provider/model`, or a plain "app default". */
+  val modelLine: String
+    get() = if (provider.isNullOrBlank() || modelId.isNullOrBlank()) "" else "$provider/$modelId"
+
+  /** Two characters for the avatar: the name's initials, never a fabricated image. */
+  val initials: String
+    get() = name.split(' ', '-', '_')
+      .filter { it.isNotBlank() }
+      .take(2)
+      .joinToString("") { it.take(1).uppercase(Locale.US) }
+      .ifEmpty { name.take(2).uppercase(Locale.US) }
+}
+
+/** The roster: bots in display order, plus which bot (if any) is open right now. */
+data class BotList(val rows: List<BotRow> = emptyList()) {
+  val isEmpty: Boolean get() = rows.isEmpty()
+  val current: BotRow? get() = rows.firstOrNull { it.current }
+}
+
+/**
+ * Pure projection of the `bots` bridge payload.
+ *
+ * The host sends newest-first already; this keeps that order instead of re-sorting, so the roster a
+ * reader saw does not reshuffle when one bot is edited. The open bot is marked by its conversation
+ * id ([currentThread]), because "open" is a property of the session surface, not of the record.
+ */
+object BotListReducer {
+  fun fromValue(value: JSONObject?, currentThread: String? = null): BotList {
+    val array = value?.optJSONArray("bots") ?: JSONArray()
+    val rows = ArrayList<BotRow>(array.length())
+    for (index in 0 until array.length()) {
+      val row = array.optJSONObject(index)?.let { rowOf(it, currentThread) } ?: continue
+      rows.add(row)
+    }
+    return BotList(rows)
+  }
+
+  private fun rowOf(json: JSONObject, currentThread: String?): BotRow? {
+    val id = json.optString("id").trim()
+    val name = json.optString("name").trim()
+    if (id.isEmpty() || name.isEmpty()) return null
+    val model = json.optJSONObject("model")
+    val thread = json.optLong("threadId").takeIf { json.has("threadId") && !json.isNull("threadId") }?.toString()
+    return BotRow(
+      id = id,
+      name = name,
+      role = json.optString("role").trim(),
+      instructions = json.optString("instructions"),
+      provider = model?.optString("provider")?.takeIf { it.isNotBlank() },
+      modelId = model?.optString("modelId")?.takeIf { it.isNotBlank() },
+      // An unknown level reads as `ask`: the record is the runtime's, and a level this build does not
+      // know is one it cannot safely claim is permissive.
+      approvalMode = json.optString("approvalMode").takeIf { it == "auto" || it == "full" || it == "ask" } ?: "ask",
+      folder = json.optString("folder").trim(),
+      threadId = thread,
+      current = thread != null && thread == currentThread,
+      createdAt = json.optLong("createdAt"),
+      updatedAt = json.optLong("updatedAt"),
+      activity = json.optString("activity").takeIf { it == "working" || it == "waiting-on-you" || it == "idle" } ?: "",
+    )
+  }
+
+  /** Mark the bot whose conversation is open; every other row keeps its own timestamp. */
+  fun select(state: BotList, currentThread: String?): BotList =
+    BotList(state.rows.map { it.copy(current = it.threadId != null && it.threadId == currentThread) })
+
+  /** Filter by name or role. A blank query returns the list untouched. */
+  fun search(state: BotList, query: String): List<BotRow> {
+    val needle = query.trim().lowercase(Locale.US)
+    if (needle.isEmpty()) return state.rows
+    return state.rows.filter {
+      it.name.lowercase(Locale.US).contains(needle) || it.role.lowercase(Locale.US).contains(needle)
+    }
+  }
+
+  /** What the roster says under a bot's name: its role, else its model, else nothing. */
+  fun subtitle(row: BotRow): String = when {
+    row.role.isNotBlank() -> row.role
+    row.modelLine.isNotBlank() -> row.modelLine
+    else -> ""
+  }
+
+  /** A name can be saved only when it is non-blank once trimmed. */
+  fun canSave(name: String, busy: Boolean): Boolean = !busy && name.trim().isNotEmpty()
+}

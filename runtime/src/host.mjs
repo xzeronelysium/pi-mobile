@@ -14,7 +14,7 @@
 // Keeping those apart means a change to, say, sign-in never has to be reviewed against session
 // switching, and the line-level diffs stay small enough to test.
 
-import { Harness, createRegistry, defineExtension } from '@earendil-works/pi-durable';
+import { Harness, ToolTask, createRegistry, defineExtension, hook } from '@earendil-works/pi-durable';
 import { SqliteStorage } from '@earendil-works/pi-durable/storage/sqlite';
 import { createModels } from '@earendil-works/pi-ai/models';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
@@ -41,6 +41,10 @@ import { createHostState } from './host/state.mjs';
 import { createProviderSurface } from './host/providers.mjs';
 import { createSessionSurface } from './host/sessions.mjs';
 import { createCommandSurface } from './host/commands.mjs';
+import { createBotSurface } from './host/bots.mjs';
+import { createApprovalGate } from './host/approvals.mjs';
+import { createTeamSurface } from './host/team.mjs';
+import { APPROVAL_EXTENSION_NAME } from './approval.mjs';
 import { createMcpSurface } from './host/mcp.mjs';
 import { createFlowSurface } from './host/flows.mjs';
 
@@ -77,6 +81,9 @@ export function createPiNative(bridge, options = {}) {
   });
 
   const registry = createRegistry();
+  // The team surface needs the harness before `init()` opens it, so it takes the same lazy
+  // accessor every other long-lived service gets.
+  const harnessOf = () => state.harness;
   // The upstream file tools (read/write/edit) touch files only through the conversation's
   // ExecutionEnv, which is the Android bridge. The upstream `bash` tool is deliberately NOT
   // installed: Android's `/system/bin/sh` is mksh, not bash, and the app's own tool is the native
@@ -183,6 +190,55 @@ export function createPiNative(bridge, options = {}) {
     skills: commandSurface.skills,
   });
 
+  const botSurface = createBotSurface({
+    bridge,
+    context,
+    state,
+    requireOpen,
+    activate,
+    historyFrame,
+    emitConversations,
+  });
+
+  // The team: a bot's teammates, its notes and its cards to the person. Installed before the
+  // approval gate so the gate classifies its tools like any other (a delegation runs a turn —
+  // spend; a note is a write; a question is free, because a bot must never be blocked from asking).
+  const teamSurface = createTeamSurface({
+    bridge,
+    context,
+    harnessOf,
+    readBots: botSurface.read,
+  });
+
+  // The team extension: the tools above and one section. Selected by the default (every
+  // non-skill) selection, so an ordinary session gets the tools and the `team` section renders
+  // nothing for it — the roster stays the bots' own. Installed here because the extension carries
+  // the surface's own tools and section, which exist once the surface does.
+  registry.install(defineExtension({
+    name: 'team',
+    tools: teamSurface.tools,
+    sections: [teamSurface.section],
+  }));
+
+  // The approval gate: the one seam that sees every tool, whatever installed it. Installed after the
+  // bot surface because the level it enforces is a field on a bot's record, and selected like any
+  // other extension (`baseExtensions`), so no conversation has to opt in to being gated. Its cards
+  // mark the conversation waiting-on-you, which is the roster's honest state for a paused run.
+  registry.install(defineExtension({
+    name: APPROVAL_EXTENSION_NAME,
+    hooks: [hook(ToolTask, {
+      beforeTool: createApprovalGate({
+        bridge,
+        read: botSurface.read,
+        rememberTool: (id, tool) => botSurface.api.rememberTool(id, tool),
+        markWaiting: (conversationId, waiting) => {
+          teamSurface.markWaiting(conversationId, waiting);
+          void teamSurface.emitRoster().catch(() => {});
+        },
+      }).beforeTool,
+    })],
+  }));
+
   const probeShell = async () => {
     const shell = await bridge.call('shell.exec', { command: 'printf native-shell-ok', timeoutMs: 2000, requestId: 'capability-probe' });
     if (shell?.exitCode !== 0 || shell.stdout !== 'native-shell-ok') throw new Error('Shell capability probe failed');
@@ -219,6 +275,11 @@ export function createPiNative(bridge, options = {}) {
         subscribe: bridge.subscribe,
       });
       state.workspaceRoot = typeof options.workspace === 'string' && options.workspace ? options.workspace : '/';
+      // The app's own bot folders. Every bot works in one directory under this root, so a bot's home
+      // is app-private no matter which workspace (project folder) the app is bound to, and the
+      // Kotlin router grants that root its own reach. Empty when the host was not told, and then a
+      // bot simply records no folder instead of inventing one.
+      state.botsRoot = typeof options.botsRoot === 'string' && options.botsRoot ? options.botsRoot : '';
       // The flow layer: superstep scheduling with one checkpoint per boundary, in the same
       // database. The store is kept so the runner can be rebuilt when the workspace's spec set
       // changes. `refresh` compiles `<workspace>/.pi-flows/*.json` into the SAME registry the runner
@@ -240,7 +301,16 @@ export function createPiNative(bridge, options = {}) {
           stream: { transport: 'sse', maxRetries: 0 },
         },
         onReport: error => bridge.emit({ type: 'error', message: String(error) }),
-        env: () => env,
+        // The harness asks for the environment of the conversation it is about to run, carrying that
+        // conversation's own `pi.agent` cwd — which is where a bot's folder arrives. One env object is
+        // kept for the whole host because its shell request ids are minted per instance (`s1`, `s2`…),
+        // so a second env would answer for the first one's runs; the cwd is therefore set on the one
+        // env before every run, and reset to the workspace when a conversation asks for none, so one
+        // bot's folder can never leak into another conversation's turn.
+        env: ({ cwd } = {}) => {
+          env.cwd = typeof cwd === 'string' && cwd ? cwd : state.workspaceRoot;
+          return env;
+        },
       }, context);
       state.conversation = await state.harness.root(context);
       // A conversation the reader was in when the app last ran is the one to start on — while it
@@ -261,6 +331,8 @@ export function createPiNative(bridge, options = {}) {
       // missing skills directory means no skills yet, and a store that was never written is empty.
       await commandSurface.commands().catch(error => bridge.emit({ type: 'error', operation: 'commands', message: message(error) }));
       await mcpSurface.mcpState().catch(error => bridge.emit({ type: 'error', operation: 'mcp', message: message(error) }));
+      // The roster is part of the launch, not a screen the reader has to open to fill it.
+      await teamSurface.emitRoster().catch(error => bridge.emit({ type: 'error', operation: 'bots', message: message(error) }));
       return value;
     })().catch(error => { bridge.emit({ type: 'error', operation: 'init', message: message(error) }); throw error; });
     return opening;
@@ -295,6 +367,9 @@ export function createPiNative(bridge, options = {}) {
     ...providerSurface.api,
     init,
     ...sessionSurface.api,
+    ...botSurface.api,
+    // The one roster push with activity: the TEAM section and every ask settle route through here.
+    bots: () => teamSurface.emitRoster(),
     commands: commandSurface.commands,
     ...mcpSurface,
     ...flowSurface.api,

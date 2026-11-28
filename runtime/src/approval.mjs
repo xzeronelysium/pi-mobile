@@ -1,0 +1,161 @@
+// What a bot may do alone, and how a call that needs a person asks for one.
+//
+// THE LADDER
+// The levels are dusk bot's own, minus the ones that only make sense for a provider that has a
+// permission mode of its own. `full` is the default, as it is there: this app shipped with every
+// tool live, and a bot that stops to ask before its first action is not the product anyone signed up
+// for. `auto` hands the safe half over — reads and writes — and keeps execution and the network for a
+// person. `ask` keeps everything that is not a read for a person. A level is never guessed from the
+// provider or the model: it is a field on the bot's record, read at the moment a tool is called.
+//
+// WHY THE CLASSIFICATION IS BY NAME
+// pi-ai's `ToolCall` carries the tool name and its arguments, not the registration's annotations, so
+// the policy is decided from the name this app's registry actually installs (`shell`, `run_script`,
+// `js_run`, `fetch_url`, …) plus read-only annotations where the registry does offer them. A tool
+// nobody classified is `unknown`, which the two safe levels ask about and `full` allows: a new tool
+// must not slip in as a read.
+
+/** The extension that carries the gate's `beforeTool` hook; selected by default like every other one. */
+export const APPROVAL_EXTENSION_NAME = 'approval-policy';
+
+/** The modes, in the order a selector shows them: most asking first. */
+export const APPROVAL_MODES = Object.freeze(['ask', 'auto', 'full']);
+
+/**
+ * The level a bot runs at until a person picks one. Full, as in dusk bot: unattended work is the
+ * point, and the two safer levels are a choice, not a default that has to be discovered.
+ */
+export const DEFAULT_APPROVAL_MODE = 'full';
+
+/** How a tool call is classified, before any level is applied. */
+export const TOOL_KINDS = Object.freeze(['read', 'write', 'execute', 'network', 'unknown']);
+
+/** Calls that only read. Allowed at every level, including the one that asks about everything. */
+const READ_TOOLS = new Set([
+  'read',
+  // Asking the person costs their attention, not the phone: a bot is never asked for permission to
+  // ask, at any level. A bot that cannot reach its person is a bot that guesses instead.
+  'ask_human',
+  'list_flows',
+  'flow_status',
+  'sandbox_capabilities',
+  'js_search',
+  'js_info',
+  'session_search',
+]);
+
+/** Calls that change files inside the bot's own reach. `auto` hands these over; `ask` does not. */
+/** Notes are the bot's own memory file, in its own folder: the same trust level as any file write. */
+const WRITE_TOOLS = new Set(['write', 'edit', 'remember']);
+
+/**
+ * Calls that run another agent's turn. Delegation is the most a bot can spend: a teammate's whole
+ * turn, with its own tools and its own tokens, so it sits with the shell and the sandboxes — the
+ * levels that ask before spending.
+ */
+const EXECUTE_TOOLS = new Set(['shell', 'run_script', 'js_run', 'py_run', 'message_bot', 'delegate_bot']);
+
+/** Calls that reach the network. */
+const NETWORK_TOOLS = new Set(['fetch_url', 'js_resolve', 'py_resolve']);
+
+/** Flows run steps of their own, so starting or continuing one is not a read. */
+const FLOW_TOOLS = new Set(['run_flow', 'resume_flow']);
+
+/** The longest a tool call waits for a person before it is refused; the run stays paused, not hung. */
+export const APPROVAL_TIMEOUT_MS = 10 * 60 * 1000;
+
+/** `read` | `write` | `execute` | `network` | `unknown` for a tool name. */
+export function toolKind(name) {
+  const tool = typeof name === 'string' ? name : '';
+  if (READ_TOOLS.has(tool)) return 'read';
+  if (WRITE_TOOLS.has(tool)) return 'write';
+  if (EXECUTE_TOOLS.has(tool)) return 'execute';
+  if (NETWORK_TOOLS.has(tool)) return 'network';
+  if (FLOW_TOOLS.has(tool)) return 'execute';
+  return 'unknown';
+}
+
+/**
+ * Would this call run without asking, at this level?
+ *
+ * `full` allows everything — that is the whole of the level. `auto` allows reads and file writes.
+ * `ask` allows reads only. A tool that was not classified is never treated as a read.
+ */
+export function isAllowed(mode, name) {
+  if (mode === 'full') return true;
+  const kind = toolKind(name);
+  if (kind === 'read') return true;
+  if (mode === 'auto' && kind === 'write') return true;
+  return false;
+}
+
+/** What the card says the call will do, in the shortest true form. Never the whole JSON blob. */
+export function summarizeCall(name, args) {
+  const value = args && typeof args === 'object' ? args : {};
+  const firstText = (...keys) => {
+    for (const key of keys) {
+      const candidate = value[key];
+      if (typeof candidate === 'string' && candidate.trim()) return candidate.trim().replace(/\s+/g, ' ');
+    }
+    return '';
+  };
+  const cap = text => (text.length > 200 ? `${text.slice(0, 199)}…` : text);
+  const tool = typeof name === 'string' ? name : 'tool';
+  switch (tool) {
+    case 'shell':
+      return cap(firstText('command') || 'a shell command');
+    case 'run_script':
+      return cap(firstText('script', 'path') || 'a script');
+    case 'read':
+    case 'write':
+    case 'edit':
+      return cap(firstText('path', 'file') || 'a file');
+    case 'fetch_url':
+      return cap(firstText('url') || 'a URL');
+    case 'run_flow':
+    case 'resume_flow':
+      return cap(firstText('flow', 'threadId') || 'a flow');
+    case 'js_run':
+    case 'py_run': {
+      const packages = Array.isArray(value.packages) ? value.packages : [];
+      const names = packages.map(item => (typeof item === 'string' ? item : item?.name)).filter(Boolean);
+      return cap(names.length > 0 ? `code with ${names.join(', ')}` : 'code in the sandbox');
+    }
+    case 'js_resolve':
+    case 'py_resolve':
+      return cap(firstText('package', 'name') || 'a package');
+    default: {
+      const keys = Object.keys(value);
+      return cap(keys.length === 0 ? `${tool} with no arguments` : `${tool} (${keys.slice(0, 4).join(', ')})`);
+    }
+  }
+}
+
+/**
+ * The `approval.ask` request body the Kotlin host holds until a person answers.
+ *
+ * It carries what the card needs and nothing secret: the tool, its one-line summary, the bot and
+ * the conversation. Arguments are deliberately not sent whole — a command can contain a token.
+ */
+export function approvalRequest({ requestId, botId, botName, conversationId, tool, args }) {
+  return {
+    requestId: String(requestId),
+    ...(botId ? { botId: String(botId) } : {}),
+    ...(botName ? { botName: String(botName) } : {}),
+    ...(conversationId === undefined ? {} : { conversationId: Number(conversationId) }),
+    tool: String(tool ?? 'tool'),
+    kind: toolKind(tool),
+    summary: summarizeCall(tool, args),
+  };
+}
+
+/** A unique id for one request: the gate is per host, and the Kotlin side keys pending replies by it. */
+export function newRequestId(sequence, now = Date.now()) {
+  return `ap_${Math.floor(now).toString(36)}_${sequence}`;
+}
+
+/** The bot a conversation belongs to, or undefined for an ordinary session (which runs at `full`). */
+export function botForConversation(bots, conversationId) {
+  const rows = Array.isArray(bots) ? bots : [];
+  return rows.find(bot => Number.isInteger(bot.threadId) && bot.threadId === conversationId);
+}

@@ -4,6 +4,68 @@ Notable changes to Pi for Android are documented here. Entries are grouped by re
 
 ## Unreleased
 
+- The front of the app is the team, not a conversation. A new home opens on the Termux Pi card and
+  the roster — the shape both dusk bot and OpenBot converged on, because the thing a person manages
+  is who is working — with the embedded conversations one row below. A bot opens its chat; back
+  returns to the home. The relay connects itself now: on launch and on resume the app adopts a
+  listening relay or starts one, one attempt per launch, and a person's Stop stands for the rest of
+  it. A chat with the real Pi answers through the relay: prompts stream as rows (tool calls included,
+  with the model in the header coming from Pi's own `get_state`), and dialogs Pi asks for are
+  cancelled rather than left hanging a turn. On this backend the app's settings stop pretending: the
+  Model sheet carries the notice that the model and its sign-in live in Termux (`pi login`), and the
+  composer's model line reads "Pi in Termux". Verified on device: autoconnect on launch, a prompt
+  answered by the real Pi — which ran `bash` in Termux itself on its first reply — and the back
+  stack closing chat → home.
+- Bots are a team. `delegate_bot` hands a teammate work with a brief that must stand on its own (the
+  delegatee cannot see the delegator's conversation, and a thin brief is refused with the reason);
+  the teammate's own agent turn runs inside the delegator's tool call — on the real engine, verified
+  before the layer was written — and its answer returns as the tool result. Because the delegation is
+  the delegatee's own turn, it runs at the delegatee's approval level with the delegatee's tools.
+  `message_bot` consults a teammate in one reply. `ask_human` pauses the run on a question card
+  (choices or free text, held across the bridge exactly like an approval; a dismissal or timeout is
+  a declined answer the model reads, never an implicit yes) and is never itself gated — a bot is not
+  asked for permission to ask. `remember` appends one dated line to the bot's NOTES.md, which the
+  `team` prompt section reads back into every one of its requests; a conversation no bot owns
+  renders no section and never learns the roster exists. The roster gains activity chips —
+  working / waiting-on-you / idle — read from the harness's live task list, where a held card wins.
+  Two hard-won fixes on the way: a `PiRelayClient` race that dropped records delivered in the same
+  TCP segment as the handshake, and a JUnit overload trap in the new tests.
+- The Pi backend, phase one: a relay that owns the real `pi --mode rpc` process and exposes it on
+  loopback with a per-launch token, shipped as an APK asset and started inside Termux through
+  `RUN_COMMAND`. The app writes the relay and its token into shared storage, fires the intent, waits
+  for the handshake file and connects with a byte-framed JSONL client (LF only, so a U+2028 inside a
+  prompt cannot split a record). The sheet reports what it really read — Termux installed,
+  `RUN_COMMAND` granted, shared storage — and offers one-tap "Install Pi" (`pkg install nodejs git`
+  plus the npm package) with its log tailed on screen. A missing `pi` is reported as itself, not as a
+  dead connection: the handshake carries the child's pid. Termux must allow external apps
+  (`allow-external-apps=true`), which no app can set; the sheet says so instead of failing silently.
+  Verified on device end to end: Start connects, the real Pi answers `get_state` with its session id
+  and model, and Stop tears the relay down cleanly — the whole loop driven from the app's own sheet.
+  Five device-found bugs fixed on the way: Android 11 package visibility, a `ComponentName` that
+  does not expand its leading dot, a session action that asked Termux to open itself, npm's
+  `#!/usr/bin/env node` shebang that Termux cannot run (the relay now starts Pi as
+  `node …/cli.js`), and an uncaught `InterruptedException` that killed the app at the moment a
+  start succeeded. — two bugs found and fixed on the way: Android 11 package
+  visibility (`<queries>`) and a `ComponentName` that did not expand its leading dot.
+- Bots: the app's first teammate. A bot is an identity — a name, a job in plain words, a model, an
+  approval policy and a folder of its own under app-private storage — that owns an ordinary durable
+  conversation, so everything sessions already do (fork, compact, queue, export) applies to it
+  unchanged. The registry lives in the app's own store (`bots.json`, not a per-workspace table) so a
+  bot survives binding a different project folder, and opening a bot that has not run in the current
+  workspace creates its conversation there instead of resurrecting an id from another store. A bot's
+  folder becomes the turn's working directory through `pi.agent.cwd`, which the harness already
+  resolves per conversation; the Kotlin router grants the bot root its own reach, so a bot's computer
+  is app-private whether or not a project folder is bound. The roster sits above the session list in
+  the history drawer, with a create/edit dialog for the name, the job and how much it may do alone
+  at three levels — `full` (the default, and the app's behaviour until now), `auto` (reads and
+  writes free, execution and network ask) and `ask` (only reads are free) — enforced by a `beforeTool`
+  hook on the tool task, which is the one seam every tool passes through. A call that needs a person
+  pauses the run on a card with Deny / Allow once / Always allow, held across the bridge exactly like
+  a sign-in prompt; "always" is written onto the bot's record so a restart cannot re-ask. Ignoring a
+  card is a refusal after ten minutes, never an implicit yes. No background execution, no bot-to-bot
+  messaging and no notification surface yet — those are the next steps, and
+  [docs/pi-backend.md](docs/pi-backend.md) sets out the path for the last two through Termux and the
+  real Pi RPC server.
 - Model metadata refreshes independently of pi-ai releases: the user-requested provider refresh
   also fetches models.dev's public catalogue and uses it to fill context/output limits, cost,
   modalities, the reasoning flag and the model's explicit effort ladder. The result is cached in

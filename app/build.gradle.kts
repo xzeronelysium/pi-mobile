@@ -14,8 +14,13 @@ val hasReleaseSigning = listOf(releaseKeystore, releaseStorePassword, releaseKey
 android {
     namespace = "dev.pi.mobile"
     compileSdk = 36
+    // A side-by-side dev build: `-PappIdSuffix=.dev` installs `dev.pi.mobile.dev` next to the
+    // release-signed app, so the phone can be tested without uninstalling (and losing) real data.
+    val appIdSuffix = providers.gradleProperty("appIdSuffix").orNull.orEmpty()
+
     defaultConfig {
         applicationId = "dev.pi.mobile"
+        applicationIdSuffix = appIdSuffix.ifBlank { null }
         minSdk = 24
         targetSdk = 33
         versionCode = 3

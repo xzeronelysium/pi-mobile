@@ -47744,50 +47744,50 @@ ${CHATGPT_WORKSPACE_LIMIT_HINT}` : output.errorMessage = errorMessage2, stream11
         constructor() {
           this.sdkInitHooks = [], this.beforeCreateRequestHooks = [], this.beforeRequestHooks = [], this.afterSuccessHooks = [], this.afterErrorHooks = [];
           let presetHooks = [];
-          for (let hook of presetHooks)
-            "sdkInit" in hook && this.registerSDKInitHook(hook), "beforeCreateRequest" in hook && this.registerBeforeCreateRequestHook(hook), "beforeRequest" in hook && this.registerBeforeRequestHook(hook), "afterSuccess" in hook && this.registerAfterSuccessHook(hook), "afterError" in hook && this.registerAfterErrorHook(hook);
+          for (let hook2 of presetHooks)
+            "sdkInit" in hook2 && this.registerSDKInitHook(hook2), "beforeCreateRequest" in hook2 && this.registerBeforeCreateRequestHook(hook2), "beforeRequest" in hook2 && this.registerBeforeRequestHook(hook2), "afterSuccess" in hook2 && this.registerAfterSuccessHook(hook2), "afterError" in hook2 && this.registerAfterErrorHook(hook2);
           initHooks(this);
         }
-        registerSDKInitHook(hook) {
-          this.sdkInitHooks.push(hook);
+        registerSDKInitHook(hook2) {
+          this.sdkInitHooks.push(hook2);
         }
-        registerBeforeCreateRequestHook(hook) {
-          this.beforeCreateRequestHooks.push(hook);
+        registerBeforeCreateRequestHook(hook2) {
+          this.beforeCreateRequestHooks.push(hook2);
         }
-        registerBeforeRequestHook(hook) {
-          this.beforeRequestHooks.push(hook);
+        registerBeforeRequestHook(hook2) {
+          this.beforeRequestHooks.push(hook2);
         }
-        registerAfterSuccessHook(hook) {
-          this.afterSuccessHooks.push(hook);
+        registerAfterSuccessHook(hook2) {
+          this.afterSuccessHooks.push(hook2);
         }
-        registerAfterErrorHook(hook) {
-          this.afterErrorHooks.push(hook);
+        registerAfterErrorHook(hook2) {
+          this.afterErrorHooks.push(hook2);
         }
         sdkInit(opts) {
-          return this.sdkInitHooks.reduce((opts2, hook) => hook.sdkInit(opts2), opts);
+          return this.sdkInitHooks.reduce((opts2, hook2) => hook2.sdkInit(opts2), opts);
         }
         beforeCreateRequest(hookCtx, input) {
           let inp = input;
-          for (let hook of this.beforeCreateRequestHooks)
-            inp = hook.beforeCreateRequest(hookCtx, inp);
+          for (let hook2 of this.beforeCreateRequestHooks)
+            inp = hook2.beforeCreateRequest(hookCtx, inp);
           return inp;
         }
         async beforeRequest(hookCtx, request2) {
           let req = request2;
-          for (let hook of this.beforeRequestHooks)
-            req = await hook.beforeRequest(hookCtx, req);
+          for (let hook2 of this.beforeRequestHooks)
+            req = await hook2.beforeRequest(hookCtx, req);
           return req;
         }
         async afterSuccess(hookCtx, response) {
           let res = response;
-          for (let hook of this.afterSuccessHooks)
-            res = await hook.afterSuccess(hookCtx, res);
+          for (let hook2 of this.afterSuccessHooks)
+            res = await hook2.afterSuccess(hookCtx, res);
           return res;
         }
         async afterError(hookCtx, response, error) {
           let res = response, err2 = error;
-          for (let hook of this.afterErrorHooks) {
-            let result = await hook.afterError(hookCtx, res, err2);
+          for (let hook2 of this.afterErrorHooks) {
+            let result = await hook2.afterError(hookCtx, res, err2);
             res = result.response, err2 = result.error;
           }
           return { response: res, error: err2 };
@@ -47880,18 +47880,18 @@ ${CHATGPT_WORKSPACE_LIMIT_HINT}` : output.errorMessage = errorMessage2, stream11
         }
         async request(request2) {
           let req = request2;
-          for (let hook of this.requestHooks) {
-            let nextRequest = await hook(req);
+          for (let hook2 of this.requestHooks) {
+            let nextRequest = await hook2(req);
             nextRequest && (req = nextRequest);
           }
           try {
             let res = await this.fetcher(req);
-            for (let hook of this.responseHooks)
-              await hook(res, req);
+            for (let hook2 of this.responseHooks)
+              await hook2(res, req);
             return res;
           } catch (err2) {
-            for (let hook of this.requestErrorHooks)
-              await hook(err2, req);
+            for (let hook2 of this.requestErrorHooks)
+              await hook2(err2, req);
             throw err2;
           }
         }
@@ -54439,8 +54439,8 @@ ${meanings.join(`
   function agentHooks(agent, taskName) {
     let handlers = [];
     for (let extension of agent.extensions)
-      for (let hook of extension.hooks ?? [])
-        hook.task === taskName && handlers.push(hook.handlers);
+      for (let hook2 of extension.hooks ?? [])
+        hook2.task === taskName && handlers.push(hook2.handlers);
     return handlers;
   }
   function resolveAgent(state2, snapshot, settings2, report) {
@@ -54450,11 +54450,11 @@ ${meanings.join(`
         composed.set(tool.name, tool);
     let sections = /* @__PURE__ */ new Map();
     for (let extension of extensions)
-      for (let section of extension.sections ?? [])
-        sections.set(section.key, section);
+      for (let section2 of extension.sections ?? [])
+        sections.set(section2.key, section2);
     for (let extension of extensions)
       for (let wrap of extension.wraps ?? [])
-        "tool" in wrap ? applyWrap(composed, wrap.tool, (tool) => wrap.wrap(tool), (tool) => tool.name, report) : applyWrap(sections, wrap.section, (section) => wrap.wrap(section), (section) => section.key, report);
+        "tool" in wrap ? applyWrap(composed, wrap.tool, (tool) => wrap.wrap(tool), (tool) => tool.name, report) : applyWrap(sections, wrap.section, (section2) => wrap.wrap(section2), (section2) => section2.key, report);
     let filter = state2?.tools, tools;
     if (filter === void 0)
       tools = [...composed.values()];
@@ -54962,21 +54962,21 @@ ${meanings.join(`
   }
   async function renderSections(sections, input, shown, report, context2) {
     let desired = /* @__PURE__ */ new Map();
-    for (let section of sections) {
+    for (let section2 of sections) {
       let text3;
       try {
-        text3 = await section.render(input, context2);
+        text3 = await section2.render(input, context2);
       } catch (error) {
         if (context2.abortSignal?.aborted)
           throw error;
         report(error);
-        let kept = shown.get(section.key);
-        kept !== void 0 && desired.set(section.key, kept);
+        let kept = shown.get(section2.key);
+        kept !== void 0 && desired.set(section2.key, kept);
         continue;
       }
-      text3 !== void 0 && desired.set(section.key, section.tag === !1 ? text3 : `<${section.key}>
+      text3 !== void 0 && desired.set(section2.key, section2.tag === !1 ? text3 : `<${section2.key}>
 ${text3}
-</${section.key}>`);
+</${section2.key}>`);
     }
     return desired;
   }
@@ -57744,10 +57744,10 @@ ${JSON.stringify(toolCall.arguments, null, 2)}`;
         if ("error" in checked)
           return settle2(runtime, call, COMPLETED, () => invalid(checked.error), context2);
         let args = checked.args, block;
-        if (await runtime.hooks.each("beforeTool", async (hook) => {
+        if (await runtime.hooks.each("beforeTool", async (hook2) => {
           if (block === void 0)
             try {
-              let decision = await hook({ ...call, arguments: args }, runtime, context2);
+              let decision = await hook2({ ...call, arguments: args }, runtime, context2);
               decision?.block !== void 0 ? block = decision.block : decision?.arguments !== void 0 && (args = decision.arguments);
             } catch (error) {
               if (runtime.signal.aborted)
@@ -57918,8 +57918,8 @@ ${JSON.stringify(toolCall.arguments, null, 2)}`;
       details: result.details === void 0 ? reported.details : result.details,
       diagnostics: [...reported.diagnostics, ...result.diagnostics ?? []]
     };
-    await runtime.hooks.each("afterTool", async (hook) => {
-      final = await hook(call, final, runtime, context2) ?? final;
+    await runtime.hooks.each("afterTool", async (hook2) => {
+      final = await hook2(call, final, runtime, context2) ?? final;
     }), retained !== void 0 && retained.droppedBytes > 0 && final.content === content && harness.push(truncated(retained, reported.limits.retain));
     let bounded = boundContent(final.content ?? [], reported.limits);
     return bounded.droppedBytes > 0 && harness.push(truncated(bounded, reported.limits.retain)), { ...final, content: bounded.content, diagnostics: [...final.diagnostics ?? [], ...harness] };
@@ -58058,8 +58058,8 @@ ${diagnostics.map((diagnostic) => `[${diagnostic.severity}] ${diagnostic.message
         if (model2 === void 0)
           return failNoModel(runtime, ref, context2);
         let view = await runtime.context(conversationId, context2, { at: cutoff }), messages = view.messages;
-        await runtime.hooks.each("beforeRequest", async (hook) => {
-          let replaced = await hook({ messages }, runtime, context2);
+        await runtime.hooks.each("beforeRequest", async (hook2) => {
+          let replaced = await hook2({ messages }, runtime, context2);
           replaced !== void 0 && (messages = replaced.messages);
         });
         let options = {
@@ -58202,7 +58202,7 @@ ${diagnostics.map((diagnostic) => `[${diagnostic.severity}] ${diagnostic.message
       } }), context2);
       return;
     }
-    await runtime.hooks.each("afterResponse", (hook) => hook(message3, runtime, context2));
+    await runtime.hooks.each("afterResponse", (hook2) => hook2(message3, runtime, context2));
     let calls = message3.content.filter((content) => content.type === "toolCall");
     if (message3.stopReason === "toolUse" && calls.length > 0)
       return startToolRound(runtime, request2, message3, calls, context2);
@@ -58241,8 +58241,8 @@ ${diagnostics.map((diagnostic) => `[${diagnostic.severity}] ${diagnostic.message
   }
   async function answer(runtime, message3, context2) {
     let continuation;
-    await runtime.hooks.each("onYield", async (hook) => {
-      continuation === void 0 && (continuation = (await hook(message3, runtime, context2))?.continue);
+    await runtime.hooks.each("onYield", async (hook2) => {
+      continuation === void 0 && (continuation = (await hook2(message3, runtime, context2))?.continue);
     });
     let conversationId = runtime.conversationId;
     await runtime.commit(async (tx) => {
@@ -58281,7 +58281,7 @@ ${diagnostics.map((diagnostic) => `[${diagnostic.severity}] ${diagnostic.message
       controls.set(id, outcome.status === "completed" ? outcome.result.control : void 0);
     });
     let slots = (await runtime.snapshot(LiveDoc, conversationId, context2))?.tools ?? [], results = slots.flatMap((slot) => slot.entry === void 0 ? [] : [slot.entry]);
-    await runtime.hooks.each("afterTools", (hook) => hook(assistant, results, runtime, context2));
+    await runtime.hooks.each("afterTools", (hook2) => hook2(assistant, results, runtime, context2));
     let terminate = slots.length > 0 && slots.every((slot) => slot.taskId !== void 0 && controls.get(slot.taskId)?.terminate === !0), added = [...controls.values()].flatMap((control) => control?.addTools ?? []), handoff = [...controls.values()].findLast((control) => control?.handoff !== void 0)?.handoff;
     await runtime.commit(async (tx) => {
       let boundary = await prepareBoundary(tx, conversationId, runtime.settings);
@@ -58605,8 +58605,8 @@ Keep each section concise. Preserve exact file paths, function names, and error 
           firstKept,
           ...instructions === void 0 ? {} : { instructions }
         }, decision;
-        if (await runtime.hooks.each("beforeCompact", async (hook) => {
-          decision === void 0 && (decision = await hook(compaction, runtime, context2));
+        if (await runtime.hooks.each("beforeCompact", async (hook2) => {
+          decision === void 0 && (decision = await hook2(compaction, runtime, context2));
         }), decision !== void 0 && "decline" in decision)
           return complete(runtime, context2);
         if (decision !== void 0)
@@ -58805,6 +58805,15 @@ ${SUMMARIZATION_PROMPT}${focus}`;
   async function failNoModel2(runtime, ref, context2) {
     let message3 = ref === void 0 ? "No model is configured" : `Model ${ref.provider}/${ref.modelId} is not available`;
     await runtime.commit(async (tx) => (removeCompactionStatus(await tx.doc(LiveDoc, runtime.conversationId), runtime.taskId), { status: "terminal", outcome: { status: "failed", error: { message: message3, detail: { reason: "no_model" } } } }), context2);
+  }
+
+  // node_modules/@earendil-works/pi-durable/dist/harness/define.js
+  init_buffer();
+  function section(key, render, options) {
+    return options?.tag === void 0 ? { key, render } : { key, render, tag: options.tag };
+  }
+  function hook(task, handlers) {
+    return { task: task.definition.name, handlers };
   }
 
   // node_modules/@earendil-works/pi-durable/dist/harness/events.js
@@ -60265,7 +60274,7 @@ ${SUMMARIZATION_PROMPT}${focus}`;
       return this.#extensions.flatMap((extension) => (extension.tools ?? []).map((tool) => ({ extension, tool })));
     }
     sections() {
-      return this.#extensions.flatMap((extension) => (extension.sections ?? []).map((section) => ({ extension, section })));
+      return this.#extensions.flatMap((extension) => (extension.sections ?? []).map((section2) => ({ extension, section: section2 })));
     }
     tasks() {
       return [...this.#tasks.values()];
@@ -76131,7 +76140,9 @@ ${stderr}`);
       events: void 0,
       projection: void 0,
       active: !1,
-      workspaceRoot: "/"
+      workspaceRoot: "/",
+      /** The app-private root every bot keeps its own folder under; '' when the host was not told. */
+      botsRoot: ""
     }, requireOpen = () => {
       if (!state2.conversation) throw new Error("PiNative not initialized");
     }, switchGuard = () => {
@@ -76614,6 +76625,632 @@ ${stderr}`);
       return bridge3.emit({ type: "commands", value }), value;
     }
     return { commands, skills: () => skills };
+  }
+
+  // src/host/bots.mjs
+  init_buffer();
+
+  // src/bots.mjs
+  init_buffer();
+
+  // src/approval.mjs
+  init_buffer();
+  var APPROVAL_EXTENSION_NAME = "approval-policy", APPROVAL_MODES = Object.freeze(["ask", "auto", "full"]), DEFAULT_APPROVAL_MODE = "full", TOOL_KINDS = Object.freeze(["read", "write", "execute", "network", "unknown"]), READ_TOOLS = /* @__PURE__ */ new Set([
+    "read",
+    // Asking the person costs their attention, not the phone: a bot is never asked for permission to
+    // ask, at any level. A bot that cannot reach its person is a bot that guesses instead.
+    "ask_human",
+    "list_flows",
+    "flow_status",
+    "sandbox_capabilities",
+    "js_search",
+    "js_info",
+    "session_search"
+  ]), WRITE_TOOLS = /* @__PURE__ */ new Set(["write", "edit", "remember"]), EXECUTE_TOOLS = /* @__PURE__ */ new Set(["shell", "run_script", "js_run", "py_run", "message_bot", "delegate_bot"]), NETWORK_TOOLS = /* @__PURE__ */ new Set(["fetch_url", "js_resolve", "py_resolve"]), FLOW_TOOLS = /* @__PURE__ */ new Set(["run_flow", "resume_flow"]), APPROVAL_TIMEOUT_MS = 600 * 1e3;
+  function toolKind(name) {
+    let tool = typeof name == "string" ? name : "";
+    return READ_TOOLS.has(tool) ? "read" : WRITE_TOOLS.has(tool) ? "write" : EXECUTE_TOOLS.has(tool) ? "execute" : NETWORK_TOOLS.has(tool) ? "network" : FLOW_TOOLS.has(tool) ? "execute" : "unknown";
+  }
+  function isAllowed(mode, name) {
+    if (mode === "full") return !0;
+    let kind = toolKind(name);
+    return kind === "read" || mode === "auto" && kind === "write";
+  }
+  function summarizeCall(name, args) {
+    let value = args && typeof args == "object" ? args : {}, firstText = (...keys) => {
+      for (let key of keys) {
+        let candidate = value[key];
+        if (typeof candidate == "string" && candidate.trim()) return candidate.trim().replace(/\s+/g, " ");
+      }
+      return "";
+    }, cap = (text3) => text3.length > 200 ? `${text3.slice(0, 199)}\u2026` : text3, tool = typeof name == "string" ? name : "tool";
+    switch (tool) {
+      case "shell":
+        return cap(firstText("command") || "a shell command");
+      case "run_script":
+        return cap(firstText("script", "path") || "a script");
+      case "read":
+      case "write":
+      case "edit":
+        return cap(firstText("path", "file") || "a file");
+      case "fetch_url":
+        return cap(firstText("url") || "a URL");
+      case "run_flow":
+      case "resume_flow":
+        return cap(firstText("flow", "threadId") || "a flow");
+      case "js_run":
+      case "py_run": {
+        let names2 = (Array.isArray(value.packages) ? value.packages : []).map((item) => typeof item == "string" ? item : item?.name).filter(Boolean);
+        return cap(names2.length > 0 ? `code with ${names2.join(", ")}` : "code in the sandbox");
+      }
+      case "js_resolve":
+      case "py_resolve":
+        return cap(firstText("package", "name") || "a package");
+      default: {
+        let keys = Object.keys(value);
+        return cap(keys.length === 0 ? `${tool} with no arguments` : `${tool} (${keys.slice(0, 4).join(", ")})`);
+      }
+    }
+  }
+  function approvalRequest({ requestId: requestId3, botId, botName, conversationId, tool, args }) {
+    return {
+      requestId: String(requestId3),
+      ...botId ? { botId: String(botId) } : {},
+      ...botName ? { botName: String(botName) } : {},
+      ...conversationId === void 0 ? {} : { conversationId: Number(conversationId) },
+      tool: String(tool ?? "tool"),
+      kind: toolKind(tool),
+      summary: summarizeCall(tool, args)
+    };
+  }
+  function newRequestId(sequence3, now = Date.now()) {
+    return `ap_${Math.floor(now).toString(36)}_${sequence3}`;
+  }
+  function botForConversation(bots, conversationId) {
+    return (Array.isArray(bots) ? bots : []).find((bot) => Number.isInteger(bot.threadId) && bot.threadId === conversationId);
+  }
+
+  // src/bots.mjs
+  var BOT_LIMITS = Object.freeze({
+    /** How many bots one install may keep. */
+    bots: 24,
+    name: 40,
+    /** The one-line "what it does", shown under the name. */
+    role: 120,
+    /** The instructions the model reads on every turn. */
+    instructions: 8e3
+  }), EMPTY3 = Object.freeze({ bots: [] }), isText = (value) => typeof value == "string";
+  function normalizeText(value, cap) {
+    let text3 = isText(value) ? value.replace(/\s+/g, " ").trim() : "";
+    return text3.length > cap ? text3.slice(0, cap - 1).trimEnd() + "\u2026" : text3;
+  }
+  function normalizeInstructions(value) {
+    let text3 = isText(value) ? value.replace(/\r\n/g, `
+`).trim() : "";
+    return text3.length > BOT_LIMITS.instructions ? text3.slice(0, BOT_LIMITS.instructions) : text3;
+  }
+  function normalizeModel(value) {
+    if (!value || typeof value != "object") return null;
+    let provider2 = normalizeText(value.provider, 80), modelId = normalizeText(value.modelId, 160);
+    return provider2 && modelId ? { provider: provider2, modelId } : null;
+  }
+  function normalizeAlwaysAllow(value) {
+    if (!Array.isArray(value)) return [];
+    let seen = /* @__PURE__ */ new Set(), tools = [];
+    for (let item of value) {
+      let name = normalizeText(item, 80);
+      if (!(!name || seen.has(name)) && (seen.add(name), tools.push(name), tools.length >= 40))
+        break;
+    }
+    return tools;
+  }
+  function newBotId(now = Date.now, random = Math.random) {
+    let stamp = Math.floor(now()).toString(36), noise = Math.floor(random() * 16777215).toString(36).padStart(5, "0");
+    return `bot_${stamp}${noise}`;
+  }
+  function botFolder(botsRoot, id) {
+    let root = isText(botsRoot) ? botsRoot.replace(/[\\/]+$/, "") : "";
+    return root ? `${root}/${id}` : "";
+  }
+  function newBot(input = {}, { id, folder, now = Date.now() } = {}) {
+    let name = normalizeText(input.name, BOT_LIMITS.name);
+    if (!name) throw new Error("Bot name required");
+    if (!isText(id) || !id) throw new Error("Bot id required");
+    let mode = APPROVAL_MODES.includes(input.approvalMode) ? input.approvalMode : DEFAULT_APPROVAL_MODE;
+    return {
+      id,
+      name,
+      role: normalizeText(input.role, BOT_LIMITS.role),
+      instructions: normalizeInstructions(input.instructions),
+      model: normalizeModel(input.model),
+      approvalMode: mode,
+      /** Tool names this bot may run without asking again, added by "always allow" on the card. */
+      alwaysAllow: normalizeAlwaysAllow(input.alwaysAllow),
+      folder: isText(folder) ? folder : "",
+      // Filled in by the host once the conversation exists; a record without one is still a bot.
+      threadId: Number.isInteger(input.threadId) ? input.threadId : null,
+      createdAt: now,
+      updatedAt: now,
+      archived: !1
+    };
+  }
+  function patchBot(bot, patch = {}, { now = Date.now() } = {}) {
+    let next = { ...bot };
+    if (patch.name !== void 0) {
+      let name = normalizeText(patch.name, BOT_LIMITS.name);
+      if (!name) throw new Error("Bot name required");
+      next.name = name;
+    }
+    if (patch.role !== void 0 && (next.role = normalizeText(patch.role, BOT_LIMITS.role)), patch.instructions !== void 0 && (next.instructions = normalizeInstructions(patch.instructions)), patch.model !== void 0 && (next.model = patch.model === null ? null : normalizeModel(patch.model)), patch.approvalMode !== void 0) {
+      if (!APPROVAL_MODES.includes(patch.approvalMode)) throw new Error(`Unsupported approval mode: ${patch.approvalMode}`);
+      next.approvalMode = patch.approvalMode;
+    }
+    return patch.alwaysAllow !== void 0 && (next.alwaysAllow = normalizeAlwaysAllow(patch.alwaysAllow)), patch.threadId !== void 0 && Number.isInteger(patch.threadId) && (next.threadId = patch.threadId), patch.archived !== void 0 && (next.archived = patch.archived === !0), next.updatedAt = now, next;
+  }
+  function projectBot(raw) {
+    if (!raw || typeof raw != "object") return null;
+    let id = normalizeText(raw.id, 80), name = normalizeText(raw.name, BOT_LIMITS.name);
+    if (!id || !name) return null;
+    let createdAt = Number.isFinite(raw.createdAt) ? raw.createdAt : 0;
+    return {
+      id,
+      name,
+      role: normalizeText(raw.role, BOT_LIMITS.role),
+      instructions: normalizeInstructions(raw.instructions),
+      model: normalizeModel(raw.model),
+      approvalMode: APPROVAL_MODES.includes(raw.approvalMode) ? raw.approvalMode : DEFAULT_APPROVAL_MODE,
+      alwaysAllow: normalizeAlwaysAllow(raw.alwaysAllow),
+      folder: isText(raw.folder) ? raw.folder : "",
+      threadId: Number.isInteger(raw.threadId) ? raw.threadId : null,
+      createdAt,
+      updatedAt: Number.isFinite(raw.updatedAt) ? raw.updatedAt : createdAt,
+      archived: raw.archived === !0
+    };
+  }
+  function readRegistry(value) {
+    let rows = Array.isArray(value?.bots) ? value.bots : Array.isArray(value) ? value : EMPTY3.bots, bots = [], seen = /* @__PURE__ */ new Set();
+    for (let raw of rows.slice(0, BOT_LIMITS.bots)) {
+      let bot = projectBot(raw);
+      !bot || seen.has(bot.id) || (seen.add(bot.id), bots.push(bot));
+    }
+    return { bots };
+  }
+  function writeRegistry(registry2) {
+    return { version: 1, bots: readRegistry(registry2).bots };
+  }
+  function activeBots(registry2) {
+    return readRegistry(registry2).bots.filter((bot) => !bot.archived).sort((a, b) => b.createdAt - a.createdAt);
+  }
+  function findBot(registry2, id) {
+    return readRegistry(registry2).bots.find((bot) => bot.id === id) ?? null;
+  }
+  function replaceBot(registry2, bot) {
+    let { bots } = readRegistry(registry2), index = bots.findIndex((candidate) => candidate.id === bot.id);
+    if (index < 0) throw new Error(`Unknown bot: ${bot.id}`);
+    return bots[index] = bot, { bots };
+  }
+  function agentChangeFor(bot) {
+    return {
+      ...bot.model ? { model: { provider: bot.model.provider, modelId: bot.model.modelId } } : {},
+      ...bot.instructions ? { instructions: bot.instructions } : { instructions: null },
+      ...bot.folder ? { cwd: bot.folder } : {}
+    };
+  }
+  async function botThread(harness, bot, context2, { now = Date.now() } = {}) {
+    if (Number.isInteger(bot.threadId)) {
+      let existing = await harness.conversation(bot.threadId, context2);
+      if (existing) return { conversation: existing, created: !1 };
+    }
+    let conversation = await harness.createConversation({
+      ownership: { kind: "ownerless" },
+      agent: agentChangeFor(bot),
+      init: async (tx, conversationId) => {
+        Object.assign(await tx.doc(TitleDoc, conversationId), { name: bot.name });
+      }
+    }, context2);
+    return { conversation, created: !0, threadId: conversation.id, now };
+  }
+  async function renameBotThread(harness, bot, context2) {
+    !Number.isInteger(bot.threadId) || !await harness.conversation(bot.threadId, context2) || await renameSession(harness, bot.threadId, bot.name, context2);
+  }
+
+  // src/host/bots.mjs
+  function createBotSurface({ bridge: bridge3, context: context2, state: state2, requireOpen, activate, historyFrame, emitConversations }) {
+    let read2 = async () => readRegistry(await bridge3.call("bots.read").catch(() => null)), save = async (registry2) => {
+      let stored = writeRegistry(registry2);
+      return await bridge3.call("bots.write", stored), bridge3.emit({ type: "bots", value: { bots: activeBots(stored) } }), stored;
+    }, makeFolder = async (folder) => {
+      folder && await bridge3.call("file.mkdir", { path: folder, recursive: !0 });
+    };
+    return { api: {
+      /** The `bots` frame: every active bot, newest first. */
+      async bots() {
+        let registry2 = await read2(), value = { bots: activeBots(registry2) };
+        return bridge3.emit({ type: "bots", value }), value;
+      },
+      /**
+       * Create a bot: its folder, then its conversation, then the record.
+       *
+       * The order matters. A folder that cannot be made is a refused creation, not a bot with a broken
+       * computer; a conversation that cannot be created is refused before anything is stored. The
+       * record is written last, so a half-created bot can never appear in the roster.
+       */
+      async createBot(config = {}) {
+        requireOpen();
+        let registry2 = await read2();
+        if (activeBots(registry2).length >= BOT_LIMITS.bots) throw new Error(`A device may keep ${BOT_LIMITS.bots} bots`);
+        let id = newBotId(), folder = botFolder(state2.botsRoot, id);
+        await makeFolder(folder);
+        let bot = newBot(config, { id, folder }), opened = await botThread(state2.harness, bot, context2), created = { ...bot, threadId: opened.conversation.id };
+        return await save({ bots: [...registry2.bots, created] }), await emitConversations().catch(() => {
+        }), created;
+      },
+      /**
+       * Change a bot. What it is told, what it runs on and where it works all live in the
+       * conversation's own agent document, so a change here is applied there too — otherwise the
+       * roster would show one thing and the next turn would run another.
+       */
+      async updateBot(config = {}) {
+        requireOpen();
+        let registry2 = await read2(), current = findBot(registry2, config.id);
+        if (!current) throw new Error(`Unknown bot: ${config.id}`);
+        let updated = patchBot(current, config);
+        if (await save(replaceBot(registry2, updated)), Number.isInteger(updated.threadId)) {
+          let conversation = await state2.harness.conversation(updated.threadId, context2);
+          conversation && (updated.name !== current.name && await renameBotThread(state2.harness, updated, context2).catch(() => {
+          }), await conversation.configure(agentChangeFor(updated), context2).catch((error) => {
+            bridge3.emit({ type: "error", operation: "updateBot", message: message(error) });
+          }));
+        }
+        return await emitConversations().catch(() => {
+        }), updated;
+      },
+      /**
+       * Open a bot: its conversation becomes the one on screen.
+       *
+       * The recorded thread may not be in this store — the registry is app-level and the conversation
+       * database is per workspace — so the missing case creates one for the bot and records its id.
+       * It is never an error to come back to a bot in a workspace it has not run in yet.
+       */
+      async openBot(config = {}) {
+        requireOpen();
+        let registry2 = await read2(), bot = findBot(registry2, config.id);
+        if (!bot) throw new Error(`Unknown bot: ${config.id}`);
+        let opened = await botThread(state2.harness, bot, context2);
+        opened.conversation.id !== bot.threadId && await save(replaceBot(registry2, { ...bot, threadId: opened.conversation.id }));
+        let page2 = await openSession(state2.harness, opened.conversation.id, context2, { limit: config?.limit });
+        return await activate(opened.conversation), page2 && bridge3.emit({ type: "history", value: historyFrame({ items: page2.items, ...page2.cursor ? { next: page2.cursor } : {} }) }), await emitConversations().catch(() => {
+        }), { botId: bot.id, conversationId: opened.conversation.id, created: opened.created };
+      },
+      /**
+       * Remember "always allow" for one tool on one bot.
+       *
+       * Written to the record, because that is the only thing that outlives the turn: the gate reads
+       * the list on the next call, and a restart cannot re-ask something a person already answered.
+       */
+      async rememberTool(botId, tool) {
+        requireOpen();
+        let registry2 = await read2(), current = findBot(registry2, botId);
+        if (!current) return null;
+        let tools = Array.isArray(current.alwaysAllow) ? current.alwaysAllow : [];
+        if (tools.includes(tool)) return current;
+        let updated = patchBot(current, { alwaysAllow: [...tools, tool] });
+        return await save(replaceBot(registry2, updated)), updated;
+      },
+      /**
+       * Take a bot out of the roster. Its conversation and its folder are kept: hiding a bot must not
+       * destroy the work it did, and the person can bring it back by un-archiving the same record.
+       */
+      async archiveBot(config = {}) {
+        requireOpen();
+        let registry2 = await read2(), current = findBot(registry2, config.id);
+        if (!current) throw new Error(`Unknown bot: ${config.id}`);
+        let archived = patchBot(current, { archived: config.archived !== !1 });
+        return await save(replaceBot(registry2, archived)), archived;
+      }
+    }, read: read2 };
+  }
+
+  // src/host/approvals.mjs
+  init_buffer();
+  function createApprovalGate({ bridge: bridge3, read: read2, rememberTool, markWaiting }) {
+    let sequence3 = 0, ask2 = async (request2) => {
+      let timer, timeout = new Promise((resolve3) => {
+        timer = setTimeout(() => resolve3({ approved: !1, timedOut: !0 }), APPROVAL_TIMEOUT_MS), typeof timer?.unref == "function" && timer.unref();
+      });
+      try {
+        return await Promise.race([
+          bridge3.call("approval.ask", request2).catch((error) => ({ approved: !1, reason: message(error) })),
+          timeout
+        ]);
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+    return { beforeTool: async (call, api) => {
+      let tool = typeof call?.name == "string" ? call.name : "tool", registry2 = await read2().catch(() => ({ bots: [] })), bot = botForConversation(registry2.bots, api.conversationId), mode = bot?.approvalMode ?? DEFAULT_APPROVAL_MODE;
+      if (isAllowed(mode, tool) || Array.isArray(bot?.alwaysAllow) && bot.alwaysAllow.includes(tool)) return;
+      let request2 = approvalRequest({
+        requestId: newRequestId(sequence3 += 1),
+        botId: bot?.id,
+        botName: bot?.name,
+        conversationId: api.conversationId,
+        tool,
+        args: call?.arguments
+      });
+      bridge3.emit({ type: "approval.ask", value: request2 }), markWaiting && markWaiting(api.conversationId, !0);
+      let answer2 = await ask2(request2);
+      if (markWaiting && markWaiting(api.conversationId, !1), answer2?.approved !== !0) {
+        bridge3.emit({ type: "approval.settled", requestId: request2.requestId, approved: !1 });
+        let why = answer2?.timedOut === !0 ? "nobody answered in time" : typeof answer2?.reason == "string" && answer2.reason ? answer2.reason : "the call was denied";
+        return { block: `${tool} was not run: ${why}.
+
+Ask the person for permission, or choose a different approach.` };
+      }
+      answer2.always === !0 && bot?.id && await rememberTool(bot.id, tool).catch((error) => {
+        bridge3.emit({ type: "error", operation: "approval.remember", message: message(error) });
+      }), bridge3.emit({ type: "approval.settled", requestId: request2.requestId, approved: !0 });
+    } };
+  }
+
+  // src/host/team.mjs
+  init_buffer();
+
+  // src/team.mjs
+  init_buffer();
+  function notesPath(bot) {
+    return bot?.folder ? `${bot.folder.replace(/[\\/]+$/, "")}/NOTES.md` : "";
+  }
+  function noteLine(text3, now = /* @__PURE__ */ new Date()) {
+    return `- ${now.toISOString().slice(0, 10)} ${text3.replace(/\s+/g, " ").trim()}`;
+  }
+  var MIN_BRIEF_CHARS = 80;
+  function briefIsStandalone(brief) {
+    return typeof brief == "string" && brief.trim().length >= MIN_BRIEF_CHARS;
+  }
+  function thinBriefReason(brief) {
+    return `The brief is ${typeof brief == "string" ? brief.trim().length : 0} characters; a delegation brief must stand on its own with at least ${MIN_BRIEF_CHARS}: every figure, name, link and constraint the work needs, because the teammate cannot see this conversation. Rewrite the brief with all of it, then call again.`;
+  }
+  function findTeammate(bots, name, selfId) {
+    let needle = String(name ?? "").trim().toLowerCase();
+    if (!needle) return { bot: null, error: "Name the teammate to reach." };
+    let rows = (Array.isArray(bots) ? bots : []).filter((bot) => bot.id !== selfId), found = rows.find((bot) => bot.name.toLowerCase() === needle) ?? rows.find((bot) => bot.name.toLowerCase().startsWith(needle));
+    return found ? { bot: found, error: null } : { bot: null, error: rows.length === 0 ? "You have no teammates. Ask the person to make one before promising work to it." : `No teammate named "${String(name).trim()}". Your teammates: ${rows.map((bot) => bot.name).join(", ")}.` };
+  }
+  function delegationPrompt(delegator, brief) {
+    return `${delegator.name} handed you this work: ${brief}
+
+Do the work, then answer with what you made, found or decided. Your answer is returned to ${delegator.name} verbatim.`;
+  }
+  function messagePrompt(asker, question) {
+    return `${asker.name} asks you: ${question}
+
+Answer ${asker.name} directly; your reply is returned as-is.`;
+  }
+  async function lastAnswer(conversation, context2, { scan = 10 } = {}) {
+    let page2 = await conversation.entries({ order: "descending" }, scan, void 0, context2);
+    for (let entry of page2.items ?? []) {
+      let messages = entry.model ?? [];
+      for (let message3 of messages) {
+        if (message3?.role !== "assistant") continue;
+        let text3 = (message3.content ?? []).filter((part) => part?.type === "text" && typeof part.text == "string").map((part) => part.text).join(`
+`).trim();
+        if (text3) return text3;
+      }
+    }
+    return "";
+  }
+  function teamSection({ readBots, readNotes }) {
+    return section("team", async (input) => {
+      let bots = await readBots(), bot = botForConversation(bots, input.conversationId);
+      if (!bot) return;
+      let notes = await readNotes(bot), others = (Array.isArray(bots) ? bots : []).filter((candidate) => candidate.id !== bot.id), teammates = others.length > 0 ? others.map((candidate) => `- ${candidate.name}${candidate.role ? ` \u2014 ${candidate.role}` : ""}`).join(`
+`) : "", lines2 = [
+        `You are ${bot.name}.${bot.role ? ` ${bot.role}.` : ""} Your folder is ${bot.folder || "not set"}.`
+      ];
+      return teammates ? lines2.push(
+        "Your teammates are listed below. Reach them with message_bot (a question they answer in one reply) or",
+        "delegate_bot (work, with a brief that stands on its own, because they cannot see this conversation).",
+        "Delegate only work their job covers, and never promise a teammate something before checking they exist:",
+        teammates
+      ) : lines2.push("You have no teammates. Do not invent any, and do not promise work to a bot that does not exist."), lines2.push(
+        "When the work needs something only the person knows, ask with ask_human and wait for the card they answer."
+      ), notes.trim() && lines2.push("", "Notes you have kept about this person and how they like things done:", notes.trim()), lines2.join(`
+`);
+    }, { tag: !0 });
+  }
+  function createTeamTools({ harnessOf, readBots, askHuman, rememberNote, emitStatus }) {
+    let self = async (conversationId) => botForConversation(await readBots(), conversationId), runPeerTurn = async ({ peer, prompt, context: context2, kind }) => {
+      let harness = harnessOf(), target = Number.isInteger(peer.threadId) ? await harness.conversation(peer.threadId, context2) : void 0, created = !1;
+      target || (target = await harness.createConversation({ ownership: { kind: "ownerless" } }, context2), created = !0), emitStatus && emitStatus();
+      try {
+        let settled = await (await target.submit(
+          { type: "input", content: prompt, requestId: `team-${kind}-${peer.id}-${Date.now().toString(36)}` },
+          context2
+        )).wait(context2);
+        return { answer: await lastAnswer(target, context2), settled };
+      } finally {
+        emitStatus && emitStatus();
+      }
+    };
+    return [
+      {
+        name: "message_bot",
+        description: "Ask a teammate a question and get their answer: their own agent turn runs and its final reply is returned as-is. Use it to consult, check, or coordinate \u2014 anything answered in one reply. The teammate cannot see this conversation, so the question must carry everything they need to answer it.",
+        parameters: {
+          type: "object",
+          properties: {
+            bot: { type: "string", description: 'Teammate name, e.g. "Echo".' },
+            question: { type: "string", description: "The question, self-contained, as the teammate will read it." }
+          },
+          required: ["bot", "question"],
+          additionalProperties: !1
+        },
+        execute: async ({ bot, question }, api, context2) => {
+          let who = await self(api.conversationId), { bot: peer, error } = findTeammate(await readBots(), bot, who?.id);
+          if (!peer) return { content: [{ type: "text", text: error }] };
+          let { answer: answer2, settled } = await runPeerTurn({ peer, prompt: messagePrompt(who, question), context: context2, kind: "message" });
+          return { content: [{ type: "text", text: answer2 || `(the teammate's turn ${settled.status} without an answer)` }] };
+        }
+      },
+      {
+        name: "delegate_bot",
+        description: "Hand a piece of work to a teammate. Their own agent turn runs to completion and its final answer is returned to you. The brief is everything: the teammate cannot see this conversation, so it must stand on its own \u2014 every figure, name, link and constraint the work needs \u2014 and it is refused when it is too thin to work from. First tell the person in one short line what you are handing off, then call this.",
+        parameters: {
+          type: "object",
+          properties: {
+            bot: { type: "string", description: 'Teammate name, e.g. "Echo".' },
+            brief: { type: "string", description: "The work, self-contained: the deliverable and everything it needs." }
+          },
+          required: ["bot", "brief"],
+          additionalProperties: !1
+        },
+        execute: async ({ bot, brief }, api, context2) => {
+          let who = await self(api.conversationId), { bot: peer, error } = findTeammate(await readBots(), bot, who?.id);
+          if (!peer) return { content: [{ type: "text", text: error }] };
+          if (!briefIsStandalone(brief)) return { content: [{ type: "text", text: thinBriefReason(brief) }] };
+          let { answer: answer2, settled } = await runPeerTurn({ peer, prompt: delegationPrompt(who, brief), context: context2, kind: "delegate" });
+          return { content: [{ type: "text", text: answer2 || `(the delegation ${settled.status} without an answer)` }] };
+        }
+      },
+      {
+        name: "ask_human",
+        description: "Pause and ask the person a question on a card they answer in one tap or one line. Use it whenever the work needs something only they know: a choice, a preference, a missing fact, permission you do not hold. Ask one question at a time, and offer choices when the honest answers are a small set.",
+        parameters: {
+          type: "object",
+          properties: {
+            question: { type: "string", description: "One question, in the person's own words." },
+            choices: {
+              type: "array",
+              description: "Up to four short answers the person can pick instead of typing.",
+              items: { type: "string" },
+              maxItems: 4
+            }
+          },
+          required: ["question"],
+          additionalProperties: !1
+        },
+        execute: async ({ question, choices }, api, context2) => {
+          let who = await self(api.conversationId), answer2 = await askHuman({
+            conversationId: api.conversationId,
+            botId: who?.id,
+            botName: who?.name,
+            question,
+            choices: Array.isArray(choices) ? choices : [],
+            context: context2
+          });
+          return answer2.declined ? { content: [{ type: "text", text: "The person dismissed the card. Continue with what you already have, or finish and say what is missing." }] } : { content: [{ type: "text", text: `The person answered: ${answer2.text}` }] };
+        }
+      },
+      {
+        name: "remember",
+        description: "Save one note for yourself in your NOTES.md \u2014 how the person likes things done, who someone is, a fact your future turns need. One line per note, kept forever, read back to you on every turn, and openable by the person like any file. Never note a secret; never note what the transcript already holds.",
+        parameters: {
+          type: "object",
+          properties: {
+            note: { type: "string", description: "One line, future-you addressed: what and why." }
+          },
+          required: ["note"],
+          additionalProperties: !1
+        },
+        execute: async ({ note }, api) => {
+          let who = await self(api.conversationId);
+          return who ? note?.trim() ? { content: [{ type: "text", text: await rememberNote(who, noteLine(note)) ? `Kept: ${notesPath(who)}` : "The note could not be written." }] } : { content: [{ type: "text", text: "An empty note is refused: write the thing worth keeping." }] } : { content: [{ type: "text", text: "remember is a teammate tool; this conversation has no bot." }] };
+        }
+      }
+    ];
+  }
+  async function botStatuses({ harness, bots, waitingFor, context: context2 }) {
+    let rows = Array.isArray(bots) ? bots : [], busy = /* @__PURE__ */ new Set();
+    try {
+      let inspection = await harness.inspect(context2);
+      for (let task of inspection.tasks ?? []) {
+        let record2 = task?.record;
+        record2?.conversationId !== void 0 && busy.add(Number(record2.conversationId));
+      }
+    } catch {
+    }
+    return Object.fromEntries(rows.map((bot) => {
+      let waiting = waitingFor.has(bot.threadId), working = busy.has(bot.threadId);
+      return [bot.id, waiting ? "waiting-on-you" : working ? "working" : "idle"];
+    }));
+  }
+
+  // src/host/team.mjs
+  var HUMAN_ASK_TIMEOUT_MS = 900 * 1e3, MAX_CHOICES = 4;
+  function createTeamSurface({ bridge: bridge3, context: context2, harnessOf, readBots }) {
+    let waitingFor = /* @__PURE__ */ new Set(), askHuman = async ({ conversationId, botId, botName, question, choices }) => {
+      let requestId3 = newRequestId(askHuman.sequence = (askHuman.sequence ?? 0) + 1), options = (Array.isArray(choices) ? choices : []).map((choice) => String(choice ?? "").replace(/\s+/g, " ").trim()).filter(Boolean).slice(0, MAX_CHOICES), request2 = {
+        requestId: requestId3,
+        conversationId: Number(conversationId),
+        ...botId ? { botId } : {},
+        ...botName ? { botName } : {},
+        question: String(question ?? "").trim().slice(0, 500),
+        ...options.length > 0 ? { choices: options } : {}
+      };
+      waitingFor.add(Number(conversationId)), emitRoster(), bridge3.emit({ type: "human.ask", value: request2 });
+      let timer, timeout = new Promise((resolve3) => {
+        timer = setTimeout(() => resolve3({ declined: !0, timedOut: !0 }), HUMAN_ASK_TIMEOUT_MS), typeof timer?.unref == "function" && timer.unref();
+      });
+      try {
+        let answer2 = await Promise.race([
+          bridge3.call("human.ask", request2).catch((error) => ({ declined: !0, reason: message(error) })),
+          timeout
+        ]);
+        return answer2?.declined === !0 ? (bridge3.emit({ type: "human.settled", requestId: requestId3, declined: !0 }), answer2) : (bridge3.emit({ type: "human.settled", requestId: requestId3, declined: !1 }), answer2);
+      } finally {
+        clearTimeout(timer), waitingFor.delete(Number(conversationId)), emitRoster();
+      }
+    }, rememberNote = async (bot, line) => {
+      let path4 = notesPath(bot);
+      if (!path4) return !1;
+      try {
+        let existing = "";
+        try {
+          existing = await bridge3.call("file.read", { path: path4 });
+        } catch {
+        }
+        let next = existing.endsWith(`
+`) || existing === "" ? `${existing}${line}
+` : `${existing}
+${line}
+`;
+        return await bridge3.call("file.write", { path: path4, text: next }), !0;
+      } catch (error) {
+        return bridge3.emit({ type: "error", operation: "remember", message: message(error) }), !1;
+      }
+    }, readNotes = async (bot) => {
+      let path4 = notesPath(bot);
+      if (!path4) return "";
+      try {
+        return await bridge3.call("file.read", { path: path4 });
+      } catch {
+        return "";
+      }
+    }, emitRoster = async () => {
+      let bots = activeBots(await readBots()), activity = await botStatuses({ harness: harnessOf(), bots, waitingFor, context: context2 }), value = { bots: bots.map((bot) => ({ ...bot, activity: activity[bot.id] ?? "idle" })) };
+      return bridge3.emit({ type: "bots", value }), value;
+    }, tools = createTeamTools({
+      harnessOf,
+      readBots,
+      askHuman,
+      rememberNote,
+      emitStatus: () => {
+        emitRoster().catch(() => {
+        });
+      }
+    }), section2 = teamSection({ readBots, readNotes });
+    return {
+      tools,
+      section: section2,
+      /** Approvals and questions mark the same state; the gate calls this. */
+      markWaiting: (conversationId, waiting) => {
+        let id = Number(conversationId);
+        waiting ? waitingFor.add(id) : waitingFor.delete(id);
+      },
+      isWaiting: (conversationId) => waitingFor.has(Number(conversationId)),
+      emitRoster
+    };
   }
 
   // src/host/mcp.mjs
@@ -78415,7 +79052,7 @@ printf ${PROBE_SCRIPT_OUTPUT}
       transport: transport4,
       store: createCatalogStore(database),
       providerIds: catalog.map((row) => row.id)
-    }), registry2 = createRegistry();
+    }), registry2 = createRegistry(), harnessOf = () => state2.harness;
     registry2.install({
       name: "coding-tools",
       tools: [createReadTool(), createWriteTool(), createEditTool()]
@@ -78474,7 +79111,39 @@ printf ${PROBE_SCRIPT_OUTPUT}
       defaultModelId: providerSurface.defaultModelId,
       registry: registry2,
       skills: commandSurface.skills
-    }), probeShell = async () => {
+    }), botSurface = createBotSurface({
+      bridge: bridge3,
+      context,
+      state: state2,
+      requireOpen,
+      activate,
+      historyFrame,
+      emitConversations
+    }), teamSurface = createTeamSurface({
+      bridge: bridge3,
+      context,
+      harnessOf,
+      readBots: botSurface.read
+    });
+    registry2.install({
+      name: "team",
+      tools: teamSurface.tools,
+      sections: [teamSurface.section]
+    }), registry2.install({
+      name: APPROVAL_EXTENSION_NAME,
+      hooks: [hook(ToolTask, {
+        beforeTool: createApprovalGate({
+          bridge: bridge3,
+          read: botSurface.read,
+          rememberTool: (id, tool) => botSurface.api.rememberTool(id, tool),
+          markWaiting: (conversationId, waiting) => {
+            teamSurface.markWaiting(conversationId, waiting), teamSurface.emitRoster().catch(() => {
+            });
+          }
+        }).beforeTool
+      })]
+    });
+    let probeShell = async () => {
       let shell = await bridge3.call("shell.exec", { command: "printf native-shell-ok", timeoutMs: 2e3, requestId: "capability-probe" });
       if (shell?.exitCode !== 0 || shell.stdout !== "native-shell-ok") throw new Error("Shell capability probe failed");
       return { shell };
@@ -78498,7 +79167,7 @@ printf ${PROBE_SCRIPT_OUTPUT}
           cwd: typeof options2.workspace == "string" && options2.workspace ? options2.workspace : "/",
           subscribe: bridge3.subscribe
         });
-        state2.workspaceRoot = typeof options2.workspace == "string" && options2.workspace ? options2.workspace : "/", await flowSurface.init(database), state2.harness = await Harness.open(storage, {
+        state2.workspaceRoot = typeof options2.workspace == "string" && options2.workspace ? options2.workspace : "/", state2.botsRoot = typeof options2.botsRoot == "string" && options2.botsRoot ? options2.botsRoot : "", await flowSurface.init(database), state2.harness = await Harness.open(storage, {
           models,
           registry: registry2,
           // The default extension selection excludes every skill: a skill is installed for its
@@ -78513,14 +79182,20 @@ printf ${PROBE_SCRIPT_OUTPUT}
             stream: { transport: "sse", maxRetries: 0 }
           },
           onReport: (error) => bridge3.emit({ type: "error", message: String(error) }),
-          env: () => env2
+          // The harness asks for the environment of the conversation it is about to run, carrying that
+          // conversation's own `pi.agent` cwd — which is where a bot's folder arrives. One env object is
+          // kept for the whole host because its shell request ids are minted per instance (`s1`, `s2`…),
+          // so a second env would answer for the first one's runs; the cwd is therefore set on the one
+          // env before every run, and reset to the workspace when a conversation asks for none, so one
+          // bot's folder can never leak into another conversation's turn.
+          env: ({ cwd } = {}) => (env2.cwd = typeof cwd == "string" && cwd ? cwd : state2.workspaceRoot, env2)
         }, context), state2.conversation = await state2.harness.root(context);
         let resumed = await resumeRequested(options2.conversationId);
         resumed && (state2.conversation = resumed);
         let existing = await state2.conversation.entries({ order: "descending" }, 1, void 0, context), probe = await state2.conversation.commit((tx) => tx.appendEntry(state2.conversation.id, { kind: "app.native.probe", data: { runtime: "pi-durable", version: "1.1.0" } }), context), verified = await storage.entry(state2.conversation.id, probe.id, context);
         if (!verified || verified.entry.kind !== probe.kind) throw new Error("Persistent probe readback failed");
         let shell = options2.probeShell ? (await probeShell()).shell : void 0, auth = await providerSurface.api.authState({ quiet: !0 }), value = { ready: !0, conversationId: state2.conversation.id, providers: catalog, auth, probe: verified.entry, previousProbe: existing.items.find((e) => e.kind === "app.native.probe"), ...shell ? { shell } : {} };
-        return await restartEvents(state2.conversation.id), bridge3.emit({ type: "ready", ...value, value }), await commandSurface.commands().catch((error) => bridge3.emit({ type: "error", operation: "commands", message: message(error) })), await mcpSurface.mcpState().catch((error) => bridge3.emit({ type: "error", operation: "mcp", message: message(error) })), value;
+        return await restartEvents(state2.conversation.id), bridge3.emit({ type: "ready", ...value, value }), await commandSurface.commands().catch((error) => bridge3.emit({ type: "error", operation: "commands", message: message(error) })), await mcpSurface.mcpState().catch((error) => bridge3.emit({ type: "error", operation: "mcp", message: message(error) })), await teamSurface.emitRoster().catch((error) => bridge3.emit({ type: "error", operation: "bots", message: message(error) })), value;
       })().catch((error) => {
         throw bridge3.emit({ type: "error", operation: "init", message: message(error) }), error;
       }), opening);
@@ -78542,6 +79217,9 @@ printf ${PROBE_SCRIPT_OUTPUT}
       ...providerSurface.api,
       init,
       ...sessionSurface.api,
+      ...botSurface.api,
+      // The one roster push with activity: the TEAM section and every ask settle route through here.
+      bots: () => teamSurface.emitRoster(),
       commands: commandSurface.commands,
       ...mcpSurface,
       ...flowSurface.api,

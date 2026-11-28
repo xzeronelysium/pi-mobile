@@ -103,9 +103,6 @@ internal fun HistoryDrawerPanel(
   onNewBot: () -> Unit,
   onEditBot: (BotRow) -> Unit,
   onArchiveBot: (BotRow) -> Unit,
-  /** One line: what the Termux-hosted Pi is doing, or that is is not running. */
-  piStatus: String,
-  onPiBackend: () -> Unit,
   onSwitch: (SessionRow) -> Unit,
   onRename: (SessionRow) -> Unit,
   onFork: (TreeNodeRow) -> Unit,
@@ -194,27 +191,6 @@ internal fun HistoryDrawerPanel(
       onEdit = onEditBot,
       onArchive = onArchiveBot,
     )
-    PiRule()
-    // The backend row sits with the team: it is who runs the work, not a cosmetic setting.
-    Row(
-      Modifier
-        .fillMaxWidth()
-        .heightIn(min = PiSpace.TouchMin)
-        .clickable { onPiBackend() }
-        .padding(horizontal = PiSpace.Screen),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      Text("Pi backend", style = PiType.Ui, color = PiForeground)
-      Spacer(Modifier.weight(1f))
-      Text(
-        piStatus,
-        style = PiType.Meta,
-        color = PiSecondary,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.widthIn(max = 170.dp),
-      )
-    }
     PiRule()
     DrawerField(state.query, onQuery, "Search sessions")
     Row(

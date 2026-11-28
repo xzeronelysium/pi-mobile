@@ -120,7 +120,22 @@ internal fun MainActivity.handle(event: DurableEvent) {
       if (event.errors.isEmpty()) null else "refresh errors: ${event.errors.joinToString("; ")}",
     )
   }
-  is DurableEvent.AuthState -> authRows = event.rows
+  is DurableEvent.AuthState -> {
+    if (event.full) {
+      authRows = event.rows
+    } else {
+      // A single-provider frame means `setKey`/`logout` just landed a credential change, so the
+      // model lists and the auth sweep are stale — any refresh the change itself triggered raced
+      // ahead of it and captured the pre-change state. Merge the row into the list (the sweep this
+      // re-request provokes replaces it wholesale) and ask for fresh catalogs now that the change
+      // is durable.
+      for (row in event.rows) {
+        val index = authRows.indexOfFirst { it.provider == row.provider }
+        authRows = if (index < 0) authRows + row else authRows.toMutableList().also { it[index] = row }
+      }
+      requestCatalogs()
+    }
+  }
   is DurableEvent.AuthStarted -> {
     if (settings.signIn == null) {
       // A flow started by the host without a matching UI action still gets a live session.

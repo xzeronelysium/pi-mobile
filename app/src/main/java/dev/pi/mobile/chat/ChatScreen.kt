@@ -44,7 +44,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import dev.pi.mobile.PiBackendState
 import dev.pi.mobile.PiBackground
 import dev.pi.mobile.PiIcons
 import dev.pi.mobile.PiLogo
@@ -103,13 +102,6 @@ internal class SessionActions(
   val answerHuman: (String?) -> Unit,
   val declineHuman: () -> Unit,
   val setHumanTyped: (String) -> Unit,
-  /** Open the Pi-backend sheet (the real agent, running under Termux). */
-  val openPiBackend: () -> Unit,
-  val startPiBackend: () -> Unit,
-  val installPi: () -> Unit,
-  val stopPiBackend: () -> Unit,
-  val refreshPiBackend: () -> Unit,
-  val closePiBackend: () -> Unit,
 )
 
 /**
@@ -154,9 +146,6 @@ internal fun ChatScreen(
   approval: ApprovalState = ApprovalState(),
   /** The question card a bot is waiting on, if one is asking. */
   humanAsk: HumanAskState = HumanAskState(),
-  /** The Termux-hosted Pi's state; the sheet renders it and nothing here infers it. */
-  piBackend: PiBackendState = PiBackendState(),
-  piBackendOpen: Boolean = false,
   tree: ConversationTree,
   usage: UsageState,
   inbox: InboxState,
@@ -297,8 +286,6 @@ internal fun ChatScreen(
                   onNewBot = actions.newBot,
                   onEditBot = actions.editBot,
                   onArchiveBot = actions.archiveBot,
-                  piStatus = piBackend.status,
-                  onPiBackend = actions.openPiBackend,
                   onSwitch = actions.switchSession,
                   onRename = actions.startRename,
                   onFork = actions.fork,
@@ -421,16 +408,6 @@ internal fun ChatScreen(
       onDraft = actions.setRenaming,
       onSubmit = actions.submitRename,
       onDismiss = actions.cancelRename,
-    )
-  }
-  if (piBackendOpen) {
-    PiBackendDialog(
-      state = piBackend,
-      onStart = actions.startPiBackend,
-      onInstall = actions.installPi,
-      onStop = actions.stopPiBackend,
-      onRefresh = actions.refreshPiBackend,
-      onDismiss = actions.closePiBackend,
     )
   }
   // A question renders above an approval: when both exist, the question is the newer stop, and

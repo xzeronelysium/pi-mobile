@@ -55,7 +55,9 @@ internal fun MainActivity.SettingsSheetHost() {
           modelName = selectedModel()?.name ?: settings.selectedModel,
           effort = settings.effort,
           runtimeReady = ready,
-          onModel = { settings = SettingsUiReducer.pushSheet(settings, PickerSheet.Model) },
+          onModel = {
+            settings = SettingsUiReducer.pushSheet(settings, PickerSheet.Model)
+          },
           onEffort = { settings = SettingsUiReducer.pushSheet(settings, PickerSheet.Effort) },
           onWorkspace = { settings = SettingsUiReducer.pushSheet(settings, PickerSheet.Workspace) },
           onResources = { settings = SettingsUiReducer.pushSheet(settings, PickerSheet.Workspace) },
@@ -82,8 +84,6 @@ internal fun MainActivity.SettingsSheetHost() {
           onDismiss = ::dismissSheet,
         )
         PickerSheet.Model -> ModelSheet(
-          // The honest row: when the Termux Pi answers, these pickers are not the model in use.
-          relayConnected = piBackend.connected,
           query = settings.modelQuery,
           onQuery = { settings = SettingsUiReducer.setModelQuery(settings, it) },
           editingProvider = settings.editingProvider,
@@ -101,7 +101,9 @@ internal fun MainActivity.SettingsSheetHost() {
             }
             if (open != null) assignBotModel(open, option) else settings = SettingsUiReducer.selectModel(settings, option)
           },
-          onConnect = { settings = SettingsUiReducer.pushSheet(settings, PickerSheet.Connect) },
+          onConnect = {
+            settings = SettingsUiReducer.pushSheet(settings, PickerSheet.Connect)
+          },
         )
         PickerSheet.Effort -> EffortSheet(
           selected = selectedModel(),
@@ -130,9 +132,11 @@ internal fun MainActivity.SettingsSheetHost() {
             runtime?.cancelLogin()
             settings = SettingsUiReducer.cancelSignIn(settings)
           },
+          // No catalog re-request here: the logout's own single-provider auth.state event arrives
+          // after the credential is deleted and triggers the re-request then. Requesting here would
+          // race the delete and capture the pre-logout state, leaving stale sections behind.
           onLogout = { provider ->
             runtime?.logout(provider)
-            requestCatalogs()
           },
           onOpenUrl = ::openInBrowser,
           onRefresh = ::refreshModels,

@@ -210,14 +210,18 @@ internal fun WorkspaceSheet(
 // Model sheet
 // ---------------------------------------------------------------------------
 
+/**
+ * The model picker: one section per provider this app's own runtime can reach, each with the
+ * models its sign-in offers. A tap selects; the per-section "Edit" checklist decides which rows
+ * stay in the list at all — a hidden model is recoverable, and a section is never dropped for
+ * having everything hidden.
+ */
 @Composable
 internal fun ModelSheet(
   query: String,
   onQuery: (String) -> Unit,
   editingProvider: String?,
   groups: List<PickerProviderGroup>,
-  /** True while the real Pi in Termux is answering: the notice row replaces the pretence. */
-  relayConnected: Boolean = false,
   selected: ChatModelOption?,
   onEdit: (String?) -> Unit,
   onToggleHidden: (ChatModelOption, Boolean) -> Unit,
@@ -233,16 +237,6 @@ internal fun ModelSheet(
   // Reset for a user filter change, not for catalog refreshes or visibility toggles.
   LaunchedEffect(query, editingProvider) { listState.scrollToItem(0) }
   Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 20.dp)) {
-    // The honest row first: on the relay backend these pickers are not the model that answers.
-    if (relayConnected) {
-      Text(
-        "The real Pi is running in Termux, with its own model and its own sign-in (run pi login there). " +
-          "These pickers drive the app's embedded runtime — what your bots use today.",
-        style = PiType.Meta,
-        color = PiAccent,
-        modifier = Modifier.padding(vertical = 8.dp),
-      )
-    }
     SheetTitle(
       "Model",
       trailing = {
@@ -407,6 +401,11 @@ internal fun EffortSheet(selected: ChatModelOption?, effort: String, onEffort: (
 // Connect sheet
 // ---------------------------------------------------------------------------
 
+/**
+ * The sign-in surface for the app's own runtime: the provider catalog, searchable, with every
+ * row running the provider's own flow — an OAuth hand-off or an API-key prompt — and the stored
+ * sign-ins the vault holds, each with a log-out. Nothing here reaches outside the app.
+ */
 @Composable
 internal fun ConnectSheet(
   state: SettingsUiState,

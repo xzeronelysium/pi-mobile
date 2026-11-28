@@ -1,23 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
-    <!--
-      Starting the Pi relay inside Termux. Termux defines this permission and refuses the RUN_COMMAND
-      intent without it; the user grants it once. Termux must also allow external apps
-      (allow-external-apps=true in ~/.termux/termux.properties), which no app can set for them.
-    -->
-    <uses-permission android:name="com.termux.permission.RUN_COMMAND" />
     <!-- Sideload/debug: real-path bind under shared storage. Play policy restricts this. -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
-
-    <!--
-      Termux has to be visible to this app: since Android 11 a package is invisible to package
-      lookups unless it is declared, and the Pi backend's whole first step is "is Termux installed".
-      Without this the sheet reports "not installed" on a phone that has it.
-    -->
-    <queries>
-        <package android:name="com.termux" />
-    </queries>
 
     <application
         android:allowBackup="false"

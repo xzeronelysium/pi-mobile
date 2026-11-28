@@ -30,16 +30,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.pi.mobile.PiAccent
-import dev.pi.mobile.PiBackendState
 import dev.pi.mobile.PiBackground
 import dev.pi.mobile.PiForeground
 import dev.pi.mobile.PiHairline
@@ -306,189 +305,6 @@ internal fun ApprovalDialog(
       Row {
         TextButton(onClick = onDeny) { Text("Deny", color = dev.pi.mobile.PiError) }
         TextButton(onClick = onAlways) { Text("Always allow", color = PiAccent) }
-      }
-    },
-  )
-}
-
-/**
- * The Pi backend sheet: the real agent, running under Termux, as the phone can actually report it.
- *
- * Every line here is a fact the app read — the package manager, the permission grant, the relay's own
- * handshake file, the last lines of the relay's log. Nothing is a guess, and a failed start says which
- * of the three setup steps is missing rather than "something went wrong".
- */
-@Composable
-internal fun PiBackendDialog(
-  state: PiBackendState,
-  onStart: () -> Unit,
-  onInstall: () -> Unit,
-  onStop: () -> Unit,
-  onRefresh: () -> Unit,
-  onDismiss: () -> Unit,
-) {
-  val availability = state.availability
-  AlertDialog(
-    onDismissRequest = onDismiss,
-    shape = RectangleShape,
-    containerColor = PiBackground,
-    tonalElevation = 0.dp,
-    modifier = Modifier.border(1.dp, PiHairline),
-    titleContentColor = PiForeground,
-    textContentColor = PiSecondary,
-    title = { Text("Pi backend", fontWeight = FontWeight.Normal) },
-    text = {
-      Column(verticalArrangement = Arrangement.spacedBy(PiSpace.x2)) {
-        Text(state.status, style = PiType.BodySmall, color = PiForeground)
-        PiRule()
-        for ((label, ok) in listOf(
-          "Termux installed" to (availability?.installed == true),
-          "RUN_COMMAND granted" to (availability?.permitted == true),
-          "Shared storage" to (availability?.sharedStorage == true),
-        )) {
-          Row {
-            Text(if (ok) "· " else "× ", style = PiType.Meta, color = if (ok) PiAccent else dev.pi.mobile.PiError)
-            Text(label, style = PiType.Meta, color = PiSecondary)
-          }
-        }
-        if (state.log.isNotBlank()) {
-          PiRule()
-          Text(state.log, style = PiType.Micro, color = PiSecondary, maxLines = 8, overflow = TextOverflow.Ellipsis)
-        }
-        PiRule()
-        Text(
-          "The relay runs inside Termux and owns the agent process. Termux must allow external apps " +
-            "(allow-external-apps=true in ~/.termux/termux.properties); no app can set that for you.",
-          style = PiType.Micro,
-          color = PiSecondary,
-        )
-      }
-    },
-    confirmButton = {
-      Row {
-        // Two verbs, in the order a person needs them: install Pi once inside Termux, then start it.
-        TextButton(enabled = !state.busy && !state.connected, onClick = onInstall) {
-          Text("Install Pi", color = PiAccent)
-        }
-        if (state.connected) {
-          TextButton(onClick = onStop) { Text("Stop", color = dev.pi.mobile.PiError) }
-        } else {
-          TextButton(enabled = !state.busy, onClick = onStart) {
-            Text(if (state.busy) "Starting…" else "Start", color = PiForeground)
-          }
-        }
-      }
-    },
-    dismissButton = {
-      Row {
-        // Recheck is the dismiss-button's job here because the sheet re-reads availability on open;
-        // this is only for someone who just changed a permission in Settings and came back.
-        TextButton(onClick = onRefresh) { Text("Recheck", color = PiSecondary) }
-        TextButton(onClick = onDismiss) { Text("Close", color = PiSecondary) }
-      }
-    },
-  )
-}
-
-/**
- * A dialog the Termux Pi asked for.
- *
- * The four methods Pi blocks on each get the answer shape its protocol requires: `confirm` sends
- * `confirmed`, the others send `value`, and leaving the card sends `cancelled`. A dismissal is not
- * a yes.
- */
-@Composable
-internal fun PiExtensionDialog(
-  dialog: PiDialog,
-  onConfirm: (Boolean) -> Unit,
-  onValue: (String) -> Unit,
-  onCancel: () -> Unit,
-) {
-  var typed by remember(dialog.id) {
-    mutableStateOf(if (dialog.method == "editor") dialog.prefill else "")
-  }
-  val title = dialog.title.ifBlank {
-    when (dialog.method) {
-      "confirm" -> "Confirm"
-      "select" -> "Choose"
-      "editor" -> "Edit"
-      else -> "Pi asks"
-    }
-  }
-  AlertDialog(
-    onDismissRequest = onCancel,
-    shape = RectangleShape,
-    containerColor = PiBackground,
-    tonalElevation = 0.dp,
-    modifier = Modifier.border(1.dp, PiHairline),
-    titleContentColor = PiForeground,
-    textContentColor = PiSecondary,
-    title = { Text(title, fontWeight = FontWeight.Normal) },
-    text = {
-      Column(
-        Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(PiSpace.x2),
-      ) {
-        if (dialog.message.isNotBlank()) {
-          Text(dialog.message, style = PiType.BodySmall, color = PiForeground)
-        }
-        when (dialog.method) {
-          "select" -> {
-            if (dialog.options.isEmpty()) {
-              Text("Pi offered no choices.", style = PiType.Meta, color = PiSecondary)
-            }
-            for (option in dialog.options) {
-              Text(
-                option,
-                style = PiType.Ui,
-                color = PiAccent,
-                modifier = Modifier
-                  .fillMaxWidth()
-                  .clickable { onValue(option) }
-                  .padding(vertical = PiSpace.x2),
-              )
-            }
-          }
-          "input", "editor" -> {
-            BasicTextField(
-              value = typed,
-              onValueChange = { typed = it },
-              singleLine = dialog.method == "input",
-              textStyle = TextStyle(color = PiForeground, fontSize = 14.sp, fontFamily = FontFamily.Monospace),
-              cursorBrush = SolidColor(PiAccent),
-              modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-              decorationBox = { inner ->
-                Box(Modifier.fillMaxWidth()) {
-                  if (typed.isEmpty() && dialog.placeholder.isNotBlank()) {
-                    Text(dialog.placeholder, style = PiType.Meta, color = PiSecondary)
-                  }
-                  inner()
-                }
-              },
-            )
-            Box(Modifier.fillMaxWidth().height(1.dp).background(PiHairline))
-          }
-        }
-        Text(
-          "Pi is paused until you answer.",
-          style = PiType.Meta,
-          color = PiSecondary,
-        )
-      }
-    },
-    confirmButton = {
-      when (dialog.method) {
-        "confirm" -> TextButton(onClick = { onConfirm(true) }) { Text("Yes", color = PiForeground) }
-        "input", "editor" -> TextButton(onClick = { onValue(typed) }) { Text("Send", color = PiForeground) }
-        else -> Spacer(Modifier.width(0.dp))
-      }
-    },
-    dismissButton = {
-      Row {
-        if (dialog.method == "confirm") {
-          TextButton(onClick = { onConfirm(false) }) { Text("No", color = PiSecondary) }
-        }
-        TextButton(onClick = onCancel) { Text("Dismiss", color = dev.pi.mobile.PiError) }
       }
     },
   )

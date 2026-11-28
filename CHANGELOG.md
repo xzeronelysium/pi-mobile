@@ -4,6 +4,71 @@ Notable changes to Pi for Android are documented here. Entries are grouped by re
 
 ## Unreleased
 
+- The app is now Pi Durable, full stop: the Termux relay backend is gone. The "Pi in Termux"
+  computer row, its relay chat, the autoconnect that started a Pi process inside Termux, the
+  `pi auth login`/`logout` hand-offs, the Pi-backend dialog and every surface that reported on
+  the relay have been removed with it — PiBackendActions.kt, chat/PiChat.kt, backend/PiRelayClient.kt
+  and backend/TermuxBridge.kt no longer exist, and
+  the manifest no longer asks for Termux's RUN_COMMAND permission or package visibility. The
+  embedded runtime is the one backend: bots, conversations, the model catalog and provider sign-ins
+  all run inside the app, the Model sheet lists only the embedded runtime's sections, and the
+  Connect sheet's rows all sign into the app's own vault. The removal was verified on device: the
+  home screen has no COMPUTER section, the Model sheet shows the app's own groups, and the relay
+  never starts.
+- A logout in the app's own vault now shows immediately, everywhere. Two bugs made it look
+  like nothing happened: `setKey`/`logout` report the one provider they touched, but the UI
+  treated every `auth.state` frame as the full sweep — so one logout replaced the whole
+  stored-sign-ins list with a single row and the Connect sheet's "Stored sign-ins" section
+  vanished until the next unrelated refresh; and the catalog re-request the logout handler
+  fired raced ahead of the credential delete, capturing the pre-logout state — so the Model
+  sheet kept listing the logged-out provider's models with no way for the person to tell.
+  `AuthState` now carries a `full` flag (sweep vs single-provider update): a sweep still
+  replaces the list, a single update merges its row in and re-requests the catalogs **after**
+  the change has landed in the store, and the logout handler no longer triggers its own
+  losing race. Verified on device: OpenAI and OpenCode Go logged out of the embedded
+  runtime's vault in one tap each (the vault file on disk went from three entries to just
+  `xai`), the Model sheet dropped both sections the moment the second logout landed, and
+  only the Termux live models plus the kept xAI section remain.
+- The caches the UI holds about the Termux Pi are refreshed facts, not leftovers. On every
+  connect, resume and Connect-sheet open the app now re-asks the backend for everything it
+  caches — state, models, thinking levels, conversation, commands — plus one new probe: the
+  provider ids Termux's own credential store (`~/.pi/agent/auth.json`) holds **right now**, read
+  fresh from disk inside Termux through the RUN_COMMAND channel (the same one that starts the
+  relay). That last probe is the fix for the stale-provider bug: a logout done beside the running
+  Pi process never showed, because the process serves a cached model snapshot and the app had no
+  way to see the store. The Connect sheet now lists "Signed in inside Termux" with a log-out
+  button per provider — `pi auth logout` needs no terminal, so it runs in Termux's background, a
+  fresh probe confirms the store changed, and the backend restarts itself (quiet chat only) so the
+  model list follows. A failed probe is never read as "signed out of everything": a bad or
+  missing answer keeps the last known list. Verified on device: the probe answered `xai` fresh
+  from the store, and the sheet shows it live. (The probe deliberately avoids the RPC `bash`
+  command: on this phone an extension's `user_bash` handler hangs that path entirely — proven by
+  an `echo` that never came back, while the same commands answer instantly without extensions.)
+- The Termux Pi chat answers, and every way it could silently not answer is now said out loud.
+  The send path itself was the first bug: a socket write on the main thread is forbidden on
+  Android, so every prompt, model switch and dialog answer died as
+  `NetworkOnMainThreadException` before reaching the relay — fixed with one dedicated writer
+  thread in the relay client. The second was silence: a send the dead socket refused swallowed the
+  draft and looked like "Pi ignored me" — now the draft comes back, the status says the relay is
+  gone, and Start is offered. Verified on device across every shape: a direct answer, a thinking
+  block plus answer, and the extension-driven run that thinks, calls `bash` and then answers —
+  each as transcript rows, with the send accepted, the run's events and the final assistant text
+  all visible in the `PiRuntimeConsole` log channel that diagnosed all of this.
+- The Termux Pi backend is two-way, and its own surface is mapped: the Model sheet
+  lists the models Termux actually has (41 on this phone, per Pi's own `get_available_models`) and
+  a tap sends `set_model` — answered by Pi or, when an extension's `model_select` handler hangs the
+  switch, said by a 10s watchdog instead of a dead tap. The Pi chat gained new / compact / stop and
+  a thinking-level cycle over the ladder the answering model declares, and renders thinking rows,
+  tool partials, queue counts, compaction and retry facts, streamed `bash` output and refused
+  commands as rows. Opening onto a live session fills the chat from `get_messages` history. The
+  backend's own discoveries are mapped too: `get_commands` (extensions, templates, skills — 22
+  here) and the model count show in the backend sheet and in Connect. Sign-in is two-way as well:
+  searching a provider in Connect offers "Sign <provider> in inside Termux", which opens Termux
+  with `pi auth login <provider> --no-browser` as a real interactive session (verified on device —
+  Termux front, Pi's own answer in it); the credential lands in Termux's `~/.pi/agent/auth.json`,
+  and coming back re-asks the relay what it now offers. Sign-outs and model switches the app makes
+  arrive as Pi's own events, so the header is Pi's word, never the app's guess — including the
+  session's display name, which now titles the Pi chat when Pi has set one.
 - The model picker opened from the team or from a bot's About page closes when it is dismissed.
   Connecting a provider returns to that picker. It no longer opens the old settings index
   (workspace, thinking effort, templates, extensions, MCP).

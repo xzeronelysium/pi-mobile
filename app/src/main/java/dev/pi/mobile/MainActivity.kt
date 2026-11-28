@@ -224,18 +224,8 @@ class MainActivity : ComponentActivity() {
   internal var approval by mutableStateOf(ApprovalState())
   /** The question card a bot is waiting on, if one is asking. */
   internal var humanAsk by mutableStateOf(HumanAskState())
-  /** The Termux-hosted Pi: what it is doing, and the one line the sheet shows. */
-  internal var piBackend by mutableStateOf(PiBackendState())
-  /** True once this launch has tried autoconnect: one attempt per launch, Start remains recovery. */
-  internal var piAutoconnectAttempted = false
-  /** Stop pressed this launch: autoconnect will not override it. */
-  internal var piManualStopFlag = false
   /** The front of the app: the roster home, or the conversation behind it. */
   internal var screen by mutableStateOf(HomeScreen.Home)
-  /** The Termux Pi chat screen is open. */
-  internal var piChatOpen by mutableStateOf(false)
-  /** The live relay connection, when there is one. Closed with the Activity. */
-  internal var piRelay: dev.pi.mobile.backend.PiRelayClient? = null
   internal var compactInstructions by mutableStateOf("")
 
   /** The left-edge workspace file drawer: folder, listing, filter and any open preview. */
@@ -317,15 +307,6 @@ class MainActivity : ComponentActivity() {
     answerHuman = { text -> answerHuman(text) },
     declineHuman = { answerHuman(null) },
     setHumanTyped = { humanAsk = HumanAskReducer.setTyped(humanAsk, it) },
-    openPiBackend = {
-      refreshPiBackend()
-      piBackendOpen = true
-    },
-    startPiBackend = { startPiBackend() },
-    installPi = { installPiInTermux() },
-    stopPiBackend = { stopPiBackend() },
-    refreshPiBackend = { refreshPiBackend() },
-    closePiBackend = { piBackendOpen = false },
   )
 
   /** The file drawer's callbacks, mirroring [sessionActions]' shape. */
@@ -364,36 +345,12 @@ class MainActivity : ComponentActivity() {
           HomeScreen.Home -> {
             dev.pi.mobile.chat.BotsHome(
               bots = dev.pi.mobile.chat.BotListReducer.select(bots, sessions.currentId),
-              piBackend = piBackend,
               onOpenBot = { if (openBot(it)) screen = HomeScreen.Chat },
               onNewBot = { newBot() },
               onOpenModels = { settings = dev.pi.mobile.chat.SettingsUiReducer.openSheet(settings, dev.pi.mobile.chat.PickerSheet.Model) },
-              onOpenPiChat = { piChatOpen = true },
-              onOpenPiSheet = {
-                refreshPiBackend()
-                piBackendOpen = true
-              },
             )
-            if (piBackendOpen) {
-              dev.pi.mobile.chat.PiBackendDialog(
-                state = piBackend,
-                onStart = { startPiBackend() },
-                onInstall = { installPiInTermux() },
-                onStop = { stopPiBackend() },
-                onRefresh = { refreshPiBackend() },
-                onDismiss = { piBackendOpen = false },
-              )
-            }
             noticeDialog?.let { message ->
               dev.pi.mobile.chat.NoticeDialog("Notice", message) { noticeDialog = null }
-            }
-            if (piChatOpen) {
-              dev.pi.mobile.chat.PiChatScreen(
-                state = piBackend,
-                onDraft = { setPiDraft(it) },
-                onSend = { sendToPi() },
-                onBack = { piChatOpen = false },
-              )
             }
           }
           HomeScreen.Chat -> {
@@ -453,21 +410,10 @@ class MainActivity : ComponentActivity() {
         }
         SettingsSheetHost()
       }
-      piBackend.chat.dialog?.let { dialog ->
-        dev.pi.mobile.chat.PiExtensionDialog(
-          dialog = dialog,
-          onConfirm = { confirmed -> answerPiDialog(confirmed = confirmed) },
-          onValue = { value -> answerPiDialog(value = value) },
-          onCancel = { answerPiDialog(cancel = true) },
-        )
-      }
     }
     startRuntime()
-    maybeAutoconnectPi()
     onBackPressedDispatcher.addCallback(this) {
       when {
-        piChatOpen -> piChatOpen = false
-        piBackendOpen -> piBackendOpen = false
         screen == HomeScreen.Chat -> screen = HomeScreen.Home
         else -> finish()
       }
@@ -486,17 +432,9 @@ class MainActivity : ComponentActivity() {
     // A restart clears staged files against the workspace being left; installing the new
     // resolution first would make that cleanup look in the wrong directory.
     if (changed && runtime != null) startRuntime() else workspace = resolved
-    // Back from the background: the relay may have died while the app was away, so this is where a
-    // dead connection is noticed and a live one adopted. One attempt per resume, never a loop.
-    maybeAutoconnectPi()
   }
 
-  /** True while the Pi-backend sheet is on screen. */
-  internal var piBackendOpen by mutableStateOf(false)
-
   override fun onDestroy() {
-    piRelay?.close()
-    piRelay = null
     runtimeEpoch++
     runtime?.close()
     runtime = null

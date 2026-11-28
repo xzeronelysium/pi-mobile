@@ -116,6 +116,7 @@ class DurableAuthEventTest {
         ),
     ) as DurableEvent.AuthState
     assertEquals(2, sweep.rows.size)
+    assertTrue(sweep.full)
     assertTrue(sweep.rows[0].configured)
     assertEquals("stored credential", sweep.rows[0].source)
     assertTrue(sweep.rows[0].detail!!.contains("API key"))
@@ -125,6 +126,7 @@ class DurableAuthEventTest {
       JSONObject().put("event", "auth.state").put("value", JSONObject().put("provider", "openai").put("type", "api_key").put("configured", true)),
     ) as DurableEvent.AuthState
     assertEquals(1, single.rows.size)
+    assertTrue(!single.full)
     assertEquals("openai", single.rows[0].provider)
     assertTrue(single.rows[0].configured)
     // An empty shape yields no rows rather than a bogus "everything is unconfigured" row.

@@ -219,7 +219,11 @@ sealed class DurableEvent {
     val detail: String?,
   )
 
-  data class AuthState(val rows: List<AuthRow>) : DurableEvent()
+  /**
+   * [full] is true for the every-provider sweep (`init`, an explicit authState()) and false for
+   * the single-provider update `setKey`/`logout` emit after their change has landed in the store.
+   */
+  data class AuthState(val rows: List<AuthRow>, val full: Boolean) : DurableEvent()
 
   /** Resolved request auth (never the token itself). */
   data class AuthResolved(val provider: String, val configured: Boolean, val source: String?, val hasApiKey: Boolean) : DurableEvent()
@@ -371,7 +375,7 @@ sealed class DurableEvent {
         message = json.optString("message"),
       )
       "auth.finished" -> AuthFinished(json.optString("provider"), json.optBoolean("cancelled"))
-      "auth.state" -> AuthState(authRows(json.optJSONObject("value")))
+      "auth.state" -> authStateOf(json.optJSONObject("value"))
       "auth.resolved" -> AuthResolved(
         provider = json.optJSONObject("value")?.optString("provider").orEmpty(),
         configured = json.optJSONObject("value")?.optBoolean("configured") == true,
@@ -537,20 +541,27 @@ sealed class DurableEvent {
       }.joinToString(", ")
     }
 
-    private fun authRows(value: JSONObject?): List<AuthRow> {
-      if (value == null) return emptyList()
-      // `init` reports every provider; `setKey`/`logout` report the single provider they touched.
+    /**
+     * `init` and an explicit authState() report every provider (`full`); `setKey`/`logout` report
+     * the single provider they touched. A frame with neither shape carries no rows at all.
+     */
+    private fun authStateOf(value: JSONObject?): AuthState {
+      if (value == null) return AuthState(emptyList(), full = false)
       val array = value.optJSONArray("providers")
       if (array == null) {
-        if (!value.has("provider")) return emptyList()
-        return listOf(rowOf(value, value.optString("provider")))
+        // No provider field is an empty update, not a bogus "everything is unconfigured" sweep.
+        if (!value.has("provider")) return AuthState(emptyList(), full = false)
+        return AuthState(listOf(rowOf(value, value.optString("provider"))), full = false)
       }
-      return buildList {
-        for (index in 0 until array.length()) {
-          val row = array.optJSONObject(index) ?: continue
-          add(rowOf(row, row.optString("provider")))
-        }
-      }
+      return AuthState(
+        buildList {
+          for (index in 0 until array.length()) {
+            val row = array.optJSONObject(index) ?: continue
+            add(rowOf(row, row.optString("provider")))
+          }
+        },
+        full = true,
+      )
     }
 
     private fun rowOf(row: JSONObject, provider: String): AuthRow {

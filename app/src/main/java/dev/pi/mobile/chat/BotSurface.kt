@@ -22,6 +22,10 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
@@ -381,6 +385,110 @@ internal fun PiBackendDialog(
         // this is only for someone who just changed a permission in Settings and came back.
         TextButton(onClick = onRefresh) { Text("Recheck", color = PiSecondary) }
         TextButton(onClick = onDismiss) { Text("Close", color = PiSecondary) }
+      }
+    },
+  )
+}
+
+/**
+ * A dialog the Termux Pi asked for.
+ *
+ * The four methods Pi blocks on each get the answer shape its protocol requires: `confirm` sends
+ * `confirmed`, the others send `value`, and leaving the card sends `cancelled`. A dismissal is not
+ * a yes.
+ */
+@Composable
+internal fun PiExtensionDialog(
+  dialog: PiDialog,
+  onConfirm: (Boolean) -> Unit,
+  onValue: (String) -> Unit,
+  onCancel: () -> Unit,
+) {
+  var typed by remember(dialog.id) {
+    mutableStateOf(if (dialog.method == "editor") dialog.prefill else "")
+  }
+  val title = dialog.title.ifBlank {
+    when (dialog.method) {
+      "confirm" -> "Confirm"
+      "select" -> "Choose"
+      "editor" -> "Edit"
+      else -> "Pi asks"
+    }
+  }
+  AlertDialog(
+    onDismissRequest = onCancel,
+    shape = RectangleShape,
+    containerColor = PiBackground,
+    tonalElevation = 0.dp,
+    modifier = Modifier.border(1.dp, PiHairline),
+    titleContentColor = PiForeground,
+    textContentColor = PiSecondary,
+    title = { Text(title, fontWeight = FontWeight.Normal) },
+    text = {
+      Column(
+        Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(PiSpace.x2),
+      ) {
+        if (dialog.message.isNotBlank()) {
+          Text(dialog.message, style = PiType.BodySmall, color = PiForeground)
+        }
+        when (dialog.method) {
+          "select" -> {
+            if (dialog.options.isEmpty()) {
+              Text("Pi offered no choices.", style = PiType.Meta, color = PiSecondary)
+            }
+            for (option in dialog.options) {
+              Text(
+                option,
+                style = PiType.Ui,
+                color = PiAccent,
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .clickable { onValue(option) }
+                  .padding(vertical = PiSpace.x2),
+              )
+            }
+          }
+          "input", "editor" -> {
+            BasicTextField(
+              value = typed,
+              onValueChange = { typed = it },
+              singleLine = dialog.method == "input",
+              textStyle = TextStyle(color = PiForeground, fontSize = 14.sp, fontFamily = FontFamily.Monospace),
+              cursorBrush = SolidColor(PiAccent),
+              modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+              decorationBox = { inner ->
+                Box(Modifier.fillMaxWidth()) {
+                  if (typed.isEmpty() && dialog.placeholder.isNotBlank()) {
+                    Text(dialog.placeholder, style = PiType.Meta, color = PiSecondary)
+                  }
+                  inner()
+                }
+              },
+            )
+            Box(Modifier.fillMaxWidth().height(1.dp).background(PiHairline))
+          }
+        }
+        Text(
+          "Pi is paused until you answer.",
+          style = PiType.Meta,
+          color = PiSecondary,
+        )
+      }
+    },
+    confirmButton = {
+      when (dialog.method) {
+        "confirm" -> TextButton(onClick = { onConfirm(true) }) { Text("Yes", color = PiForeground) }
+        "input", "editor" -> TextButton(onClick = { onValue(typed) }) { Text("Send", color = PiForeground) }
+        else -> Spacer(Modifier.width(0.dp))
+      }
+    },
+    dismissButton = {
+      Row {
+        if (dialog.method == "confirm") {
+          TextButton(onClick = { onConfirm(false) }) { Text("No", color = PiSecondary) }
+        }
+        TextButton(onClick = onCancel) { Text("Dismiss", color = dev.pi.mobile.PiError) }
       }
     },
   )

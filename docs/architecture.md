@@ -105,22 +105,31 @@ delegate to whom. Delegation is already safe to leave open because a delegation 
 delegator's turn and the delegatee's policy; a room is a shared transcript and needs turn-taking
 rules this layer does not have yet.
 
-## The relay chat
+## The front door and the computer
 
-When the Termux Pi is connected, the app is its client and the front door says so: the home opens on
-the Pi card (autoconnected on launch and resume — adopt a listening relay, or start one; one attempt
-per launch, and Stop stands) and the roster. `sendToPi` speaks Pi's RPC (`prompt`, with
-`streamingBehavior: followUp` while a run is in flight) and `PiChatReducer` folds the record stream
-into rows: `message_start` echoes the person's prompt, `text_delta` accumulates the streaming
-assistant row, `tool_execution_*` carries the tools Pi ran, and `agent_settled` ends the turn. The
-model in the header comes from Pi's own `get_state` — never from the app's pickers, which on this
-backend carry the notice that the model and its sign-in live in Termux. Dialogs Pi asks for through
-the extension UI are cancelled (`extension_ui_response { cancelled }`) rather than left hanging a
-turn: this chat does not render dialogs yet.
+The front door is the contact list. A row is a bot. Opening it shows that bot's chat: the name and
+the job in the header, the transcript, and a message field. The model and the approval level live on
+the bot's About page, and a change there is written onto the bot, which is what the next turn runs.
+The model picker opened from the list or from About is that picker alone: dismissing it closes it,
+and connecting a provider returns to it. It does not open the old settings index (workspace,
+thinking effort, templates, extensions, MCP).
+`sendToBot` delivers the message to the embedded runtime on the bot's own model. A message sent while
+a turn is in flight is a follow-up, so it waits rather than steering the turn. Bots that are waiting
+on a person are listed first. Creating a bot opens its conversation in the same call.
 
-Running the real Pi on the phone instead of the embedded runtime is planned and specified separately:
-see [pi-backend.md](pi-backend.md). Not implemented there or here yet: background execution (a bot's
-run ends when its turn ends) and bot-to-bot messaging or delegation.
+The Termux Pi is the computer row under the list. It autoconnects on launch and resume — adopt a
+listening relay, or start one; one attempt per launch, and Stop stands. `sendToPi` speaks Pi's RPC
+(`prompt`, with `streamingBehavior: followUp` while a run is in flight) and `PiChatReducer` folds the
+record stream into rows: `message_start` echoes the person's prompt, `text_delta` accumulates the
+streaming assistant row, `tool_execution_*` carries the tools Pi ran, and `agent_settled` ends the
+turn. The model in that chat comes from Pi's own `get_state`. Dialogs Pi asks for (`select`,
+`confirm`, `input`, `editor`) render as a card and go back as `extension_ui_response` with `value`,
+`confirmed`, or `cancelled`. A Stop is remembered for the launch, so resume does not start the relay
+again.
+
+Running each bot on its own Termux Pi is planned and specified separately: see
+[pi-backend.md](pi-backend.md). Background execution — a bot's run continuing with the screen off —
+is not implemented. Bot-to-bot messaging and delegation are the team tools above.
 
 No Node.js executable, Linux userland, or packaged shell is shipped. Commands use Android's `/system/bin/sh` (mksh). Command availability and permissions therefore vary by device and app/workspace configuration.
 

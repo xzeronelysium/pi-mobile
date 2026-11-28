@@ -94,6 +94,36 @@ internal fun MainActivity.sendFollowUp() {
 }
 
 /**
+ * A message to the open bot.
+ *
+ * This is a text to a teammate, not a command line. Slash tokens are not intercepted, a message
+ * while the bot is working waits its turn instead of steering the one in flight, and the model is
+ * the one [openBot] put on the composer — the bot's own.
+ */
+internal fun MainActivity.sendToBot() {
+  if (!ready) return
+  val text = draft.trim()
+  if (busy) {
+    if (text.isEmpty()) return
+    runtime?.followUp(text)
+    draft = ""
+    requestInbox()
+    return
+  }
+  if (text.isEmpty() && attachments.isEmpty()) return
+  if (settings.selectedProvider.isBlank() || settings.selectedModel.isBlank()) {
+    noticeDialog = "Choose a model for this bot."
+    settings = SettingsUiReducer.openSheet(settings, PickerSheet.Model)
+    return
+  }
+  val staged = attachments
+  lifecycleScope.launch {
+    val prompt = if (staged.isEmpty()) text else withContext(Dispatchers.IO) { buildPrompt(text, staged) }
+    dispatchSend(prompt = prompt, draftText = text, staged = staged)
+  }
+}
+
+/**
  * Run one of the app's own commands. None of them calls the model or reads a credential, so they
  * all work before any provider is signed in — which is the point of keeping them reachable.
  */

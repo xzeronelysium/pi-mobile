@@ -66,6 +66,9 @@ internal fun MainActivity.refreshPiBackend() {
  */
 internal fun MainActivity.startPiBackend() {
   if (piBackend.busy) return
+  // Start is the person asking for the relay again. A previous Stop must not keep blocking it,
+  // and a later resume may reconnect if this one drops.
+  piManualStop = false
   val availability = piBackend.availability ?: TermuxBridge.availability(this, hasAllFilesAccess())
   val blocker = TermuxBridge.blocker(availability)
   if (blocker != null) {
@@ -131,26 +134,7 @@ internal fun MainActivity.startPiBackend() {
       return@Thread
     }
     val port = handshake.optInt("port")
-    val client = PiRelayClient(
-      onRecords = { records -> report { state ->
-        var next = state.copy(status = describe(records))
-        next = next.copy(chat = PiChatReducer.fromRecords(next.chat, records))
-        next
-      } },
-      // The relay's own log is the diagnosis a phone gives: it holds the pi spawn line and the exit
-      // code, so a disconnect always arrives with the reason in the relay's words.
-      onClosed = { reason ->
-        val log = TermuxBridge.tailLog(3)
-        report {
-          it.copy(
-            connected = false,
-            busy = false,
-            status = reason?.let { why -> "Disconnected: $why" } ?: "Disconnected",
-            log = log.ifBlank { it.log },
-          )
-        }
-      },
-    )
+    val client = newRelayClient()
     val connected = client.connect(port, token)
     connected.fold(
       onSuccess = { auth ->
@@ -256,9 +240,12 @@ private fun MainActivity.awaitHandshake(token: String): JSONObject? {
 }
 
 internal fun MainActivity.stopPiBackend() {
+  // Set before close: the socket's onClosed runs on the reader thread and must not overwrite this
+  // with "Disconnected", or the next resume would start the relay the person just stopped.
+  piManualStop = true
   piRelay?.close()
   piRelay = null
-  piBackend = piBackend.copy(connected = false, busy = false, status = "Not started")
+  piBackend = piBackend.copy(connected = false, busy = false, status = "Stopped — Start brings it back.")
 }
 
 /** Update the sheet's state from the worker thread. */
@@ -266,20 +253,48 @@ private fun MainActivity.report(change: (PiBackendState) -> PiBackendState) {
   runOnUiThread { piBackend = change(piBackend) }
 }
 
-/** The status line for one batch of Pi records: the commands this app asked for, and nothing else. */
-private fun describe(records: List<JSONObject>): String {
-  for (record in records) {
-    if (record.optString("type") != "response") continue
-    if (record.optString("id") != "probe") continue
-    val data = record.optJSONObject("data")
-    return if (record.optBoolean("success")) {
-      val model = data?.optJSONObject("model")?.optString("id").orEmpty()
-      "Pi answered · ${data?.optString("sessionId")?.take(8).orEmpty()} · $model"
-    } else {
-      "Pi refused get_state: ${record.optString("error")}"
+/**
+ * One client for both ways in: a relay this launch started, and a relay already listening.
+ *
+ * Records land on the main thread as chat rows and, when Pi answered `get_state`, as the status
+ * line. A text delta does not replace that line. Dialogs stay on [PiChatState.dialog] until the
+ * screen answers them.
+ */
+private fun MainActivity.newRelayClient(): PiRelayClient = PiRelayClient(
+  onRecords = { records -> applyRelayRecords(records) },
+  // The relay's own log is the diagnosis a phone gives: it holds the pi spawn line and the exit
+  // code, so a disconnect always arrives with the reason in the relay's words.
+  onClosed = { reason ->
+    val log = TermuxBridge.tailLog(3)
+    runOnUiThread {
+      if (piManualStop) {
+        piBackend = piBackend.copy(
+          connected = false,
+          busy = false,
+          status = "Stopped — Start brings it back.",
+          log = log.ifBlank { piBackend.log },
+        )
+      } else {
+        piBackend = piBackend.copy(
+          connected = false,
+          busy = false,
+          status = reason?.let { "Disconnected: $it" } ?: "Disconnected",
+          log = log.ifBlank { piBackend.log },
+        )
+        // The relay is gone on its own. A later resume may adopt or start a fresh one.
+        piAutoconnectAttempted = false
+      }
     }
+  },
+)
+
+/** Fold a batch of Pi records into the chat, on the main thread. */
+private fun MainActivity.applyRelayRecords(records: List<JSONObject>) {
+  runOnUiThread {
+    val chat = PiChatReducer.fromRecords(piBackend.chat, records)
+    val probe = PiChatReducer.probeStatus(records)
+    piBackend = piBackend.copy(chat = chat, status = probe ?: piBackend.status)
   }
-  return "Connected · working"
 }
 
 // ---------------------------------------------------------------------------
@@ -289,7 +304,7 @@ private fun describe(records: List<JSONObject>): String {
 internal fun MainActivity.sendToPi() {
   val client = piRelay ?: return
   val draft = piBackend.chat.draft.trim()
-  if (draft.isEmpty() || piBackend.chat.busy) return
+  if (draft.isEmpty() || piBackend.chat.busy || piBackend.chat.dialog != null) return
   piBackend = piBackend.copy(chat = PiChatReducer.clearDraft(piBackend.chat))
   // The prompt is echoed back as the user row by Pi's own message_start, so it is not invented here.
   client.send(PiChatReducer.promptCommand("chat-${System.currentTimeMillis()}", draft, piBackend.chat.busy))
@@ -300,16 +315,21 @@ internal fun MainActivity.setPiDraft(draft: String) {
 }
 
 /**
- * The reader saw a dialog Pi asked for. The chat does not render dialogs yet, so the honest answer
- * is a cancel: the turn continues with "the client could not answer", instead of hanging a prompt
- * behind a dialog nobody can see.
+ * Answer the dialog Pi is blocked on.
+ *
+ * The card closes before the reply is sent, so a second tap cannot answer twice. `confirm` uses
+ * `confirmed`; `select`, `input` and `editor` use `value`; a dismissal is `cancelled`.
  */
-internal fun MainActivity.cancelPiDialogs(records: List<org.json.JSONObject>) {
+internal fun MainActivity.answerPiDialog(confirmed: Boolean? = null, value: String? = null, cancel: Boolean = false) {
+  val dialog = piBackend.chat.dialog ?: return
   val client = piRelay ?: return
-  for (record in records) {
-    if (!PiChatReducer.isDialog(record)) continue
-    client.send(org.json.JSONObject().put("type", "extension_ui_response").put("id", record.optString("id")).put("cancelled", true))
+  val response = when {
+    cancel -> PiChatReducer.cancelResponse(dialog.id)
+    dialog.method == "confirm" -> PiChatReducer.confirmResponse(dialog.id, confirmed == true)
+    else -> PiChatReducer.valueResponse(dialog.id, value.orEmpty())
   }
+  piBackend = piBackend.copy(chat = PiChatReducer.clearDialog(piBackend.chat))
+  client.send(response)
 }
 
 // ---------------------------------------------------------------------------
@@ -339,58 +359,42 @@ internal fun MainActivity.maybeAutoconnectPi() {
   piAutoconnectAttempted = true
   piBackend = piBackend.copy(availability = availability)
   when {
-    decision.blockedReason != null && !availability.installed.not() && availability.installed ->
+    // The reason is the line the home card shows, including "Termux is not installed". Hiding it
+    // left the card on "Not started" for the case the sheet exists to explain.
+    decision.blockedReason != null ->
       piBackend = piBackend.copy(status = decision.blockedReason)
-    decision.blockedReason != null -> Unit
     decision.adoptHandshake -> {
       piBackend = piBackend.copy(status = "Connecting…")
       Thread({
         adoptRelay()
       }, "pi-autoconnect").start()
     }
-    decision.start -> {
-      piBackend = piBackend.copy(status = "Starting the relay…")
-      Thread({
-        startPiBackend()
-      }, "pi-autoconnect").start()
-    }
+    // startPiBackend already moves its blocking work off the main thread. Calling it from another
+    // thread wrote Compose state off the main thread and could return before `busy` was visible.
+    decision.start -> startPiBackend()
   }
 }
 
 /** Connect to a relay that is already listening, without starting anything. */
 internal fun MainActivity.adoptRelay() {
-  val handshake = TermuxBridge.readHandshake() ?: return
-  val token = runCatching { java.io.File(TermuxBridge.TOKEN_FILE).readText().trim() }.getOrNull() ?: return
-  if (token.length < 16) return
-  connectAdopted(handshake.optInt("port"), token)
+  val handshake = TermuxBridge.readHandshake()
+  val token = runCatching { java.io.File(TermuxBridge.TOKEN_FILE).readText().trim() }.getOrNull()
+  val port = handshake?.optInt("port") ?: 0
+  if (handshake == null || token == null || token.length < 16 || port <= 0) {
+    runOnUiThread {
+      piBackend = piBackend.copy(status = "The relay is not answering; Start will start a new one.")
+      piAutoconnectAttempted = false
+    }
+    return
+  }
+  connectAdopted(port, token)
 }
 
 private fun MainActivity.connectAdopted(port: Int, token: String) {
-  if (port <= 0) return
-  val client = PiRelayClient(
-    onRecords = { records ->
-      cancelPiDialogs(records)
-      runOnUiThread {
-        piBackend = piBackend.copy(chat = PiChatReducer.fromRecords(piBackend.chat, records))
-      }
-    },
-    onClosed = { reason ->
-      val log = TermuxBridge.tailLog(3)
-      runOnUiThread {
-        piBackend = piBackend.copy(
-          connected = false,
-          busy = false,
-          status = reason?.let { "Disconnected: $it" } ?: "Disconnected",
-          log = log.ifBlank { piBackend.log },
-        )
-        // The relay is gone; a later resume may adopt or start a fresh one.
-        piAutoconnectAttempted = false
-      }
-    },
-  )
+  val client = newRelayClient()
   val connected = client.connect(port, token)
   connected.fold(
-    onSuccess = { auth ->
+    onSuccess = {
       piRelay = client
       runOnUiThread {
         piBackend = piBackend.copy(
@@ -406,7 +410,12 @@ private fun MainActivity.connectAdopted(port: Int, token: String) {
       // The handshake named a dead port: it belongs to a relay that already exited, and the next
       // autoconnect attempt (or Start) should not keep adopting it.
       runOnUiThread {
-        piBackend = piBackend.copy(status = "The relay is not answering; Start will start a new one.")
+        piBackend = piBackend.copy(
+          busy = false,
+          connected = false,
+          status = "The relay is not answering; Start will start a new one.",
+          log = error.message?.takeIf { it.isNotBlank() } ?: piBackend.log,
+        )
         piAutoconnectAttempted = false
       }
     },

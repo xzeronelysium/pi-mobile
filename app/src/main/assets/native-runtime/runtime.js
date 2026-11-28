@@ -76882,7 +76882,9 @@ ${stderr}`);
         let id = newBotId(), folder = botFolder(state2.botsRoot, id);
         await makeFolder(folder);
         let bot = newBot(config, { id, folder }), opened = await botThread(state2.harness, bot, context2), created = { ...bot, threadId: opened.conversation.id };
-        return await save({ bots: [...registry2.bots, created] }), await emitConversations().catch(() => {
+        await save({ bots: [...registry2.bots, created] });
+        let page2 = await openSession(state2.harness, opened.conversation.id, context2);
+        return await activate(opened.conversation), page2 && bridge3.emit({ type: "history", value: historyFrame({ items: page2.items, ...page2.cursor ? { next: page2.cursor } : {} }) }), await emitConversations().catch(() => {
         }), created;
       },
       /**

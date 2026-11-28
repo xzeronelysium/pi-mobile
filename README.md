@@ -19,15 +19,15 @@ Pi Mobile is an actively developed Android client for Pi AI, built with Kotlin a
   keeps a dated line in the bot's NOTES.md that every one of its turns reads back. The roster shows
   who is working and who is waiting on you. Scheduling and running with the screen off are not here
   yet; see [docs/pi-backend.md](docs/pi-backend.md) for where the real Pi backend stands.
-- **Home-first navigation** — the roster is the app's front door (dusk bot and OpenBot's shape);
-  bots, the Termux Pi and the embedded conversations all open from it.
+- **Home-first navigation** — the front door is a contact list, the shape dusk bot and OpenBot use.
+  A bot is one job and one chat. The Termux Pi is the computer at the foot of the list.
 - **Chat and sessions** — start conversations, revisit session history, and work with session trees.
 - **File-aware workspace** — attach files and use the app's Android workspace tools, plus a
   left-edge file drawer for browsing the bound workspace, previewing text, Markdown, code and
   images inline, and staging any file into the prompt.
 - **Provider connections** — API-key setup and supported OAuth flows, depending on provider and device capabilities.
-- **Pi backend** — the app opens on the team: the Termux Pi card (autoconnected on launch, its
-  chat one tap away) and the bot roster. A relay inside Termux runs the real `pi --mode rpc` —
+- **Pi backend** — the app opens on the team. The Termux Pi sits under the contacts (autoconnected
+  on launch, its chat one tap away). A relay inside Termux runs the real `pi --mode rpc` —
   real `bash`, `git` and Pi's own tools — and the app is its client: prompts stream into a chat,
   and the model and its sign-in live in Termux (`pi login`), which the settings say plainly. Needs
   Termux (F-Droid or GitHub builds) with `allow-external-apps=true`; the sheet checks each

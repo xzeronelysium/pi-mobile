@@ -363,32 +363,17 @@ class MainActivity : ComponentActivity() {
         when (screen) {
           HomeScreen.Home -> {
             dev.pi.mobile.chat.BotsHome(
-              workspaceLine = SessionDrawerReducer.workspaceLine(workspace?.label, allFilesAccess),
               bots = dev.pi.mobile.chat.BotListReducer.select(bots, sessions.currentId),
               piBackend = piBackend,
-              onOpenBot = { openBot(it); screen = HomeScreen.Chat },
-              onEditBot = { editBot(it) },
-              onArchiveBot = { archiveBot(it) },
+              onOpenBot = { if (openBot(it)) screen = HomeScreen.Chat },
               onNewBot = { newBot() },
+              onOpenModels = { settings = dev.pi.mobile.chat.SettingsUiReducer.openSheet(settings, dev.pi.mobile.chat.PickerSheet.Model) },
               onOpenPiChat = { piChatOpen = true },
               onOpenPiSheet = {
                 refreshPiBackend()
                 piBackendOpen = true
               },
-              onOpenSessions = { screen = HomeScreen.Chat },
             )
-            if (botDialog.isOpen) {
-              dev.pi.mobile.chat.BotDialog(
-                state = botDialog,
-                busy = busy,
-                onName = { text -> botDialog = BotDialogReducer.setName(botDialog, text) },
-                onRole = { text -> botDialog = BotDialogReducer.setRole(botDialog, text) },
-                onInstructions = { text -> botDialog = BotDialogReducer.setInstructions(botDialog, text) },
-                onApproval = { mode -> botDialog = BotDialogReducer.setApprovalMode(botDialog, mode) },
-                onSave = { saveBot(); screen = HomeScreen.Chat },
-                onDismiss = { closeBotDialog() },
-              )
-            }
             if (piBackendOpen) {
               dev.pi.mobile.chat.PiBackendDialog(
                 state = piBackend,
@@ -398,6 +383,9 @@ class MainActivity : ComponentActivity() {
                 onRefresh = { refreshPiBackend() },
                 onDismiss = { piBackendOpen = false },
               )
+            }
+            noticeDialog?.let { message ->
+              dev.pi.mobile.chat.NoticeDialog("Notice", message) { noticeDialog = null }
             }
             if (piChatOpen) {
               dev.pi.mobile.chat.PiChatScreen(
@@ -409,86 +397,69 @@ class MainActivity : ComponentActivity() {
             }
           }
           HomeScreen.Chat -> {
-            ChatScreen(
-          workspace = workspace,
-          allFilesAccess = allFilesAccess,
-          ready = ready,
-          busy = busy,
-          transcript = transcript,
-          draft = draft,
-          noticeDialog = noticeDialog,
-          settings = settings,
-          sessions = sessions,
-          // The roster's "current" is the conversation the session surface reports, marked here so
-          // the bot list and the drawer cannot disagree about which one is open.
-          bots = dev.pi.mobile.chat.BotListReducer.select(bots, sessions.currentId),
-          botDialog = botDialog,
-          approval = approval,
-          humanAsk = humanAsk,
-          piBackend = piBackend,
-          piBackendOpen = piBackendOpen,
-          tree = tree,
-          usage = usage,
-          inbox = inbox,
-          drawer = drawer,
-          files = files,
-          filesActions = filesActions,
-          compactInstructions = compactInstructions,
-          commands = commands,
-          mcp = mcp,
-          commandQuery = commandQuery,
-          dock = ComposerDockState(
-            // When the real Pi in Termux is answering, the model line says so: the app's pickers
-            // drive the embedded runtime, and pretending otherwise is the lie this row told.
-            model = if (piBackend.connected) "Pi in Termux" else (selectedModel()?.name ?: settings.selectedModel),
-            effort = settings.effort,
-            usage = usage,
-            inbox = inbox,
-          ),
-          actions = sessionActions,
-          attachments = attachments,
-          fold = transcriptFold,
-          followUp = queueFollowUp,
-          followEpoch = transcriptFollowEpoch,
-          onDraft = { draft = it },
-          onSend = ::send,
-          onFollowUpSend = ::sendFollowUp,
-          onToggleFollowUp = { queueFollowUp = !queueFollowUp },
-          onStop = { runtime?.abort() },
-          onAttach = { attachmentPicker.launch(arrayOf("*/*")) },
-          onRemoveAttachment = ::removeAttachment,
-          onToggleWork = { key -> transcriptFold = TranscriptFoldReducer.toggleWork(transcriptFold, key) },
-          onToggleTool = { id -> transcript = TranscriptFoldReducer.toggleTool(transcript, id) },
-          onOpenAttachment = ::openAttachment,
-          onChevron = { settings = SettingsUiReducer.openSheet(settings, PickerSheet.Index) },
-          onMenuEntry = { sheet -> settings = SettingsUiReducer.openSheet(settings, sheet) },
-          onDismissNoticeDialog = { noticeDialog = null },
-          onWorkspacePickFolder = { openWorkspaceTree.launch(null) },
-          onRequestAllFilesAccess = ::openAllFilesAccessSettings,
-          // The composer's slash surface: the autocomplete inserts a skill's invocation into the
-          // draft and runs nothing; selecting a row from the Resources sheets does the same.
-          slashRows = ComposerSkillUiPolicy.suggestions(commands.skills, draft),
-          onInsertCommand = { row -> draft = ComposerSkillUiPolicy.applyInsertion(draft, row) },
-          onCommandQuery = { commandQuery = it },
-          onRunLocal = { row, arguments -> runLocalCommand(row, arguments) },
-          onMcpAdd = {
-            val error = dev.pi.mobile.chat.McpUiReducer.addError(mcp)
-            if (error != null) noticeDialog = error
-            else {
-              runtime?.mcpAdd(mcp.draftName.trim(), mcp.draftUrl.trim())
-              mcp = mcp.copy(draftName = "", draftUrl = "")
-            }
-          },
-          onMcpRemove = { id -> runtime?.mcpRemove(id) },
-          onMcpConnect = { id -> runtime?.mcpConnect(id) },
-          onMcpDisconnect = { id -> runtime?.mcpDisconnect(id) },
-          onMcpRefresh = { runtime?.mcpState(); runtime?.commands() },
-          onMcpDraftName = { mcp = dev.pi.mobile.chat.McpUiReducer.setDraftName(mcp, it) },
-          onMcpDraftUrl = { mcp = dev.pi.mobile.chat.McpUiReducer.setDraftUrl(mcp, it) },
-        )
-        SettingsSheetHost()
+            val openBot = dev.pi.mobile.chat.BotListReducer.select(bots, sessions.currentId).current
+            dev.pi.mobile.chat.BotChatScreen(
+              bot = openBot,
+              transcript = transcript,
+              fold = transcriptFold,
+              followEpoch = transcriptFollowEpoch,
+              skills = commands.skills,
+              draft = draft,
+              busy = busy,
+              ready = ready,
+              attachments = attachments,
+              approval = approval,
+              humanAsk = humanAsk,
+              notice = noticeDialog,
+              onDraft = { draft = it },
+              onSend = ::sendToBot,
+              onStop = { runtime?.abort() },
+              onAttach = { attachmentPicker.launch(arrayOf("*/*")) },
+              onRemoveAttachment = ::removeAttachment,
+              onToggleWork = { key -> transcriptFold = TranscriptFoldReducer.toggleWork(transcriptFold, key) },
+              onToggleTool = { id -> transcript = TranscriptFoldReducer.toggleTool(transcript, id) },
+              onOpenAttachment = ::openAttachment,
+              onBack = { screen = HomeScreen.Home },
+              onEdit = { editBot(it) },
+              onHide = {
+                archiveBot(it)
+                screen = HomeScreen.Home
+              },
+              onModel = { settings = SettingsUiReducer.openSheet(settings, PickerSheet.Model) },
+              onApproval = { row, mode -> setBotApprovalMode(row, mode) },
+              onApprove = { always -> answerApproval(approved = true, always = always) },
+              onDeny = { answerApproval(approved = false, always = false) },
+              onAnswerHuman = { text -> answerHuman(text) },
+              onHumanTyped = { humanAsk = dev.pi.mobile.chat.HumanAskReducer.setTyped(humanAsk, it) },
+              onDeclineHuman = { answerHuman(null) },
+              onDismissNotice = { noticeDialog = null },
+            )
           }
         }
+        if (botDialog.isOpen) {
+          dev.pi.mobile.chat.BotDialog(
+            state = botDialog,
+            busy = busy,
+            onName = { text -> botDialog = BotDialogReducer.setName(botDialog, text) },
+            onRole = { text -> botDialog = BotDialogReducer.setRole(botDialog, text) },
+            onInstructions = { text -> botDialog = BotDialogReducer.setInstructions(botDialog, text) },
+            onApproval = { mode -> botDialog = BotDialogReducer.setApprovalMode(botDialog, mode) },
+            onSave = {
+              val creating = botDialog.draft?.editingId == null
+              if (saveBot() && creating) screen = HomeScreen.Chat
+            },
+            onDismiss = { closeBotDialog() },
+          )
+        }
+        SettingsSheetHost()
+      }
+      piBackend.chat.dialog?.let { dialog ->
+        dev.pi.mobile.chat.PiExtensionDialog(
+          dialog = dialog,
+          onConfirm = { confirmed -> answerPiDialog(confirmed = confirmed) },
+          onValue = { value -> answerPiDialog(value = value) },
+          onCancel = { answerPiDialog(cancel = true) },
+        )
       }
     }
     startRuntime()

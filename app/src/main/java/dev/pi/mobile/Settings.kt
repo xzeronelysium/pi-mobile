@@ -118,6 +118,7 @@ internal fun SettingsChevron(open: Boolean, onToggle: () -> Unit) {
 internal fun FlatSheet(
   onDismissRequest: () -> Unit,
   onBack: (() -> Unit)? = null,
+  backLabel: String? = null,
   heightFraction: Float = 0.55f,
   content: @Composable () -> Unit,
 ) {
@@ -136,15 +137,15 @@ internal fun FlatSheet(
         .fillMaxWidth()
         .height(LocalConfiguration.current.screenHeightDp.dp * heightFraction),
     ) {
-      if (onBack != null) SheetBackRow(onBack)
+      if (onBack != null) SheetBackRow(onBack, label = backLabel ?: "Back")
       Box(Modifier.weight(1f).fillMaxWidth()) { content() }
     }
   }
 }
 
-/** The named back a detail sheet owes the index. */
+/** The named back a sheet owes the one it was opened from. */
 @Composable
-internal fun SheetBackRow(onBack: () -> Unit) {
+internal fun SheetBackRow(onBack: () -> Unit, label: String = "Back") {
   Row(
     Modifier
       .fillMaxWidth()
@@ -160,7 +161,7 @@ internal fun SheetBackRow(onBack: () -> Unit) {
       modifier = Modifier.size(16.dp),
     )
     Spacer(Modifier.width(PiSpace.x2))
-    Text("Settings", style = PiType.Ui, color = PiSecondary)
+    Text(label, style = PiType.Ui, color = PiSecondary)
   }
   PiRule()
 }

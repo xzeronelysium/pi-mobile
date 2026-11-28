@@ -4,6 +4,22 @@ Notable changes to Pi for Android are documented here. Entries are grouped by re
 
 ## Unreleased
 
+- The model picker opened from the team or from a bot's About page closes when it is dismissed.
+  Connecting a provider returns to that picker. It no longer opens the old settings index
+  (workspace, thinking effort, templates, extensions, MCP).
+- The home is a contact list. A bot is one job and one chat: tapping it opens that chat, with the
+  name and the job in the header and the model and approval level on an About page. Messages go to
+  that bot. A message while it is working waits its turn. Bots that need you sit at the top of the
+  list. Creating a bot opens its chat. The old session client — files, sessions, and the model dock —
+  is no longer where a bot opens. The Termux Pi stays as the computer at the foot of the list.
+- The Termux chat and the home clear the status bar, the gesture bar and the keyboard. The Termux
+  transcript follows the latest row, the composer takes more than one line, and an empty chat says
+  where the message will go. Dialogs Pi asks for (`select`, `confirm`, `input`, `editor`) render on
+  screen and are answered in Pi's own response shape; a notification from Pi shows as a row, and
+  `set_editor_text` fills the composer. Stop stays stopped for the rest of the launch. The embedded
+  composer's model line names the model that send actually uses. Opening or creating a bot waits
+  until the runtime can take the call, and editing a bot from the home stays on the home. The
+  conversation header has a Home control back to the roster.
 - The front of the app is the team, not a conversation. A new home opens on the Termux Pi card and
   the roster — the shape both dusk bot and OpenBot converged on, because the thing a person manages
   is who is working — with the embedded conversations one row below. A bot opens its chat; back

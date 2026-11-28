@@ -75,7 +75,11 @@ export function createBotSurface({ bridge, context, state, requireOpen, activate
       const opened = await botThread(state.harness, bot, context);
       const created = { ...bot, threadId: opened.conversation.id };
       await save({ bots: [...registry.bots, created] });
-      // The new conversation belongs in the drawer even before the bot is opened.
+      // Creating opens the chat. The home navigates there on the same tap, so the transcript and
+      // the next message have to be this bot's, not the conversation that was on screen before.
+      const page = await openDurableSession(state.harness, opened.conversation.id, context);
+      await activate(opened.conversation);
+      if (page) bridge.emit({ type: 'history', value: historyFrame({ items: page.items, ...(page.cursor ? { next: page.cursor } : {}) }) });
       await emitConversations().catch(() => undefined);
       return created;
     },

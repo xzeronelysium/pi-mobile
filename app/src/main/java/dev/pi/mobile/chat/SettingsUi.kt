@@ -110,6 +110,12 @@ data class ConnectGroup(val title: String, val rows: List<ConnectChoice>)
 data class SettingsUiState(
   val menuOpen: Boolean = false,
   val sheet: PickerSheet? = null,
+  /**
+   * Sheets this one was opened on top of, oldest first. Back returns to the last of them.
+   * Empty means the open sheet is the root — the model picker on the contact list, or a bot's
+   * own model — and Back closes it. The old settings index is never inserted under that root.
+   */
+  val sheetUnder: List<PickerSheet> = emptyList(),
   val selectedProvider: String = "",
   val selectedModel: String = "",
   val effort: String = "Medium",
@@ -148,7 +154,28 @@ object SettingsUiReducer {
   /** Open exactly one sheet: the menu closes and any other sheet is replaced, never stacked. */
   fun openSheet(state: SettingsUiState, sheet: PickerSheet): SettingsUiState {
     val base = if (state.sheet != sheet) dismissSheet(state) else state
-    return base.copy(menuOpen = false, sheet = sheet)
+    return base.copy(
+      menuOpen = false,
+      sheet = sheet,
+      sheetUnder = if (state.sheet == sheet) state.sheetUnder else emptyList(),
+    )
+  }
+
+  /**
+   * Open [sheet] on top of the one already open. Back returns to that one.
+   * A model picker opened from the team or a bot stays the root; Connect sits on it and
+   * returns to it, instead of falling through into the old settings index.
+   */
+  fun pushSheet(state: SettingsUiState, sheet: PickerSheet): SettingsUiState {
+    if (state.sheet == null || state.sheet == sheet) return openSheet(state, sheet)
+    val under = state.sheetUnder + state.sheet
+    return dismissSheet(state).copy(menuOpen = false, sheet = sheet, sheetUnder = under)
+  }
+
+  /** Back on a sheet opened from another one. A root sheet closes. */
+  fun popSheet(state: SettingsUiState): SettingsUiState {
+    val parent = state.sheetUnder.lastOrNull() ?: return dismissSheet(state)
+    return dismissSheet(state).copy(menuOpen = false, sheet = parent, sheetUnder = state.sheetUnder.dropLast(1))
   }
 
   /**
@@ -159,6 +186,7 @@ object SettingsUiReducer {
   fun dismissSheet(state: SettingsUiState): SettingsUiState = state.copy(
     menuOpen = false,
     sheet = null,
+    sheetUnder = emptyList(),
     editingProvider = null,
     connectQuery = "",
     apiKeyDraft = "",
@@ -188,12 +216,13 @@ object SettingsUiReducer {
     selectedModel = option.modelId,
     effort = ModelCatalogReducer.clampEffort(option, state.effort),
     sheet = null,
+    sheetUnder = emptyList(),
     editingProvider = null,
   )
 
   /** An effort the model cannot run is refused rather than stored and silently ignored upstream. */
   fun selectEffort(state: SettingsUiState, effort: String, allowed: List<String>): SettingsUiState =
-    if (allowed.contains(effort)) state.copy(effort = effort, sheet = null) else state
+    if (allowed.contains(effort)) state.copy(effort = effort, sheet = null, sheetUnder = emptyList()) else state
 
   fun toggleHidden(state: SettingsUiState, option: ChatModelOption, hidden: Boolean): SettingsUiState =
     state.copy(hiddenByProvider = ModelCatalogReducer.hideModel(state.hiddenByProvider, option, hidden))

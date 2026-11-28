@@ -14,6 +14,19 @@ import dev.pi.mobile.chat.TemplatesSheet
 // The settings sheets behind the composer's chevron
 // ---------------------------------------------------------------------------
 
+/** The word on a sheet's back row: the sheet it returns to, not a settings index it never came from. */
+internal fun sheetBackLabel(sheet: PickerSheet): String = when (sheet) {
+  PickerSheet.Index -> "Settings"
+  PickerSheet.Workspace -> "Workspace"
+  PickerSheet.Model -> "Model"
+  PickerSheet.Effort -> "Thinking effort"
+  PickerSheet.Connect -> "Connect"
+  PickerSheet.Operations -> "Images"
+  PickerSheet.Templates -> "Templates"
+  PickerSheet.Extensions -> "Extensions"
+  PickerSheet.Mcp -> "MCP"
+}
+
 /**
  * Render whichever settings sheet is open. This is the one place the sheet catalogue is dispatched;
  * the state transitions stay in [SettingsUiReducer], and every runtime call goes through the
@@ -22,19 +35,17 @@ import dev.pi.mobile.chat.TemplatesSheet
 @Composable
 internal fun MainActivity.SettingsSheetHost() {
   settings.sheet?.let { sheet ->
-    val backToIndex: (() -> Unit)? =
-      if (sheet == PickerSheet.Index) null
-      else ({
-        dismissSheet()
-        settings = SettingsUiReducer.openSheet(settings, PickerSheet.Index)
-      })
+    val parent = settings.sheetUnder.lastOrNull()
+    val backOne = parent?.let { { settings = SettingsUiReducer.popSheet(settings) } }
     // A new key per sheet gives the modal a fresh sheet state. Without it, returning from a detail
-    // to the index reuses the hidden state the back gesture left behind and the index never shows.
+    // reuses the hidden state the back gesture left behind and the parent never shows.
     key(sheet) {
       FlatSheet(
-        // Back closes exactly one layer: a detail returns to the index, the index closes.
-        onDismissRequest = backToIndex ?: ::dismissSheet,
-        onBack = backToIndex,
+        // A tap outside closes the whole stack. Back returns one sheet, and a root sheet has no
+        // back row: the model picker on the team, and a bot's own model, do not open the old index.
+        onDismissRequest = ::dismissSheet,
+        onBack = backOne,
+        backLabel = parent?.let(::sheetBackLabel),
         // The index is a short orientation page; a detail gets the extra room its list needs.
         heightFraction = if (sheet == PickerSheet.Index) 0.56f else 0.66f,
       ) {
@@ -44,10 +55,10 @@ internal fun MainActivity.SettingsSheetHost() {
           modelName = selectedModel()?.name ?: settings.selectedModel,
           effort = settings.effort,
           runtimeReady = ready,
-          onModel = { settings = SettingsUiReducer.openSheet(settings, PickerSheet.Model) },
-          onEffort = { settings = SettingsUiReducer.openSheet(settings, PickerSheet.Effort) },
-          onWorkspace = { settings = SettingsUiReducer.openSheet(settings, PickerSheet.Workspace) },
-          onResources = { settings = SettingsUiReducer.openSheet(settings, PickerSheet.Workspace) },
+          onModel = { settings = SettingsUiReducer.pushSheet(settings, PickerSheet.Model) },
+          onEffort = { settings = SettingsUiReducer.pushSheet(settings, PickerSheet.Effort) },
+          onWorkspace = { settings = SettingsUiReducer.pushSheet(settings, PickerSheet.Workspace) },
+          onResources = { settings = SettingsUiReducer.pushSheet(settings, PickerSheet.Workspace) },
           onDismiss = ::dismissSheet,
         )
         PickerSheet.Workspace -> WorkspaceSheet(
@@ -63,10 +74,10 @@ internal fun MainActivity.SettingsSheetHost() {
           },
           onWorkspacePickFolder = { openWorkspaceTree.launch(null) },
           onRequestAllFilesAccess = ::openAllFilesAccessSettings,
-          onOpenOperations = { settings = SettingsUiReducer.openSheet(settings, PickerSheet.Operations) },
-          onOpenTemplates = { commandQuery = ""; settings = SettingsUiReducer.openSheet(settings, PickerSheet.Templates) },
-          onOpenExtensions = { commandQuery = ""; settings = SettingsUiReducer.openSheet(settings, PickerSheet.Extensions) },
-          onOpenMcp = { commandQuery = ""; runtime?.mcpState(); settings = SettingsUiReducer.openSheet(settings, PickerSheet.Mcp) },
+          onOpenOperations = { settings = SettingsUiReducer.pushSheet(settings, PickerSheet.Operations) },
+          onOpenTemplates = { commandQuery = ""; settings = SettingsUiReducer.pushSheet(settings, PickerSheet.Templates) },
+          onOpenExtensions = { commandQuery = ""; settings = SettingsUiReducer.pushSheet(settings, PickerSheet.Extensions) },
+          onOpenMcp = { commandQuery = ""; runtime?.mcpState(); settings = SettingsUiReducer.pushSheet(settings, PickerSheet.Mcp) },
           onRefresh = ::refreshModels,
           onDismiss = ::dismissSheet,
         )
@@ -82,8 +93,15 @@ internal fun MainActivity.SettingsSheetHost() {
           onToggleHidden = { option, hidden -> settings = SettingsUiReducer.toggleHidden(settings, option, hidden) },
           onHideAll = { provider -> settings = SettingsUiReducer.hideAll(settings, provider, chatCatalog()) },
           onShowAll = { provider -> settings = SettingsUiReducer.showAll(settings, provider) },
-          onSelect = { option -> settings = SettingsUiReducer.selectModel(settings, option) },
-          onConnect = { settings = SettingsUiReducer.openSheet(settings, PickerSheet.Connect) },
+          onSelect = { option ->
+            val open = if (screen == HomeScreen.Chat) {
+              dev.pi.mobile.chat.BotListReducer.select(bots, sessions.currentId).current
+            } else {
+              null
+            }
+            if (open != null) assignBotModel(open, option) else settings = SettingsUiReducer.selectModel(settings, option)
+          },
+          onConnect = { settings = SettingsUiReducer.pushSheet(settings, PickerSheet.Connect) },
         )
         PickerSheet.Effort -> EffortSheet(
           selected = selectedModel(),

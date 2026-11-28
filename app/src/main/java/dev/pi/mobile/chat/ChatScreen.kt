@@ -2,6 +2,7 @@ package dev.pi.mobile.chat
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -39,6 +40,8 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.pi.mobile.PiBackendState
@@ -187,6 +190,8 @@ internal fun ChatScreen(
   onDismissNoticeDialog: () -> Unit,
   onWorkspacePickFolder: () -> Unit = {},
   onRequestAllFilesAccess: () -> Unit = {},
+  /** Leaves the conversation for the roster. The system back button does the same. */
+  onHome: () -> Unit = {},
   // The command surfaces: the composer's slash autocomplete and the app-owned sheets behind the
   // Workspace sheet. Every one of them writes a draft or runs a local command; none of them
   // expands anything into the transcript.
@@ -317,6 +322,7 @@ internal fun ChatScreen(
               Column(Modifier.fillMaxSize()) {
                 Header(
                   title = SessionDrawerReducer.currentName(sessions) ?: "New session",
+                  onHome = onHome,
                   onFiles = filesActions.open,
                   onHistory = { actions.openHistory(false) },
                 )
@@ -468,21 +474,32 @@ internal fun ChatScreen(
  * target from [HeaderHistoryGlyph], so a 16 dp glyph is never a 16 dp target.
  */
 @Composable
-private fun Header(title: String, onFiles: () -> Unit, onHistory: () -> Unit) {
+private fun Header(title: String, onHome: () -> Unit, onFiles: () -> Unit, onHistory: () -> Unit) {
   Row(
     Modifier
       .fillMaxWidth()
       .heightIn(min = PiSpace.Header)
       .padding(
         top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 6.dp,
-        start = PiSpace.Screen,
+        start = PiSpace.x1,
         end = PiSpace.x1,
         bottom = 4.dp,
       ),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    PiLogo(Modifier.size(20.dp))
-    Spacer(Modifier.width(PiSpace.x3))
+    Column(
+      Modifier
+        .widthIn(min = 56.dp)
+        .height(PiSpace.Touch)
+        .semantics(mergeDescendants = true) { contentDescription = "Home" }
+        .clickable(onClick = onHome),
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.Center,
+    ) {
+      PiLogo(Modifier.size(18.dp))
+      Text("HOME", style = PiType.Nano, color = PiSecondary, maxLines = 1, softWrap = false)
+    }
+    Spacer(Modifier.width(PiSpace.x2))
     Column(Modifier.weight(1f)) {
       Text(
         title,

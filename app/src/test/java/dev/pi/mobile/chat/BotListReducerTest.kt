@@ -331,4 +331,18 @@ class HumanAskReducerTest {
     assertTrue(list.rows[1].isWaiting)
     assertFalse(list.rows[3].isWorking)
   }
+
+  @Test fun `a bot that needs you is listed before one that is working`() {
+    val idle = BotRow(id = "q", name = "Quill", role = "drafts")
+    val working = BotRow(id = "n", name = "Nova", role = "mug prices", activity = "working")
+    val waiting = BotRow(id = "e", name = "Echo", role = "inbox", activity = "waiting-on-you")
+    val ordered = BotListReducer.attentionFirst(listOf(idle, working, waiting))
+    assertEquals(listOf("e", "n", "q"), ordered.map { it.id })
+    assertEquals("Needs you · inbox", BotListReducer.listLine(waiting))
+    assertEquals("Working · mug prices", BotListReducer.listLine(working))
+    assertEquals("drafts", BotListReducer.listLine(idle))
+    assertEquals("Ask first", BotListReducer.approvalLabel("ask"))
+    assertEquals("Full access", BotListReducer.approvalLabel("full"))
+    assertEquals("Ask first", BotListReducer.approvalLabel("nope"))
+  }
 }

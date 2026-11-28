@@ -65,6 +65,20 @@ class SettingsUiReducerTest {
     assertNull(SettingsUiReducer.openSheet(state, PickerSheet.Connect).editingProvider)
   }
 
+  @Test fun aModelPickerOpenedOnItsOwnClosesInsteadOfOpeningTheSettingsIndex() {
+    val model = SettingsUiReducer.openSheet(SettingsUiState(), PickerSheet.Model)
+    assertTrue(model.sheetUnder.isEmpty())
+    assertNull(SettingsUiReducer.popSheet(model).sheet)
+    // Connect sits on the picker. Back returns to it, and never to the old index.
+    val connect = SettingsUiReducer.pushSheet(model, PickerSheet.Connect)
+    assertEquals(listOf(PickerSheet.Model), connect.sheetUnder)
+    val returned = SettingsUiReducer.popSheet(connect)
+    assertEquals(PickerSheet.Model, returned.sheet)
+    assertTrue(returned.sheetUnder.isEmpty())
+    assertNull(SettingsUiReducer.dismissSheet(connect).sheet)
+    assertTrue(SettingsUiReducer.dismissSheet(connect).sheetUnder.isEmpty())
+  }
+
   @Test fun dismissingASheetClearsTheTransientSheetState() {
     var state = SettingsUiReducer.openSheet(SettingsUiState(), PickerSheet.Connect)
     state = SettingsUiReducer.setConnectQuery(state, "open")

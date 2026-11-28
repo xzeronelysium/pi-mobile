@@ -136,7 +136,7 @@ test('createBot makes the folder first, then the conversation, then the record',
     const sessions = await host.sessions();
     const row = sessions.rows.find(candidate => candidate.id === String(bot.threadId));
     assert.equal(row.name, 'Nova');
-    assert.equal(row.current, false, 'creating a bot does not switch to it');
+    assert.equal(row.current, true, 'creating a bot opens its chat');
   } finally { await host.close(); native.db.close(); }
 });
 

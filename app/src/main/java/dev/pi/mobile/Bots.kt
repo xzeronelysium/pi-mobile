@@ -57,12 +57,19 @@ private fun MainActivity.botModelOption(row: BotRow): ChatModelOption? {
  * bot's model or its computer. The dialog closes on the call, not on the reply: the reply is the
  * roster frame that replaces the row this dialog came from.
  */
-internal fun MainActivity.saveBot() {
+internal fun MainActivity.saveBot(): Boolean {
   val state = botDialog
-  if (!BotDialogReducer.canSave(state, busy)) return
+  if (!BotDialogReducer.canSave(state, busy)) return false
+  if (runtime == null || !ready) {
+    noticeDialog = "The runtime is still starting."
+    return false
+  }
   if (state.draft?.editingId != null) {
     BotDialogReducer.updatePayload(state)?.let { runtime?.updateBot(it) }
   } else {
+    // Creating opens that bot's conversation. Drop the previous transcript first so the chat the
+    // home navigates to is not the session that was on screen a moment ago.
+    resetForSessionChange()
     runtime?.createBot(
       name = BotDialogReducer.name(state),
       role = BotDialogReducer.role(state),
@@ -72,11 +79,33 @@ internal fun MainActivity.saveBot() {
     )
   }
   botDialog = BotDialogReducer.close()
+  return true
 }
 
 /** Take a bot out of the roster. Its conversation and its files stay. */
 internal fun MainActivity.archiveBot(row: BotRow) {
   runtime?.archiveBot(row.id)
+}
+
+/**
+ * The model the open bot will run on next.
+ *
+ * The composer and the record change together. A later open would otherwise put the old model back,
+ * and the next turn would disagree with the panel.
+ */
+internal fun MainActivity.assignBotModel(row: BotRow, option: ChatModelOption) {
+  settings = SettingsUiReducer.selectModel(settings, option)
+  runtime?.updateBot(
+    JSONObject()
+      .put("id", row.id)
+      .put("model", JSONObject().put("provider", option.provider).put("modelId", option.modelId)),
+  )
+}
+
+/** How much this bot may do alone. One field, so the job and the model stay as they are. */
+internal fun MainActivity.setBotApprovalMode(row: BotRow, mode: String) {
+  if (mode != "ask" && mode != "auto" && mode != "full") return
+  runtime?.updateBot(JSONObject().put("id", row.id).put("approvalMode", mode))
 }
 
 /**
@@ -87,13 +116,18 @@ internal fun MainActivity.archiveBot(row: BotRow) {
  * would say one thing and the next turn would run another, because `send` always states the model
  * it is given. A bot with no model, or one its provider no longer lists, leaves the selection alone.
  */
-internal fun MainActivity.openBot(row: BotRow) {
-  if (busy) return
+internal fun MainActivity.openBot(row: BotRow): Boolean {
+  if (busy) return false
+  if (runtime == null || !ready) {
+    noticeDialog = "The runtime is still starting."
+    return false
+  }
   resetForSessionChange()
   runtime?.openBot(row.id)
   drawer = SessionDrawerReducer.close(drawer)
   requestSessionSurface()
   botModelOption(row)?.let { settings = SettingsUiReducer.selectModel(settings, it) }
+  return true
 }
 
 // ---------------------------------------------------------------------------

@@ -118,6 +118,45 @@ object BotListReducer {
     else -> ""
   }
 
+  /**
+   * The line under a working bot: what it is doing, in the words both dusk bot and OpenBot use.
+   * Idle has nothing to add, so the job stays the only line.
+   */
+  fun statusLine(row: BotRow): String = when {
+    row.isWaiting -> "Needs you"
+    row.isWorking -> "Working"
+    else -> ""
+  }
+
+  /** Job, with the live status in front when there is one. */
+  fun listLine(row: BotRow): String =
+    listOf(statusLine(row), subtitle(row)).filter { it.isNotBlank() }.joinToString(" · ")
+
+  /**
+   * Contacts that need a person come first, then ones at work, then the rest.
+   * Within a band the roster order is kept, so a frame does not reshuffle idle bots.
+   */
+  fun attentionFirst(rows: List<BotRow>): List<BotRow> {
+    val waiting = ArrayList<BotRow>()
+    val working = ArrayList<BotRow>()
+    val rest = ArrayList<BotRow>()
+    for (row in rows) {
+      when {
+        row.isWaiting -> waiting.add(row)
+        row.isWorking -> working.add(row)
+        else -> rest.add(row)
+      }
+    }
+    return waiting + working + rest
+  }
+
+  /** The approval ladder, in the words the panel shows. An unknown level reads as the safest one. */
+  fun approvalLabel(mode: String): String = when (mode) {
+    "auto" -> "Edits, not shell"
+    "full" -> "Full access"
+    else -> "Ask first"
+  }
+
   /** A name can be saved only when it is non-blank once trimmed. */
   fun canSave(name: String, busy: Boolean): Boolean = !busy && name.trim().isNotEmpty()
 }

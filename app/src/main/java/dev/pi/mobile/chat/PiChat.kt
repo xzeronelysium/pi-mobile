@@ -1,5 +1,6 @@
 package dev.pi.mobile.chat
 
+import org.json.JSONArray
 import org.json.JSONObject
 
 /**
@@ -18,6 +19,23 @@ data class PiChatRow(
   val error: Boolean = false,
 )
 
+/**
+ * A dialog Pi asked for over the extension UI.
+ *
+ * `select`, `confirm`, `input` and `editor` block the turn until the client answers with the same
+ * id. The fields here are only the ones Pi actually sends; a missing title or option list stays
+ * empty rather than being invented.
+ */
+data class PiDialog(
+  val id: String,
+  val method: String,
+  val title: String = "",
+  val message: String = "",
+  val options: List<String> = emptyList(),
+  val placeholder: String = "",
+  val prefill: String = "",
+)
+
 /** The Termux Pi chat: rows in order, the streaming tail, and whether a turn is in flight. */
 data class PiChatState(
   val rows: List<PiChatRow> = emptyList(),
@@ -26,16 +44,19 @@ data class PiChatState(
   val model: String = "",
   val sessionId: String = "",
   val draft: String = "",
+  /** The dialog the turn is paused on, if Pi is waiting for one. */
+  val dialog: PiDialog? = null,
 ) {
-  val canSend: Boolean get() = draft.isNotBlank() && !busy
+  val canSend: Boolean get() = draft.isNotBlank() && !busy && dialog == null
 }
 
 /**
  * Pure fold over the relay's record stream.
  *
- * Every record Pi's RPC mode emits is handled: the ones that build the chat and the ones that would
- * otherwise hang it — an unanswered `extension_ui_request` dialog blocks the turn, so the fold marks
- * it for cancellation rather than leaving a person's prompt stuck behind a dialog nobody rendered.
+ * Every record Pi's RPC mode emits is handled. Dialog methods (`select`, `confirm`, `input`,
+ * `editor`) become [PiDialog] so the screen can answer them; a turn stays paused until that answer
+ * goes back as `extension_ui_response`. Fire-and-forget methods that change what the person sees
+ * (`notify`, `set_editor_text`) are applied here too.
  */
 object PiChatReducer {
   fun fromRecords(state: PiChatState, records: List<JSONObject>): PiChatState {
@@ -75,10 +96,9 @@ object PiChatReducer {
         when (message.optString("role")) {
           // The person's own prompt, echoed by Pi: what the chat shows while it waits.
           "user" -> {
-            val text = (message.optJSONArray("content") ?: message.opt("content"))
-            val literal = text?.toString()?.trim().orEmpty()
+            val literal = piContentText(message.opt("content"))
             if (literal.isEmpty()) state
-            else upsert(state, PiChatRow(id = "u-${state.rows.size}", kind = "user", text = literal))
+            else upsert(state, PiChatRow(id = message.optString("id").ifBlank { "u-${state.rows.size}" }, kind = "user", text = literal))
           }
           else -> state
         }
@@ -99,7 +119,7 @@ object PiChatReducer {
             id = id,
             kind = "tool",
             tool = record.optString("toolName").ifBlank { "tool" },
-            text = record.optString("args")?.take(160) ?: "",
+            text = preview(record.opt("args"), 160),
           ),
         )
       }
@@ -111,7 +131,10 @@ object PiChatReducer {
           rows[index] = rows[index].copy(
             kind = "tool",
             error = record.optBoolean("isError"),
-            text = (record.optJSONObject("result")?.optJSONArray("content")?.optJSONObject(0)?.optString("text") ?: rows[index].text).take(400),
+            text = preview(
+              record.optJSONObject("result")?.opt("content")?.let { piContentText(it) } ?: rows[index].text,
+              400,
+            ),
           )
         }
         state.copy(rows = rows)
@@ -141,17 +164,78 @@ object PiChatReducer {
         val message = record.optString("message").ifBlank { record.optString("error") }
         upsert(state, PiChatRow(id = "e-${state.rows.size}", kind = "error", text = message, error = true))
       }
+      "extension_ui_request" -> applyExtension(state, record)
       "auth" -> state
       else -> {
-        // Records the chat does not render (queue updates, compaction, widgets) pass it by.
+        // Records the chat does not render (queue updates, compaction) pass it by.
         state
       }
+    }
+  }
+
+  private fun applyExtension(state: PiChatState, record: JSONObject): PiChatState {
+    val method = record.optString("method")
+    val id = record.optString("id").ifBlank { "ui-${state.rows.size}" }
+    return when (method) {
+      "select", "confirm", "input", "editor" -> state.copy(
+        dialog = PiDialog(
+          id = id,
+          method = method,
+          title = record.optString("title"),
+          message = record.optString("message"),
+          options = stringList(record.optJSONArray("options")),
+          placeholder = record.optString("placeholder"),
+          prefill = record.optString("prefill"),
+        ),
+      )
+      "notify" -> {
+        val message = record.optString("message")
+        if (message.isBlank()) state
+        else upsert(
+          state,
+          PiChatRow(
+            id = id,
+            kind = "notice",
+            text = message,
+            error = record.optString("notifyType") == "error",
+          ),
+        )
+      }
+      // Pi asked to put text in the composer. The person's draft is replaced, which is what the
+      // command means: the editor's contents become this string.
+      "set_editor_text" -> state.copy(draft = record.optString("text"))
+      else -> state
     }
   }
 
   fun setDraft(state: PiChatState, draft: String): PiChatState = state.copy(draft = draft)
 
   fun clearDraft(state: PiChatState): PiChatState = state.copy(draft = "")
+
+  fun clearDialog(state: PiChatState): PiChatState = state.copy(dialog = null)
+
+  /**
+   * The status line a `get_state` response earns.
+   *
+   * Streaming records do not change it: the home card and the sheet keep the last fact Pi reported
+   * instead of flashing "working" on every text delta.
+   */
+  fun probeStatus(records: List<JSONObject>): String? {
+    var line: String? = null
+    for (record in records) {
+      if (record.optString("type") != "response" || record.optString("command") != "get_state") continue
+      val data = record.optJSONObject("data")
+      line = if (record.optBoolean("success")) {
+        val model = data?.optJSONObject("model")?.optString("name")?.takeIf { it.isNotBlank() }
+          ?: data?.optJSONObject("model")?.optString("id").orEmpty()
+        val session = data?.optString("sessionId")?.take(8).orEmpty()
+        listOf("Pi answered", session, model).filter { it.isNotBlank() }.joinToString(" · ")
+      } else {
+        "Pi refused get_state: ${record.optString("error")}"
+      }
+    }
+    return line
+  }
 
   /** The prompt command for a message, with the queueing behavior Pi requires while busy. */
   fun promptCommand(id: String, message: String, busy: Boolean): JSONObject {
@@ -161,8 +245,63 @@ object PiChatReducer {
     return command
   }
 
-  /** A dialog Pi asked for that this chat cannot render: cancel it so the turn does not hang. */
+  /** A dialog method: Pi is blocked until `extension_ui_response` with this id. */
   fun isDialog(record: JSONObject): Boolean =
     record.optString("type") == "extension_ui_request" &&
       listOf("select", "confirm", "input", "editor").contains(record.optString("method"))
+
+  /** `confirm` answers with `confirmed`. Yes and no are both answers; dismiss is [cancelResponse]. */
+  fun confirmResponse(id: String, confirmed: Boolean): JSONObject =
+    JSONObject().put("type", "extension_ui_response").put("id", id).put("confirmed", confirmed)
+
+  /** `select`, `input` and `editor` answer with the string the person chose or typed. */
+  fun valueResponse(id: String, value: String): JSONObject =
+    JSONObject().put("type", "extension_ui_response").put("id", id).put("value", value)
+
+  /** Dismiss. Pi treats this as no answer: `undefined` for select/input/editor, `false` for confirm. */
+  fun cancelResponse(id: String): JSONObject =
+    JSONObject().put("type", "extension_ui_response").put("id", id).put("cancelled", true)
+}
+
+/**
+ * Text out of a Pi content value.
+ *
+ * A user message is sometimes a string and sometimes a list of blocks (`{type, text}`). Both are
+ * what the person typed; the JSON of the blocks is not.
+ */
+internal fun piContentText(content: Any?): String {
+  if (content == null || content == JSONObject.NULL) return ""
+  return when (content) {
+    is String -> content.trim()
+    is JSONArray -> {
+      val parts = ArrayList<String>(content.length())
+      for (index in 0 until content.length()) {
+        val piece = piContentText(content.opt(index))
+        if (piece.isNotEmpty()) parts.add(piece)
+      }
+      parts.joinToString("\n").trim()
+    }
+    is JSONObject -> content.optString("text").trim()
+    else -> content.toString().trim()
+  }
+}
+
+private fun stringList(array: JSONArray?): List<String> {
+  if (array == null) return emptyList()
+  return buildList {
+    for (index in 0 until array.length()) {
+      val value = array.optString(index)
+      if (value.isNotBlank()) add(value)
+    }
+  }
+}
+
+/** A short preview of a tool argument or result. Objects are their JSON, not a blank string. */
+private fun preview(value: Any?, limit: Int): String {
+  if (value == null || value == JSONObject.NULL) return ""
+  val text = when (value) {
+    is String -> value
+    else -> value.toString()
+  }
+  return text.take(limit)
 }

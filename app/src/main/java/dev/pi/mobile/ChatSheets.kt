@@ -71,6 +71,8 @@ internal fun MainActivity.SettingsSheetHost() {
           onDismiss = ::dismissSheet,
         )
         PickerSheet.Model -> ModelSheet(
+          // The honest row: when the Termux Pi answers, these pickers are not the model in use.
+          relayConnected = piBackend.connected,
           query = settings.modelQuery,
           onQuery = { settings = SettingsUiReducer.setModelQuery(settings, it) },
           editingProvider = settings.editingProvider,

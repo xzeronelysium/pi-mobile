@@ -2,15 +2,36 @@
 
 Pi Mobile is an actively developed Android client for Pi AI, built with Kotlin and Jetpack Compose. It runs Pi Durable in an app-owned WebView and delegates filesystem, shell, networking, and persistence work to Android-native adapters. The phone needs no separate Node.js installation or Linux userland.
 
-> **[Get the latest APK](https://github.com/xzeronelysium/pi-mobile/releases/latest)** · [Architecture](docs/architecture.md) · [Markdown](docs/markdown.md) · [Contributing](CONTRIBUTING.md) · [Support](SUPPORT.md) · MIT licensed
+> **[Get the latest APK](https://github.com/xzeronelysium/pi-mobile/releases/latest)** · [Architecture](docs/architecture.md) · [Markdown](docs/markdown.md) · [Pi backend](docs/pi-backend.md) · [Contributing](CONTRIBUTING.md) · [Support](SUPPORT.md) · MIT licensed
 
 ## Features today
 
+- **Bots** — a teammate with a name, a job in plain words, its own model and a folder of its own
+  under app-private storage. Creating a bot creates that folder and its conversation; the roster sits
+  above the session list, and a bot's folder is the working directory its turns run in. Each bot
+  carries an approval level — `full` (the default, every tool live), `edits, not shell` (reads and
+  writes free, execution and network ask) or `ask first` — enforced by a gate on the tool seam: a
+  call that needs a person pauses the run on a card with Deny / Allow once / Always allow, and
+  "always" is remembered on the bot.
+- **The team** — bots reach each other: `delegate_bot` hands a teammate a standalone brief and the
+  teammate's own turn runs (at the teammate's policy), `message_bot` asks one a question,
+  `ask_human` pauses the run on a question card the person answers in one tap, and `remember`
+  keeps a dated line in the bot's NOTES.md that every one of its turns reads back. The roster shows
+  who is working and who is waiting on you. Scheduling and running with the screen off are not here
+  yet; see [docs/pi-backend.md](docs/pi-backend.md) for where the real Pi backend stands.
+- **Home-first navigation** — the roster is the app's front door (dusk bot and OpenBot's shape);
+  bots, the Termux Pi and the embedded conversations all open from it.
 - **Chat and sessions** — start conversations, revisit session history, and work with session trees.
 - **File-aware workspace** — attach files and use the app's Android workspace tools, plus a
   left-edge file drawer for browsing the bound workspace, previewing text, Markdown, code and
   images inline, and staging any file into the prompt.
 - **Provider connections** — API-key setup and supported OAuth flows, depending on provider and device capabilities.
+- **Pi backend** — the app opens on the team: the Termux Pi card (autoconnected on launch, its
+  chat one tap away) and the bot roster. A relay inside Termux runs the real `pi --mode rpc` —
+  real `bash`, `git` and Pi's own tools — and the app is its client: prompts stream into a chat,
+  and the model and its sign-in live in Termux (`pi login`), which the settings say plainly. Needs
+  Termux (F-Droid or GitHub builds) with `allow-external-apps=true`; the sheet checks each
+  prerequisite and can install Pi for you. See [docs/pi-backend.md](docs/pi-backend.md).
 - **Android-native runtime** — Kotlin file and SQLite adapters, bounded shell execution and streaming through Android's `/system/bin/sh` (`mksh`), and provider networking.
 - **Agent tools and integrations** — URL fetching, script execution, browser JavaScript packages in an isolated Worker, HTTP MCP, app resources, and durable workflows.
 

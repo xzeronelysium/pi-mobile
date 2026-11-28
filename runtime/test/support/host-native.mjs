@@ -10,6 +10,9 @@ export function createNativeHost({ db = new DatabaseSync(':memory:') } = {}) {
   const files = new Map();
   /** The app-side MCP server store, as `runtime/src/mcp.mjs` persists it. */
   const mcp = { servers: [] };
+  /** The app-side bot registry (`runtime/src/bots.mjs`): app-level, so no SQLite table and no workspace. */
+  let bots = [];
+  const madeFolders = [];
   const call = async (op, args = {}) => {
     requests.push({ op, args });
     const params = (args.params ?? []).map(p => (p?.base64 ? Buffer.from(p.base64, 'base64') : p));
@@ -46,6 +49,11 @@ export function createNativeHost({ db = new DatabaseSync(':memory:') } = {}) {
     }
     if (op === 'mcp.servers') return { servers: mcp.servers };
     if (op === 'mcp.save') { mcp.servers = args.servers ?? []; return null; }
+    // A folder the bot owns. The Kotlin router creates it under the bot root; here it is recorded so
+    // a test can assert that a bot is created only after its folder exists.
+    if (op === 'file.mkdir') { madeFolders.push(args.path); return null; }
+    if (op === 'bots.read') return { bots };
+    if (op === 'bots.write') { bots = args.bots ?? []; return null; }
     throw new Error(`Unexpected op ${op}`);
   };
   return {
@@ -55,6 +63,8 @@ export function createNativeHost({ db = new DatabaseSync(':memory:') } = {}) {
     vault,
     files,
     mcp,
+    madeFolders,
+    get bots() { return bots; },
     bridge: { call, emit: ({ type, ...fields }) => events.push({ event: type, ...fields }), subscribe: () => () => {} },
   };
 }

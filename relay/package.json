@@ -1,0 +1,10 @@
+{
+  "name": "pi-mobile-relay",
+  "private": true,
+  "type": "module",
+  "description": "The relay Termux runs: one Pi in RPC mode, exposed on loopback with a token.",
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "build": "node build.mjs"
+  }
+}

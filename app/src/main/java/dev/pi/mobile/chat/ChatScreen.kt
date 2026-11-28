@@ -41,6 +41,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.pi.mobile.PiBackendState
 import dev.pi.mobile.PiBackground
 import dev.pi.mobile.PiIcons
 import dev.pi.mobile.PiLogo
@@ -80,6 +81,32 @@ internal class SessionActions(
   val setCompactInstructions: (String) -> Unit,
   val compact: () -> Unit,
   val resetContext: () -> Unit,
+  // The roster. A bot is created, edited and opened from the drawer, so its callbacks live with the
+  // session ones rather than in a second actions object the same panel would have to take.
+  val newBot: () -> Unit,
+  val openBot: (BotRow) -> Unit,
+  val editBot: (BotRow) -> Unit,
+  val archiveBot: (BotRow) -> Unit,
+  val setBotName: (String) -> Unit,
+  val setBotRole: (String) -> Unit,
+  val setBotInstructions: (String) -> Unit,
+  val setBotApproval: (String) -> Unit,
+  val saveBot: () -> Unit,
+  val dismissBot: () -> Unit,
+  /** `always` is the third answer: allow this tool on this bot from now on. */
+  val approveTool: (Boolean) -> Unit,
+  val denyTool: () -> Unit,
+  /** Answer the question card: the text, or null to decline it. */
+  val answerHuman: (String?) -> Unit,
+  val declineHuman: () -> Unit,
+  val setHumanTyped: (String) -> Unit,
+  /** Open the Pi-backend sheet (the real agent, running under Termux). */
+  val openPiBackend: () -> Unit,
+  val startPiBackend: () -> Unit,
+  val installPi: () -> Unit,
+  val stopPiBackend: () -> Unit,
+  val refreshPiBackend: () -> Unit,
+  val closePiBackend: () -> Unit,
 )
 
 /**
@@ -116,6 +143,17 @@ internal fun ChatScreen(
   noticeDialog: String?,
   settings: SettingsUiState,
   sessions: SessionList,
+  /** The roster: bots as identities, with the one whose conversation is open marked current. */
+  bots: BotList = BotList(),
+  /** The create/edit dialog's draft; closed unless a bot is being written. */
+  botDialog: BotDialogState = BotDialogState(),
+  /** The approval card a paused tool call is waiting on, if any. */
+  approval: ApprovalState = ApprovalState(),
+  /** The question card a bot is waiting on, if one is asking. */
+  humanAsk: HumanAskState = HumanAskState(),
+  /** The Termux-hosted Pi's state; the sheet renders it and nothing here infers it. */
+  piBackend: PiBackendState = PiBackendState(),
+  piBackendOpen: Boolean = false,
   tree: ConversationTree,
   usage: UsageState,
   inbox: InboxState,
@@ -244,11 +282,18 @@ internal fun ChatScreen(
                   workspaceLine = SessionDrawerReducer.workspaceLine(workspace?.label, allFilesAccess),
                   state = drawer,
                   list = sessions,
+                  bots = bots,
                   tree = tree,
                   now = now,
                   busy = busy,
                   onQuery = actions.setQuery,
                   onNew = actions.newSession,
+                  onOpenBot = actions.openBot,
+                  onNewBot = actions.newBot,
+                  onEditBot = actions.editBot,
+                  onArchiveBot = actions.archiveBot,
+                  piStatus = piBackend.status,
+                  onPiBackend = actions.openPiBackend,
                   onSwitch = actions.switchSession,
                   onRename = actions.startRename,
                   onFork = actions.fork,
@@ -370,6 +415,47 @@ internal fun ChatScreen(
       onDraft = actions.setRenaming,
       onSubmit = actions.submitRename,
       onDismiss = actions.cancelRename,
+    )
+  }
+  if (piBackendOpen) {
+    PiBackendDialog(
+      state = piBackend,
+      onStart = actions.startPiBackend,
+      onInstall = actions.installPi,
+      onStop = actions.stopPiBackend,
+      onRefresh = actions.refreshPiBackend,
+      onDismiss = actions.closePiBackend,
+    )
+  }
+  // A question renders above an approval: when both exist, the question is the newer stop, and
+  // whichever card is answered first releases its own run.
+  humanAsk.card?.let {
+    HumanAskDialog(
+      state = humanAsk,
+      onAnswer = actions.answerHuman,
+      onTyped = actions.setHumanTyped,
+      onDecline = actions.declineHuman,
+    )
+  }
+  // The card renders above every other surface: the run is stopped on it.
+  approval.card?.let { card ->
+    ApprovalDialog(
+      card = card,
+      onApprove = { actions.approveTool(false) },
+      onAlways = { actions.approveTool(true) },
+      onDeny = actions.denyTool,
+    )
+  }
+  if (botDialog.isOpen) {
+    BotDialog(
+      state = botDialog,
+      busy = busy,
+      onName = actions.setBotName,
+      onRole = actions.setBotRole,
+      onInstructions = actions.setBotInstructions,
+      onApproval = actions.setBotApproval,
+      onSave = actions.saveBot,
+      onDismiss = actions.dismissBot,
     )
   }
   noticeDialog?.let { NoticeDialog("Notice", it, onDismissNoticeDialog) }

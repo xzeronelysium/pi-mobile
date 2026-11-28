@@ -38,6 +38,15 @@ class NativeIoRouter(
   private val shellExecutable: String = "/system/bin/sh",
   isAllFilesAccess: () -> Boolean = { false },
   broadRoots: List<File> = emptyList(),
+  /**
+   * The app-private root every bot keeps its own folder under (`<bots>/<botId>`).
+   *
+   * It is a structural root like the fallback, not a widened one: a bot's computer is app-private
+   * and always reachable, and a project folder bound later is an *addition* to that reach rather
+   * than a replacement for it. It never becomes [defaultRoot] — the workspace stays first — so a
+   * bot's own folder only becomes a cwd when the agent document of its conversation asks for it.
+   */
+  botsRoot: File? = null,
   private val log: (String) -> Unit = {},
 ) {
   /** The All-files grant, read live (see [widenedRoots]): it must be a property, not a construction-time value. */
@@ -48,6 +57,9 @@ class NativeIoRouter(
   data class Routed(val root: File, val path: String)
 
   val fallback: File = canonicalOrSelf(fallbackRoot)
+
+  /** Where every bot keeps its own folder; absent when the host was built without one. */
+  val bots: File? = botsRoot?.let { canonicalOrSelf(it) }
 
   private val workspace: File? =
     workspacePath?.trim()?.takeIf { it.isNotEmpty() }?.let { canonicalOrSelf(File(it)) }
@@ -86,10 +98,11 @@ class NativeIoRouter(
   /**
    * Every directory an agent call may run in. The workspace (when it is a usable directory) stays
    * first, so widening the reach can never move the cwd/HOME onto shared storage; the app-private
-   * fallback is always present, so the list is never empty.
+   * fallback and the bot root are always present, so the list is never empty and a bot's own folder
+   * is reachable however the app is bound.
    */
   val allowedRoots: List<File>
-    get() = (listOfNotNull(workspace?.let { usableRoot(it) }, fallback) + widenedRoots).distinctBy { it.path }
+    get() = (listOfNotNull(workspace?.let { usableRoot(it) }, fallback, bots) + widenedRoots).distinctBy { it.path }
 
   /** Where a call with no cwd goes: the configured workspace, else the app-private fallback. */
   val defaultRoot: File get() = allowedRoots.first()

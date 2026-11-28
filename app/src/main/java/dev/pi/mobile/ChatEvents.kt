@@ -3,6 +3,9 @@ package dev.pi.mobile
 import android.util.Log
 import dev.pi.mobile.backend.ConsoleRedaction
 import dev.pi.mobile.backend.WorkspaceIdentity
+import dev.pi.mobile.chat.ApprovalReducer
+import dev.pi.mobile.chat.HumanAskReducer
+import dev.pi.mobile.chat.BotListReducer
 import dev.pi.mobile.chat.ChatEntry
 import dev.pi.mobile.chat.ComposerDraft
 import dev.pi.mobile.chat.ComposerSnapshotReconciler
@@ -67,6 +70,15 @@ internal fun MainActivity.handle(event: DurableEvent) {
   }
   // The history drawer: the list the host keeps, the active conversation marked current.
   is DurableEvent.Conversations -> sessions = withCurrent(event.list)
+  // The roster. Marked against the conversation that is open, which the session surface answers —
+  // a bot's record does not know whether it is the one on screen.
+  is DurableEvent.Bots -> bots = BotListReducer.select(event.list, activeConversationId?.toString())
+  // The gate is blocked on this card until it is answered, so it takes the screen.
+  is DurableEvent.ApprovalAsk -> approval = event.state
+  is DurableEvent.ApprovalSettled -> approval = ApprovalReducer.settled(approval, event.requestId)
+  // A question card takes the screen the same way an approval does: the run is stopped on it.
+  is DurableEvent.HumanAsk -> humanAsk = event.state
+  is DurableEvent.HumanSettled -> humanAsk = HumanAskReducer.settled(humanAsk, event.requestId)
   is DurableEvent.Tree -> tree = event.tree
   // The app-owned commands: the composer's skills-only autocomplete and the Resources sheet read
   // these rows. Nothing here expands a skill — the host selects the section on the invoking turn.

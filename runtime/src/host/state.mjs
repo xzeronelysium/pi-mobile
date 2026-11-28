@@ -18,6 +18,8 @@ export function createHostState({ bridge, context }) {
     projection: undefined,
     active: false,
     workspaceRoot: '/',
+    /** The app-private root every bot keeps its own folder under; '' when the host was not told. */
+    botsRoot: '',
   };
 
   const requireOpen = () => { if (!state.conversation) throw new Error('PiNative not initialized'); };

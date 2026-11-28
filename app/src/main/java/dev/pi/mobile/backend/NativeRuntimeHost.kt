@@ -25,6 +25,15 @@ import java.util.concurrent.Executors
 /** App-private store of the configured MCP servers (`mcp.servers` / `mcp.save`). */
 private const val MCP_STORE_NAME = "mcp-servers.json"
 
+/**
+ * App-private store of the bot registry (`bots.read` / `bots.write`).
+ *
+ * Deliberately not a table in the durable database: that database is per workspace, and a bot must
+ * survive the person binding a different project folder. The runtime owns the record shape; this
+ * file only holds what the runtime last wrote, exactly like the MCP list beside it.
+ */
+private const val BOTS_STORE_NAME = "bots.json"
+
 /** Packaged JS only. This WebView is a runtime, not the Compose UI. Own it on the main thread. */
 @SuppressLint("SetJavaScriptEnabled")
 class NativeRuntimeHost(
@@ -54,6 +63,15 @@ class NativeRuntimeHost(
   private var storage: NativeStorage? = null
   /** The app-private workspace: the fallback root, for an app that has bound no project folder. */
   private val workspace = File(context.filesDir, "workspace").apply { mkdirs() }
+  /**
+   * One folder per bot, under the app's own storage rather than the bound workspace.
+   *
+   * A bot's computer is app-private by default and outlives any project folder the person binds;
+   * a shared folder is an explicit grant ([NativeIoRouter]'s widened reach), never where a bot
+   * starts. Passed to the router so `file.mkdir` and every tool call can reach it, and to the
+   * runtime so a created bot records a path that is already allowed.
+   */
+  private val botsRoot = File(context.filesDir, "bots").apply { mkdirs() }
   /**
    * The one app-private temp dir: the router's file root for it, the `TMPDIR` every shell call is
    * given, and the directory [NativeFileSystem]'s `file.tempDir`/`file.tempFile` mint into.
@@ -89,6 +107,9 @@ class NativeRuntimeHost(
       context.cacheDir,
       context.noBackupFilesDir,
     ),
+    // The bots' own root: structural, so every bot's folder is reachable without a permission and
+    // without waiting for a folder to be bound.
+    botsRoot = botsRoot,
     // One line on the shared console tag; grep with `logcat -s PiRuntimeConsole -F 'io.roots'`.
     log = { line -> Log.println(Log.INFO, ConsoleRedaction.TAG, line) },
   )
@@ -110,6 +131,16 @@ class NativeRuntimeHost(
   private val http = HttpTransport.network()
   /** Sign-in prompt id -> the bridge reply id the flow is waiting on. */
   private val pendingPrompts = ConcurrentHashMap<String, String>()
+  /**
+   * Approval cards the runtime is blocked on, keyed by the gate's own request id.
+   *
+   * The same hold as [pendingPrompts]: the JS call is not answered until a person taps, which is what
+   * makes the tool round pause instead of polling. It is a separate map because a sign-in and a tool
+   * approval can be outstanding at once, and answering one must never release the other.
+   */
+  private val pendingApprovals = ConcurrentHashMap<String, String>()
+  /** Question cards the runtime is blocked on, keyed by the team surface's request id. */
+  private val pendingHumanAsks = ConcurrentHashMap<String, String>()
   private val webView = WebView(context)
   /** True once the runtime has been released: no evaluation, no reply, no new call reaches the WebView. */
   @Volatile private var released = false
@@ -190,7 +221,13 @@ class NativeRuntimeHost(
       override fun onPageFinished(view: WebView, url: String) {
         // The environment's cwd is always a real, allowed root: file paths it builds are then
         // absolute inside that root, which is what the per-call routing expects.
-        if (url == "https://pi.local/index.html") evaluate(DurableRuntimeScripts.init(io.defaultRoot.path, conversationId = resumeConversation))
+        if (url == "https://pi.local/index.html") evaluate(
+          DurableRuntimeScripts.init(
+            workspace = io.defaultRoot.path,
+            conversationId = resumeConversation,
+            botsRoot = botsRoot.path,
+          ),
+        )
       }
     }
   }
@@ -237,6 +274,38 @@ class NativeRuntimeHost(
   fun answerPrompt(requestId: String, value: String) {
     val replyId = pendingPrompts.remove(requestId) ?: return
     evaluate("window.nativeReply(${JSONObject().put("id", replyId).put("ok", true).put("value", value)})")
+  }
+
+  /**
+   * Answer the card the gate is blocked on. [always] is the "always allow" a person asked for, which
+   * the runtime writes onto the bot's record so the next call is not asked about again.
+   */
+  fun answerApproval(requestId: String, approved: Boolean, always: Boolean = false) {
+    val replyId = pendingApprovals.remove(requestId) ?: return
+    val value = JSONObject().put("approved", approved).put("always", approved && always)
+    evaluate("window.nativeReply(${JSONObject().put("id", replyId).put("ok", true).put("value", value)})")
+  }
+
+  /**
+   * Answer the question card the run is blocked on: the person's text, chosen or typed, or null to
+   * decline it. A declined card is a real answer the model can read, never a dropped one.
+   */
+  fun answerHuman(requestId: String, text: String?) {
+    val replyId = pendingHumanAsks.remove(requestId) ?: return
+    val value = if (text == null) {
+      JSONObject().put("declined", true)
+    } else {
+      JSONObject().put("text", text)
+    }
+    evaluate("window.nativeReply(${JSONObject().put("id", replyId).put("ok", true).put("value", value)})")
+  }
+
+  /** Refuse every card still waiting, with the reason a person would read. */
+  private fun cancelApprovals(reason: String) {
+    for (requestId in pendingApprovals.keys.toList()) {
+      val replyId = pendingApprovals.remove(requestId) ?: continue
+      evaluate("window.nativeReply(${JSONObject().put("id", replyId).put("ok", true).put("value", JSONObject().put("approved", false).put("reason", reason))})")
+    }
   }
 
   /** Dismiss a prompt (the sign-in sheet closed or the flow raced past it). */
@@ -339,7 +408,20 @@ class NativeRuntimeHost(
           evaluate("window.nativeReply($reply)")
         }
         }
-        if (operation == "auth.prompt") {
+        if (operation == "human.ask" || operation == "approval.ask") {
+          // Held, like a sign-in prompt: a card's tool is awaiting this reply, so the run is paused
+          // on a real answer rather than a poll. The event announcing the card was already emitted
+          // by the runtime, which is what the UI rendered. `human.ask` and `approval.ask` hold the
+          // same way because they are the same interaction: a run, stopped, waiting on a person.
+          val requestId = args.optString("requestId")
+          if (requestId.isBlank()) {
+            evaluate("window.nativeReply(${JSONObject().put("id", id).put("ok", false).put("error", "Card request id required")})")
+          } else if (operation == "human.ask") {
+            pendingHumanAsks[requestId] = id
+          } else {
+            pendingApprovals[requestId] = id
+          }
+        } else if (operation == "auth.prompt") {
           // The flow is blocked until the sign-in sheet answers; the prompt itself was already
           // announced by the `auth.prompt` event the interaction emitted before this request.
           val requestId = args.optString("requestId")
@@ -525,6 +607,11 @@ class NativeRuntimeHost(
     // workspace file the agent would see and never a table in the conversation database.
     "mcp.servers" -> JSONObject().put("servers", JSONArray(readMcpServers().toString()))
     "mcp.save" -> { writeMcpServers(args.optJSONArray("servers")); null }
+    // The bot registry, app-side for the same reason the MCP list is: it must not live in a
+    // per-workspace conversation database. The runtime validates and projects every record it
+    // reads, so a corrupt file is a reported failure there rather than a parsed-here guess.
+    "bots.read" -> JSONObject().put("bots", readBots())
+    "bots.write" -> { writeBots(args.optJSONArray("bots")); null }
     else -> if (operation.startsWith("file.")) dispatchFile(operation, args)
     else error("Unsupported native operation: $operation")
   }
@@ -545,6 +632,39 @@ class NativeRuntimeHost(
   private fun writeMcpServers(servers: JSONArray?) {
     val target = File(context.filesDir, MCP_STORE_NAME)
     target.writeText(JSONObject().put("servers", servers ?: JSONArray()).toString())
+  }
+
+  /**
+   * The bot registry as last written: `{version, bots:[...]}`, nothing interpreted.
+   *
+   * A file that cannot be read is a logged, empty roster rather than a failed launch: the runtime
+   * projects every record it is given and drops the ones it cannot read, and losing the roster for
+   * one truncated write would be worse than showing none until the next create. Nothing is invented
+   * for a missing field — the file holds exactly what the runtime wrote.
+   */
+  private fun readBots(): JSONArray {
+    val stored = File(context.filesDir, BOTS_STORE_NAME)
+    if (!stored.isFile) return JSONArray()
+    return try {
+      JSONObject(stored.readText()).optJSONArray("bots") ?: JSONArray()
+    } catch (error: Exception) {
+      Log.println(Log.WARN, ConsoleRedaction.TAG, "bots.store unreadable=${error.javaClass.simpleName}")
+      JSONArray()
+    }
+  }
+
+  /**
+   * Persist the registry atomically: a write that is cut short must not leave a half-record set.
+   * The runtime sends the complete list every time, so a rename is safe.
+   */
+  private fun writeBots(bots: JSONArray?) {
+    val target = File(context.filesDir, BOTS_STORE_NAME)
+    val scratch = File(context.filesDir, "$BOTS_STORE_NAME.tmp")
+    scratch.writeText(JSONObject().put("version", 1).put("bots", bots ?: JSONArray()).toString())
+    if (!scratch.renameTo(target)) {
+      scratch.delete()
+      throw NativeFailure("io", "Could not save the bot registry")
+    }
   }
 
   /**
@@ -711,6 +831,9 @@ class NativeRuntimeHost(
   override fun close() {
     commands.values.forEach { it.cancel() }
     pendingPrompts.keys.forEach(::cancelPrompt)
+    // A card nobody can answer any more must not leave the gate waiting for its timeout.
+    cancelApprovals("the app was closed")
+    for (requestId in pendingHumanAsks.keys.toList()) answerHuman(requestId, null)
     teardown.close()
   }
 

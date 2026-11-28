@@ -32,6 +32,8 @@ internal fun MainActivity.requestSessionSurface() {
   runtime?.sessions()
   runtime?.usage()
   runtime?.queue()
+  // The roster rides with the drawer's other three: they are what the panel shows.
+  requestBots()
 }
 
 internal fun MainActivity.requestInbox() {

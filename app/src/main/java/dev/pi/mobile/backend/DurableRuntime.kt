@@ -126,6 +126,28 @@ class DurableRuntime(
   /** Export the active transcript as `markdown` or `jsonl`; the file arrives as an `export` event. */
   fun exportSession(format: String) = host.evaluate(DurableRuntimeScripts.exportSession(format))
 
+  // --------------------------------------------------------- bots
+  //
+  // The app's roster. A bot owns a conversation (so opening one is a session switch) but outlives
+  // the workspace: its record lives in the app's own store, and these calls are the only ones the UI
+  // needs to keep the roster, create a teammate and edit what it is told.
+
+  /** The `bots` frame. Emitted at launch too, so the roster is filled before it is opened. */
+  fun bots() = host.evaluate(DurableRuntimeScripts.bots())
+
+  /** Create a bot with its own folder and conversation; the record arrives as a `bots` frame. */
+  fun createBot(name: String, role: String, instructions: String, model: JSONObject? = null, approvalMode: String = "ask") =
+    host.evaluate(DurableRuntimeScripts.createBot(name, role, instructions, model, approvalMode))
+
+  /** Change a bot. Only the fields in [config] change; the rest keep what they had. */
+  fun updateBot(config: JSONObject) = host.evaluate(DurableRuntimeScripts.updateBot(config))
+
+  /** Open a bot's conversation, creating one for this workspace when the bot has not run here yet. */
+  fun openBot(id: String) = host.evaluate(DurableRuntimeScripts.openBot(id))
+
+  /** Take a bot out of the roster. Its conversation and files are kept. */
+  fun archiveBot(id: String) = host.evaluate(DurableRuntimeScripts.archiveBot(id))
+
   /** Answer the sign-in prompt the flow is waiting on (text, secret, select or pasted code). */
   fun answerPrompt(requestId: String, value: String) = host.answerPrompt(requestId, value)
 
@@ -153,6 +175,13 @@ class DurableRuntime(
 
   /** Drop a connection and its tools; the configuration stays. */
   fun mcpDisconnect(id: String) = host.evaluate(DurableRuntimeScripts.mcpDisconnect(id))
+
+  /** Answer the question card the run is blocked on: the text, or null to decline it. */
+  fun answerHuman(requestId: String, text: String?) = host.answerHuman(requestId, text)
+
+  /** Answer the approval card the gate is blocked on (approve, or approve and remember). */
+  fun answerApproval(requestId: String, approved: Boolean, always: Boolean = false) =
+    host.answerApproval(requestId, approved, always)
 
   fun abort() = host.abort()
 

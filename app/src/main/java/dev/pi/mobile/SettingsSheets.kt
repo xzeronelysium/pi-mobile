@@ -216,6 +216,8 @@ internal fun ModelSheet(
   onQuery: (String) -> Unit,
   editingProvider: String?,
   groups: List<PickerProviderGroup>,
+  /** True while the real Pi in Termux is answering: the notice row replaces the pretence. */
+  relayConnected: Boolean = false,
   selected: ChatModelOption?,
   onEdit: (String?) -> Unit,
   onToggleHidden: (ChatModelOption, Boolean) -> Unit,
@@ -231,6 +233,16 @@ internal fun ModelSheet(
   // Reset for a user filter change, not for catalog refreshes or visibility toggles.
   LaunchedEffect(query, editingProvider) { listState.scrollToItem(0) }
   Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 20.dp)) {
+    // The honest row first: on the relay backend these pickers are not the model that answers.
+    if (relayConnected) {
+      Text(
+        "The real Pi is running in Termux, with its own model and its own sign-in (run pi login there). " +
+          "These pickers drive the app's embedded runtime — what your bots use today.",
+        style = PiType.Meta,
+        color = PiAccent,
+        modifier = Modifier.padding(vertical = 8.dp),
+      )
+    }
     SheetTitle(
       "Model",
       trailing = {

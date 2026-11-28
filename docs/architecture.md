@@ -29,6 +29,99 @@ DurableRuntime ── NativeRuntimeHost (WebView)
 - **Platform adapters** — Kotlin implements workspace file operations, bounded shell execution and streaming, HTTP transport, SQLite-backed storage, credential protection, and lifecycle cleanup.
 - **Workspace store** — sessions are workspace-bound: each resolved workspace owns a durable SQLite database named from its canonical-path digest, and the app remembers the last conversation separately for each one. Switching workspace opens that workspace's store instead of reusing an app-wide session list.
 
+## Bots
+
+A bot is an identity that owns a conversation, not a conversation with a name. Its record is
+`{id, name, role, instructions, model, approvalMode, folder, threadId}` (`runtime/src/bots.mjs`), and
+it is stored in the app's own JSON store behind the `bots.read` / `bots.write` bridge ops — **not** in
+a table in the durable database, because that database is per workspace (`WorkspaceIdentity.databaseName`): a bot must not disappear because the person pointed the app at a different project
+folder.
+
+The two halves therefore meet in one place, `runtime/src/host/bots.mjs`:
+
+- **The conversation.** `openBot` resolves the bot's `threadId` in the current store; when it is
+  absent (first visit to a workspace) a conversation is created for the bot and the id recorded back.
+  Its agent document carries the bot's `instructions`, its model and its `cwd`.
+- **The computer.** `pi.agent.cwd` is the bot's folder, `<filesDir>/bots/<botId>`. Pi Durable builds
+  each turn's environment from that field (its `buildEnv` reads `AgentDoc.cwd` and calls
+  `HarnessOptions.env`), and the host's env builder hands the resulting directory to `NativeIoRouter`, whose allowed roots are the bound
+  workspace, the app-private fallback and the bot root. So a bot's files are app-private by default,
+  reachable with no permission, and a shared folder remains an explicit grant rather than the place a
+  bot starts. The folder is created before the record is written, and the id is generated rather than
+  derived from the name, so renaming a bot cannot move its files.
+
+The roster, the create/edit dialog and the "which bot is open" mark are Kotlin state
+(`chat/BotList.kt`, `chat/BotDialog.kt`, `chat/BotSurface.kt`), driven by the `bots` frame. Which row
+is current is derived from the session surface (`SessionList.currentId`), never from the record: a bot
+does not know whether it is on screen.
+
+## Approvals
+
+`approvalMode` is one of `full` (the default: every tool live, which is what this app did before the
+gate existed), `auto` (reads and file writes free; execution and the network ask) and `ask` (only
+reads are free). It is enforced by `runtime/src/approval.mjs` through one `beforeTool` hook installed
+on Pi Durable's tool task — the only seam every tool passes through, the app's own and an MCP
+server's alike. A tool the classification does not know is `unknown`, which the two safer levels ask
+about; it is never assumed to be a read.
+
+A call that needs a person is held, not polled: `beforeTool` awaits a bridge call (`approval.ask`)
+that the Kotlin host keeps open exactly like a sign-in prompt, so the tool round is paused while the
+run stays on its own line. The card carries the tool and one summary line — never the whole argument
+object, because a command can contain a token. Three answers: deny, allow once, always allow; the
+last is written onto the bot's record (`alwaysAllow`) so a restart cannot re-ask what a person already
+answered. Ten minutes without an answer is a refusal, so a phone in a pocket cannot hold a run open.
+
+## The team
+
+A bot is not alone: the same registry that names it gives it teammates, and the team layer
+(`runtime/src/team.mjs` + `runtime/src/host/team.mjs`) is how they reach one another. It is the
+shape dusk bot calls `coordinate_bots` and OpenBot calls `delegate`, built on one capability this
+engine already had: a tool inside one conversation's turn can submit to another conversation and
+await its full agent turn — verified against the real engine before a line of it was written.
+
+- **`message_bot`** — ask a teammate a question; their own turn runs, their reply returns as-is.
+- **`delegate_bot`** — hand a piece of work over. The brief must stand on its own (at least the
+  eighty characters of figures, names, links and constraints the work needs) and is refused when it
+  is too thin, because the delegatee cannot see the delegator's conversation. The delegation lands
+  as the delegatee's own turn — so it runs at the DELEGATEE's approval level, with the delegatee's
+  own tools, cwd and model, gated by the same approval hook as everything else.
+- **`ask_human`** — pause the run on a question card (choices or free text). Held across the
+  bridge exactly like an approval; dismissed and timed-out cards are real answers, never implicit
+  ones. A bot is never asked for permission to ask — asking costs the person's attention, not the
+  phone — so it is classified with the reads.
+- **`remember`** — one dated line into the bot's own `NOTES.md`, in its own folder, read back into
+  every one of its requests by the `team` section. dusk bot's memory, as a file a person can open
+  and edit.
+- **The `team` section** — renders each bot its identity, its notes and its teammates, and nothing
+  at all for a conversation no bot owns: an ordinary session never learns the roster exists.
+
+The roster's status chips (`working` / `waiting-on-you` / `idle`) come from the harness's own live
+task list — the one source that cannot lie — with a held card (an approval or a question) winning
+over working. The tools sit in the approval ladder where their cost puts them: delegation with the
+shell and the sandboxes (it runs a turn, which is spend), notes with the file writes, questions free.
+
+Not built yet, deliberately: rooms (several bots sharing one thread) and an org chart of who may
+delegate to whom. Delegation is already safe to leave open because a delegation costs the
+delegator's turn and the delegatee's policy; a room is a shared transcript and needs turn-taking
+rules this layer does not have yet.
+
+## The relay chat
+
+When the Termux Pi is connected, the app is its client and the front door says so: the home opens on
+the Pi card (autoconnected on launch and resume — adopt a listening relay, or start one; one attempt
+per launch, and Stop stands) and the roster. `sendToPi` speaks Pi's RPC (`prompt`, with
+`streamingBehavior: followUp` while a run is in flight) and `PiChatReducer` folds the record stream
+into rows: `message_start` echoes the person's prompt, `text_delta` accumulates the streaming
+assistant row, `tool_execution_*` carries the tools Pi ran, and `agent_settled` ends the turn. The
+model in the header comes from Pi's own `get_state` — never from the app's pickers, which on this
+backend carry the notice that the model and its sign-in live in Termux. Dialogs Pi asks for through
+the extension UI are cancelled (`extension_ui_response { cancelled }`) rather than left hanging a
+turn: this chat does not render dialogs yet.
+
+Running the real Pi on the phone instead of the embedded runtime is planned and specified separately:
+see [pi-backend.md](pi-backend.md). Not implemented there or here yet: background execution (a bot's
+run ends when its turn ends) and bot-to-bot messaging or delegation.
+
 No Node.js executable, Linux userland, or packaged shell is shipped. Commands use Android's `/system/bin/sh` (mksh). Command availability and permissions therefore vary by device and app/workspace configuration.
 
 ## Runtime development

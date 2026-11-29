@@ -73,6 +73,7 @@ internal fun MainActivity.handle(event: DurableEvent) {
   // The roster. Marked against the conversation that is open, which the session surface answers —
   // a bot's record does not know whether it is the one on screen.
   is DurableEvent.Bots -> bots = BotListReducer.select(event.list, activeConversationId?.toString())
+  is DurableEvent.HiddenBots -> hiddenBots = event.list
   // The gate is blocked on this card until it is answered, so it takes the screen.
   is DurableEvent.ApprovalAsk -> approval = event.state
   is DurableEvent.ApprovalSettled -> approval = ApprovalReducer.settled(approval, event.requestId)

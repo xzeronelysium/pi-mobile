@@ -133,6 +133,24 @@ object BotListReducer {
     listOf(statusLine(row), subtitle(row)).filter { it.isNotBlank() }.joinToString(" · ")
 
   /**
+   * The home's one-line team state, in the same vocabulary as the roster: how many teammates there
+   * are, who needs a person, and who is at work. Empty and quiet teams say the count only.
+   */
+  fun teamSummary(rows: List<BotRow>): String {
+    if (rows.isEmpty()) return "No teammates yet"
+    val waiting = rows.count { it.isWaiting }
+    val working = rows.count { it.isWorking }
+    val needs = when {
+      waiting == 0 -> ""
+      waiting == 1 -> "1 needs you"
+      else -> "$waiting need you"
+    }
+    val busy = if (working > 0) "$working working" else ""
+    val count = "${rows.size} ${if (rows.size == 1) "bot" else "bots"}"
+    return (listOf(count, needs, busy)).filter { it.isNotBlank() }.joinToString(" · ")
+  }
+
+  /**
    * Contacts that need a person come first, then ones at work, then the rest.
    * Within a band the roster order is kept, so a frame does not reshuffle idle bots.
    */

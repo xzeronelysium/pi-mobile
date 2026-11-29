@@ -102,10 +102,10 @@ fun MarkdownContent(source: String, modifier: Modifier = Modifier) {
 @Composable
 private fun MarkdownBlocks(
   blocks: List<MdBlock>,
+  modifier: Modifier = Modifier,
   muted: Boolean = false,
   compact: Boolean = false,
   depth: Int = 0,
-  modifier: Modifier = Modifier,
 ) {
   Column(
     modifier.fillMaxWidth(),
@@ -487,6 +487,7 @@ private fun displayWidth(raw: String): Int {
 @Composable
 private fun MarkdownInlineText(
   inlines: List<MdInline>,
+  modifier: Modifier = Modifier,
   color: Color,
   fontSize: TextUnit,
   lineHeight: TextUnit = fontSize * 1.4f,
@@ -494,7 +495,6 @@ private fun MarkdownInlineText(
   fontStyle: FontStyle? = null,
   fontFamily: FontFamily = Mono,
   textAlign: TextAlign? = null,
-  modifier: Modifier = Modifier,
 ) {
   val uriHandler = LocalUriHandler.current
   val annotated = remember(inlines, uriHandler) {

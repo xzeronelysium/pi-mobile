@@ -1,183 +1,36 @@
 package dev.pi.mobile.chat
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import dev.pi.mobile.PiAccent
 import dev.pi.mobile.PiBackground
 import dev.pi.mobile.PiForeground
 import dev.pi.mobile.PiHairline
 import dev.pi.mobile.PiSecondary
-import dev.pi.mobile.PiSurface
 import dev.pi.mobile.theme.PiLabel
 import dev.pi.mobile.theme.PiRule
 import dev.pi.mobile.theme.PiSpace
 import dev.pi.mobile.theme.PiType
 
-/**
- * The roster inside the history drawer.
- *
- * A bot is a teammate, so it is listed like one: an initial, a name, and what it does — not a
- * message count. The sessions below it stay exactly as they were: the history of the work, which is
- * a different question from who is doing it. Keeping the roster above the search field is what makes
- * the drawer answer "who do I talk to" before "what did we say".
- *
- * The section is deliberately quiet: rows are one line, the only emphasis is the current bot's rail,
- * and a bot's actions live behind its own row (long-press free: the edit action is a visible word),
- * because a phone list is read with a thumb and mistakes there are expensive.
- */
-@Composable
-internal fun BotSection(
-  bots: BotList,
-  busy: Boolean,
-  onOpen: (BotRow) -> Unit,
-  onNew: () -> Unit,
-  onEdit: (BotRow) -> Unit,
-  onArchive: (BotRow) -> Unit,
-) {
-  // The roster is bounded: a drawer with twenty bots must not push the session list off the screen,
-  // so the section scrolls on its own instead of growing without limit.
-  Column(
-    Modifier
-      .fillMaxWidth()
-      .heightIn(max = 232.dp)
-      .verticalScroll(rememberScrollState()),
-  ) {
-    PiLabel(
-      if (bots.isEmpty) "TEAM" else "TEAM · ${bots.rows.size}",
-      color = PiSecondary,
-      modifier = Modifier.padding(start = PiSpace.Screen, top = PiSpace.x3, bottom = PiSpace.x1),
-    )
-    if (bots.isEmpty) {
-      DrawerNote("No bots yet. A bot has a job, its own folder and its own model.")
-    }
-    for (row in bots.rows) {
-      BotRowItem(row = row, busy = busy, onOpen = { onOpen(row) }, onEdit = { onEdit(row) }, onArchive = { onArchive(row) })
-    }
-    Row(
-      Modifier
-        .fillMaxWidth()
-        .heightIn(min = PiSpace.TouchMin)
-        .clickable(enabled = !busy) { onNew() }
-        .padding(horizontal = PiSpace.Screen),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      Text("+", style = PiType.Ui, color = if (busy) PiSecondary else PiAccent)
-      Spacer(Modifier.width(PiSpace.x3))
-      Text("New bot", style = PiType.Ui, color = if (busy) PiSecondary else PiForeground)
-    }
-  }
-}
-
 /** One bot: initial, name, what it does, and the two words that change it. */
-@Composable
-private fun BotRowItem(row: BotRow, busy: Boolean, onOpen: () -> Unit, onEdit: () -> Unit, onArchive: () -> Unit) {
-  Row(
-    Modifier
-      .fillMaxWidth()
-      .heightIn(min = PiSpace.Row)
-      .background(if (row.current) PiSurface else PiBackground)
-      .clickable(enabled = !busy) { onOpen() }
-      .padding(horizontal = PiSpace.Screen),
-    verticalAlignment = Alignment.CenterVertically,
-  ) {
-    if (row.current) {
-      Box(Modifier.width(PiSpace.Rail).heightIn(min = 24.dp).background(PiAccent))
-      Spacer(Modifier.width(PiSpace.x2))
-    }
-    // The initial is drawn, not fetched: no avatar URL, no network, nothing to fail offline.
-    Box(
-      Modifier
-        .size(28.dp)
-        .background(PiSurface, CircleShape)
-        .border(1.dp, PiHairline, CircleShape),
-      contentAlignment = Alignment.Center,
-    ) {
-      Text(row.initials, style = PiType.Meta, color = if (row.current) PiAccent else PiSecondary)
-    }
-    Spacer(Modifier.width(PiSpace.x3))
-    Column(Modifier.weight(1f).padding(vertical = PiSpace.x2)) {
-      Row(verticalAlignment = Alignment.CenterVertically) {
-        // The activity dot: dusk bot's notch, reduced to one pixel of truth. Accent while its turn
-        // runs, the seal red while it waits on this person, absent while it has nothing going on.
-        if (row.isWorking) Box(Modifier.size(7.dp).background(PiAccent, CircleShape))
-        if (row.isWaiting) Box(Modifier.size(7.dp).background(dev.pi.mobile.PiError, CircleShape))
-        if (row.isWorking || row.isWaiting) Spacer(Modifier.width(PiSpace.x2))
-        Text(
-          row.name,
-          style = PiType.Ui,
-          color = PiForeground,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-        )
-      }
-      val subtitle = BotListReducer.subtitle(row)
-      if (subtitle.isNotEmpty()) {
-        Text(
-          subtitle,
-          style = PiType.Meta,
-          color = PiSecondary,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-        )
-      }
-    }
-    Spacer(Modifier.width(PiSpace.x2))
-    Text(
-      "edit",
-      style = PiType.UiSmall,
-      color = if (busy) PiSecondary else PiSecondary,
-      modifier = Modifier
-        .clickable(enabled = !busy) { onEdit() }
-        .padding(horizontal = PiSpace.x2, vertical = PiSpace.x2),
-    )
-    Text(
-      "hide",
-      style = PiType.UiSmall,
-      color = PiSecondary,
-      modifier = Modifier
-        .clickable(enabled = !busy) { onArchive() }
-        .semantics { contentDescription = "Hide ${row.name}" }
-        .padding(start = PiSpace.x1, end = PiSpace.x1, top = PiSpace.x2, bottom = PiSpace.x2),
-    )
-  }
-}
-
 /**
  * Create or edit one bot.
  *
@@ -203,7 +56,7 @@ internal fun BotDialog(
     shape = RectangleShape,
     containerColor = PiBackground,
     tonalElevation = 0.dp,
-    modifier = Modifier.border(1.dp, PiHairline),
+    modifier = Modifier.border(PiSpace.Hairline, PiHairline),
     titleContentColor = PiForeground,
     textContentColor = PiSecondary,
     title = { Text(BotDialogReducer.title(state), fontWeight = FontWeight.Normal) },
@@ -253,11 +106,11 @@ private fun BotField(
       value = value,
       onValueChange = onValueChange,
       singleLine = singleLine,
-      textStyle = TextStyle(color = PiForeground, fontSize = 14.sp, fontFamily = FontFamily.Monospace),
+      textStyle = PiType.BodySmall.copy(color = PiForeground),
       cursorBrush = SolidColor(PiAccent),
-      modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+      modifier = Modifier.fillMaxWidth().padding(vertical = PiSpace.x1),
     )
-    Box(Modifier.fillMaxWidth().height(1.dp).background(PiHairline))
+    PiRule()
   }
 }
 
@@ -284,12 +137,14 @@ internal fun ApprovalDialog(
     shape = RectangleShape,
     containerColor = PiBackground,
     tonalElevation = 0.dp,
-    modifier = Modifier.border(1.dp, PiHairline),
+    modifier = Modifier.border(PiSpace.Hairline, PiHairline),
     titleContentColor = PiForeground,
     textContentColor = PiSecondary,
     title = { Text(card.title, fontWeight = FontWeight.Normal) },
     text = {
       Column(verticalArrangement = Arrangement.spacedBy(PiSpace.x2)) {
+        StatusTag("PAUSED", dev.pi.mobile.PiError)
+        PiLabel("APPROVAL", color = PiSecondary)
         Text(card.body, style = PiType.BodySmall, color = PiForeground)
         Text(
           "The bot is paused until you answer. Ignoring this card refuses it when it times out.",
@@ -331,13 +186,15 @@ internal fun HumanAskDialog(
     shape = RectangleShape,
     containerColor = PiBackground,
     tonalElevation = 0.dp,
-    modifier = Modifier.border(1.dp, PiHairline),
+    modifier = Modifier.border(PiSpace.Hairline, PiHairline),
     titleContentColor = PiForeground,
     textContentColor = PiSecondary,
     title = { Text(HumanAskReducer.title(state), fontWeight = FontWeight.Normal) },
     text = {
       Column(verticalArrangement = Arrangement.spacedBy(PiSpace.x2)) {
-        if (card.botName.isNotBlank() && card.question.isNotBlank()) {
+        StatusTag("PAUSED", dev.pi.mobile.PiError)
+        PiLabel(if (card.botName.isBlank()) "QUESTION" else "QUESTION FROM ${card.botName.uppercase()}", color = PiSecondary)
+        if (card.question.isNotBlank()) {
           Text(card.question, style = PiType.BodySmall, color = PiForeground)
         }
         for (choice in card.choices) {
@@ -356,11 +213,11 @@ internal fun HumanAskDialog(
           value = state.typed,
           onValueChange = onTyped,
           singleLine = true,
-          textStyle = TextStyle(color = PiForeground, fontSize = 14.sp, fontFamily = FontFamily.Monospace),
+          textStyle = PiType.BodySmall.copy(color = PiForeground),
           cursorBrush = SolidColor(PiAccent),
-          modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+          modifier = Modifier.fillMaxWidth().padding(vertical = PiSpace.x1),
         )
-        Box(Modifier.fillMaxWidth().height(1.dp).background(PiHairline))
+        PiRule()
         Text(
           "The bot is paused until you answer. Ignoring this card declines it when it times out.",
           style = PiType.Meta,

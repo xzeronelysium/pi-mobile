@@ -1,6 +1,5 @@
 package dev.pi.mobile.chat
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,17 +23,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import dev.pi.mobile.PiBackground
 import dev.pi.mobile.PiError
 import dev.pi.mobile.PiForeground
-import dev.pi.mobile.PiHairline
 import dev.pi.mobile.PiSecondary
+import dev.pi.mobile.theme.PiGeometry
+import dev.pi.mobile.theme.PiRule
+import dev.pi.mobile.theme.PiSpace
+import dev.pi.mobile.theme.PiType
 
 /**
  * The command surfaces: the composer's skills-only autocomplete, and the sheets behind the
@@ -47,56 +45,6 @@ import dev.pi.mobile.PiSecondary
  */
 
 /** The composer's slash autocomplete: skills only, compact, height-bounded, insert-only. */
-@Composable
-internal fun SlashAutocomplete(rows: List<CommandRow>, onInsert: (CommandRow) -> Unit) {
-  if (rows.isEmpty()) return
-  Column(
-    Modifier
-      .fillMaxWidth()
-      .padding(start = 12.dp, end = 12.dp, bottom = 2.dp)
-      .heightIn(max = (ComposerSkillUiPolicy.VISIBLE_ROWS * 44).dp)
-      .background(PiBackground),
-  ) {
-    Box(Modifier.fillMaxWidth().height(1.dp).background(PiHairline))
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-      for (row in rows) {
-        Row(
-          Modifier
-            .fillMaxWidth()
-            .heightIn(min = 44.dp)
-            .clickable { onInsert(row) }
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Column(Modifier.weight(1f)) {
-            Text(
-              ComposerSkillUiPolicy.displayTitle(row),
-              color = PiForeground,
-              fontSize = 13.sp,
-              fontFamily = FontFamily.Monospace,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-            )
-            val description = ComposerSkillUiPolicy.oneLineDescription(row)
-            if (description.isNotBlank()) {
-              Text(
-                description,
-                color = PiSecondary,
-                fontSize = 10.sp,
-                lineHeight = 13.sp,
-                fontFamily = FontFamily.Monospace,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-              )
-            }
-          }
-          Text("insert", color = PiSecondary, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
-        }
-      }
-    }
-  }
-}
-
 /** Prompt templates: insert into the composer only. Send runs it as an ordinary model turn. */
 @Composable
 internal fun TemplatesSheet(
@@ -131,15 +79,14 @@ internal fun ExtensionsSheet(
 ) {
   var selected by remember { mutableStateOf<CommandRow?>(null) }
   var arguments by remember { mutableStateOf("") }
-  Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
+  Column(Modifier.fillMaxSize().padding(horizontal = PiSpace.Screen)) {
     SectionTitle("Extensions")
     SectionNote("App commands. They run locally, without a model call and without credentials.")
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
       Text(
         "${rows.size} command${if (rows.size == 1) "" else "s"} · searchable by name or description",
         color = PiSecondary,
-        fontSize = 10.sp,
-        fontFamily = FontFamily.Monospace,
+        style = PiType.Micro,
       )
     }
     UnderlineField(query, onQuery, "Search extensions")
@@ -151,53 +98,49 @@ internal fun ExtensionsSheet(
         Column(
           Modifier
             .fillMaxWidth()
-            .heightIn(min = 44.dp)
+            .heightIn(min = PiGeometry.Row)
             .clickable { selected = row; arguments = "" }
-            .padding(vertical = 6.dp),
+            .padding(vertical = PiSpace.x1),
         ) {
           Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
               ComposerSkillUiPolicy.displayTitle(row),
               color = PiForeground,
-              fontSize = 13.sp,
-              fontFamily = FontFamily.Monospace,
+              style = PiType.Meta,
               modifier = Modifier.weight(1f),
             )
             Text(
               if (isSelected) ")" else " ",
               color = PiSecondary,
-              fontSize = 13.sp,
-              fontFamily = FontFamily.Monospace,
+              style = PiType.Meta,
             )
           }
           val detail = ComposerSkillUiPolicy.oneLineDescription(row)
           if (detail.isNotBlank()) {
-            Text(detail, color = PiSecondary, fontSize = 10.sp, lineHeight = 13.sp, fontFamily = FontFamily.Monospace, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(detail, color = PiSecondary, style = PiType.Micro, maxLines = 2, overflow = TextOverflow.Ellipsis)
           }
         }
       }
-      Spacer(Modifier.height(8.dp))
+      Spacer(Modifier.height(PiSpace.x1))
     }
     selected?.let { row ->
       UnderlineField(arguments, { arguments = it }, row.argumentHint.ifBlank { "Arguments (optional)" })
       Text(
         ResourceCatalogUi.extensionDraft(row, arguments),
         color = PiSecondary,
-        fontSize = 11.sp,
-        fontFamily = FontFamily.Monospace,
+        style = PiType.Micro,
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
       )
       Text(
         if (busy) "busy" else "run",
         color = if (busy) PiSecondary else PiForeground,
-        fontSize = 13.sp,
-        fontFamily = FontFamily.Monospace,
+        style = PiType.Meta,
         modifier = Modifier
           .clickable(enabled = !busy) { onRun(row, arguments) }
-          .padding(vertical = 12.dp),
+          .padding(vertical = PiSpace.x2),
       )
-    } ?: Spacer(Modifier.height(12.dp))
+    } ?: Spacer(Modifier.height(PiSpace.x2))
   }
 }
 
@@ -219,57 +162,54 @@ internal fun McpSheet(
   onDisconnect: (String) -> Unit,
   onRefresh: () -> Unit,
 ) {
-  Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
+  Column(Modifier.fillMaxSize().padding(horizontal = PiSpace.Screen)) {
     SectionTitle("MCP servers")
     Text(
       McpUiReducer.summary(state),
       color = PiSecondary,
-      fontSize = 10.sp,
-      lineHeight = 14.sp,
-      fontFamily = FontFamily.Monospace,
+      style = PiType.Micro,
     )
     SectionNote("Only the network transport is available on this build. A server is connected when you connect it, not when it is saved.")
     for (error in state.errors) SectionNote(error, error = true)
     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
       for (server in state.servers) {
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(top = PiSpace.x1), verticalAlignment = Alignment.CenterVertically) {
           Column(Modifier.weight(1f)) {
-            Text(server.name, color = PiForeground, fontSize = 13.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(McpUiReducer.statusLine(server), color = PiSecondary, fontSize = 10.sp, fontFamily = FontFamily.Monospace, maxLines = 2)
-            Text(server.url, color = PiSecondary, fontSize = 10.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(server.name, color = PiForeground, style = PiType.Meta, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(McpUiReducer.statusLine(server), color = PiSecondary, style = PiType.Micro, maxLines = 2)
+            Text(server.url, color = PiSecondary, style = PiType.Micro, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (server.plaintext) SectionNote(McpUiReducer.PLAINTEXT_NOTE)
           }
           Column {
             if (McpUiReducer.canConnect(state, server, busy)) {
-              Text("connect", color = PiForeground, fontSize = 12.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.clickable { onConnect(server.id) }.padding(horizontal = 6.dp, vertical = 6.dp))
+              Text("connect", color = PiForeground, style = PiType.Micro, modifier = Modifier.clickable { onConnect(server.id) }.padding(horizontal = PiSpace.x1, vertical = PiSpace.x1))
             }
             if (McpUiReducer.canDisconnect(busy, server)) {
-              Text("disconnect", color = PiForeground, fontSize = 12.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.clickable { onDisconnect(server.id) }.padding(horizontal = 6.dp, vertical = 6.dp))
+              Text("disconnect", color = PiForeground, style = PiType.Micro, modifier = Modifier.clickable { onDisconnect(server.id) }.padding(horizontal = PiSpace.x1, vertical = PiSpace.x1))
             }
             if (!busy) {
-              Text("remove", color = PiError, fontSize = 12.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.clickable { onRemove(server.id) }.padding(horizontal = 6.dp, vertical = 6.dp))
+              Text("remove", color = PiError, style = PiType.Micro, modifier = Modifier.clickable { onRemove(server.id) }.padding(horizontal = PiSpace.x1, vertical = PiSpace.x1))
             }
           }
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(PiHairline))
+        PiRule()
       }
       if (state.servers.isEmpty()) SectionNote("Nothing configured yet.")
-      Spacer(Modifier.height(12.dp))
+      Spacer(Modifier.height(PiSpace.x2))
     }
     UnderlineField(state.draftName, onDraftName, "Server name (e.g. Files)")
     UnderlineField(state.draftUrl, onDraftUrl, "https://host/path/mcp")
     McpUiReducer.addError(state)?.let { SectionNote(it, error = true) }
-    Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(PiSpace.x4)) {
       Text(
         "save server",
         color = if (McpUiReducer.addError(state) == null && !busy) PiForeground else PiSecondary,
-        fontSize = 13.sp,
-        fontFamily = FontFamily.Monospace,
+        style = PiType.Meta,
         modifier = Modifier
           .clickable(enabled = McpUiReducer.addError(state) == null && !busy) { onAdd() }
-          .padding(vertical = 10.dp),
+          .padding(vertical = PiSpace.x2),
       )
-      Text("refresh", color = PiSecondary, fontSize = 13.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.clickable(enabled = !busy) { onRefresh() }.padding(vertical = 10.dp))
+      Text("refresh", color = PiSecondary, style = PiType.Meta, modifier = Modifier.clickable(enabled = !busy) { onRefresh() }.padding(vertical = PiSpace.x2))
     }
     SectionTitle("Tools offered to the agent")
     UnderlineField(query, onQuery, "Search tools")
@@ -279,16 +219,16 @@ internal fun McpSheet(
     }
     Column(Modifier.fillMaxWidth().heightIn(max = 180.dp).verticalScroll(rememberScrollState())) {
       for ((server, tool) in rows) {
-        Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-          Text(tool.name, color = PiForeground, fontSize = 12.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
-          Text("${server.name} · ${tool.tool}", color = PiSecondary, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+        Column(Modifier.fillMaxWidth().padding(vertical = PiSpace.Hairline)) {
+          Text(tool.name, color = PiForeground, style = PiType.Micro, maxLines = 1, overflow = TextOverflow.Ellipsis)
+          Text("${server.name} · ${tool.tool}", color = PiSecondary, style = PiType.Micro)
           if (tool.description.isNotBlank()) {
-            Text(tool.description, color = PiSecondary, fontSize = 10.sp, fontFamily = FontFamily.Monospace, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(tool.description, color = PiSecondary, style = PiType.Micro, maxLines = 2, overflow = TextOverflow.Ellipsis)
           }
         }
       }
     }
-    Spacer(Modifier.height(12.dp))
+    Spacer(Modifier.height(PiSpace.x2))
   }
 }
 
@@ -308,15 +248,14 @@ private fun SheetSection(
   trailing: (CommandRow) -> String,
   onRow: (CommandRow) -> Unit,
 ) {
-  Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
+  Column(Modifier.fillMaxSize().padding(horizontal = PiSpace.Screen)) {
     SectionTitle(title)
     SectionNote(note)
     UnderlineField(query, onQuery, placeholder)
     Text(
       "${rows.size} row${if (rows.size == 1) "" else "s"}",
       color = PiSecondary,
-      fontSize = 10.sp,
-      fontFamily = FontFamily.Monospace,
+      style = PiType.Micro,
     )
     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
       if (rows.isEmpty()) SectionNote(empty)
@@ -324,42 +263,41 @@ private fun SheetSection(
         Row(
           Modifier
             .fillMaxWidth()
-            .heightIn(min = 44.dp)
+            .heightIn(min = PiGeometry.Row)
             .clickable { onRow(row) }
-            .padding(vertical = 6.dp),
+            .padding(vertical = PiSpace.x1),
           verticalAlignment = Alignment.CenterVertically,
         ) {
           Column(Modifier.weight(1f)) {
             Text(
               ComposerSkillUiPolicy.displayTitle(row),
               color = PiForeground,
-              fontSize = 13.sp,
-              fontFamily = FontFamily.Monospace,
+              style = PiType.Meta,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
             )
             val detail = rowDetail(row)
             if (detail.isNotBlank()) {
-              Text(detail, color = PiSecondary, fontSize = 10.sp, lineHeight = 13.sp, fontFamily = FontFamily.Monospace, maxLines = 2, overflow = TextOverflow.Ellipsis)
+              Text(detail, color = PiSecondary, style = PiType.Micro, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             if (row.argumentHint.isNotBlank()) {
-              Text(row.argumentHint, color = PiSecondary, fontSize = 10.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
+              Text(row.argumentHint, color = PiSecondary, style = PiType.Micro, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
           }
-          Text(trailing(row), color = PiSecondary, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+          Text(trailing(row), color = PiSecondary, style = PiType.Micro)
         }
       }
-      Spacer(Modifier.height(12.dp))
+      Spacer(Modifier.height(PiSpace.x2))
     }
   }
 }
 
 @Composable
 private fun SectionTitle(text: String) {
-  Box(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 6.dp)) {
-    Text(text, color = PiForeground, fontSize = 15.sp, fontFamily = FontFamily.Monospace)
+  Box(Modifier.fillMaxWidth().padding(top = PiSpace.x1, bottom = PiSpace.x1)) {
+    Text(text, color = PiForeground, style = PiType.Body)
   }
-  Box(Modifier.fillMaxWidth().height(1.dp).background(PiHairline))
+  PiRule()
 }
 
 @Composable
@@ -367,10 +305,8 @@ private fun SectionNote(text: String, error: Boolean = false) {
   Text(
     text,
     color = if (error) PiError else PiSecondary,
-    fontSize = 10.sp,
-    lineHeight = 14.sp,
-    fontFamily = FontFamily.Monospace,
-    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+    style = PiType.Micro,
+    modifier = Modifier.fillMaxWidth().padding(vertical = PiGeometry.Rule),
   )
 }
 
@@ -382,17 +318,17 @@ private fun UnderlineField(value: String, onValueChange: (String) -> Unit, place
     onValueChange = onValueChange,
     modifier = Modifier.fillMaxWidth(),
     singleLine = true,
-    textStyle = TextStyle(color = PiForeground, fontSize = 13.sp, fontFamily = FontFamily.Monospace),
+    textStyle = PiType.Meta.copy(color = PiForeground),
     cursorBrush = SolidColor(PiForeground),
     decorationBox = { inner ->
       Column(Modifier.fillMaxWidth()) {
-        Box(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+        Box(Modifier.fillMaxWidth().padding(vertical = PiSpace.x1)) {
           if (value.isEmpty()) {
-            Text(placeholder, color = PiSecondary.copy(alpha = 0.7f), fontSize = 13.sp, fontFamily = FontFamily.Monospace)
+            Text(placeholder, color = PiSecondary.copy(alpha = 0.7f), style = PiType.Meta)
           }
           inner()
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(PiHairline))
+        PiRule()
       }
     },
   )
@@ -404,8 +340,7 @@ internal fun SkillBadgeLine(invocation: String) {
   Text(
     "[skill] $invocation",
     color = PiSecondary,
-    fontSize = 12.sp,
-    fontFamily = FontFamily.Monospace,
+    style = PiType.Micro,
     fontWeight = FontWeight.Normal,
     maxLines = 1,
     overflow = TextOverflow.Ellipsis,

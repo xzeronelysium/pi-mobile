@@ -144,4 +144,21 @@ class UsageReducerTest {
     // A known window with no used count refuses to invent a share.
     assertEquals("↑1.2k ?/200k", UsageReducer.footer(UsageReducer.fromValue(value(model("o", "m", input = 1_200L), used = 0L, window = 200_000L))))
   }
+  @Test fun theCompactFooterIsEmptyForAnUnusedSession() {
+    assertEquals("", UsageReducer.compactFooter(UsageState()))
+  }
+
+  @Test fun theCompactFooterShowsTokensAndContextShare() {
+    val value = JSONObject()
+      .put("models", JSONArray().put(JSONObject().put("provider", "anthropic").put("modelId", "m").put("input", 1200).put("output", 340).put("cost", 0.02)))
+      .put("context", JSONObject().put("used", 25_000).put("window", 200_000))
+    assertEquals("1.5k · 13%", UsageReducer.compactFooter(UsageReducer.fromValue(value)))
+  }
+
+  @Test fun theCompactFooterFallsBackToCostWhenTheWindowIsUnknown() {
+    val value = JSONObject()
+      .put("models", JSONArray().put(JSONObject().put("provider", "anthropic").put("modelId", "m").put("input", 1200).put("output", 340).put("cost", 0.02)))
+    assertEquals("1.5k · $0.02", UsageReducer.compactFooter(UsageReducer.fromValue(value)))
+  }
+
 }

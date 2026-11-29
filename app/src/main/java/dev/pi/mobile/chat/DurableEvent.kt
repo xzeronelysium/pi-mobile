@@ -119,6 +119,12 @@ sealed class DurableEvent {
    */
   data class Bots(val list: BotList) : DurableEvent()
 
+  /**
+   * The hidden roster: bots the person archived. They are not deleted — the record, its conversation
+   * and its folder all survive — and MORE offers one tap to restore them.
+   */
+  data class HiddenBots(val list: BotList) : DurableEvent()
+
   /** The active conversation's entry tree, flattened parents-first by [ConversationTreeReducer]. */
   data class Tree(val tree: ConversationTree) : DurableEvent()
 
@@ -325,6 +331,7 @@ sealed class DurableEvent {
       // sibling reducer that owns its shape.
       "conversations" -> Conversations(SessionListReducer.fromValue(json.optJSONObject("value")))
       "bots" -> Bots(BotListReducer.fromValue(json.optJSONObject("value")))
+      "hiddenBots" -> HiddenBots(BotListReducer.fromValue(json.optJSONObject("value")))
       "approval.ask" -> ApprovalAsk(ApprovalReducer.fromValue(json.optJSONObject("value")))
       "human.ask" -> HumanAsk(HumanAskReducer.fromValue(json.optJSONObject("value")))
       "human.settled" -> HumanSettled(json.optString("requestId"))

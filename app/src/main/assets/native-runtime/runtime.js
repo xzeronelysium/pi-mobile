@@ -77225,6 +77225,9 @@ ${stderr}`);
   function activeBots(registry2) {
     return readRegistry(registry2).bots.filter((bot) => !bot.archived).sort((a, b) => b.createdAt - a.createdAt);
   }
+  function archivedBots(registry2) {
+    return readRegistry(registry2).bots.filter((bot) => bot.archived).sort((a, b) => b.updatedAt - a.updatedAt);
+  }
   function findBot(registry2, id) {
     return readRegistry(registry2).bots.find((bot) => bot.id === id) ?? null;
   }
@@ -77262,9 +77265,15 @@ ${stderr}`);
   function createBotSurface({ bridge: bridge3, context: context2, state: state2, requireOpen, activate, historyFrame, emitConversations }) {
     let read2 = async () => readRegistry(await bridge3.call("bots.read").catch(() => null)), save = async (registry2) => {
       let stored = writeRegistry(registry2);
-      return await bridge3.call("bots.write", stored), bridge3.emit({ type: "bots", value: { bots: activeBots(stored) } }), stored;
+      return await bridge3.call("bots.write", stored), bridge3.emit({ type: "bots", value: { bots: activeBots(stored) } }), bridge3.emit({ type: "hiddenBots", value: { bots: archivedBots(stored) } }), stored;
     }, makeFolder = async (folder) => {
       folder && await bridge3.call("file.mkdir", { path: folder, recursive: !0 });
+    }, setArchived = async (id, archived) => {
+      requireOpen();
+      let registry2 = await read2(), current = findBot(registry2, id);
+      if (!current) throw new Error(`Unknown bot: ${id}`);
+      let updated = patchBot(current, { archived });
+      return await save(replaceBot(registry2, updated)), updated;
     };
     return { api: {
       /** The `bots` frame: every active bot, newest first. */
@@ -77345,14 +77354,19 @@ ${stderr}`);
       },
       /**
        * Take a bot out of the roster. Its conversation and its folder are kept: hiding a bot must not
-       * destroy the work it did, and the person can bring it back by un-archiving the same record.
+       * destroy the work it did, and [restoreBot] brings the same record back.
        */
       async archiveBot(config = {}) {
-        requireOpen();
-        let registry2 = await read2(), current = findBot(registry2, config.id);
-        if (!current) throw new Error(`Unknown bot: ${config.id}`);
-        let archived = patchBot(current, { archived: config.archived !== !1 });
-        return await save(replaceBot(registry2, archived)), archived;
+        return setArchived(config.id, !0);
+      },
+      /** The hidden roster, pushed as its own frame so the active list stays clean. */
+      async hiddenBots() {
+        let registry2 = await read2(), value = { bots: archivedBots(registry2) };
+        return bridge3.emit({ type: "hiddenBots", value }), value;
+      },
+      /** Bring a hidden bot back; only the archive flag changes. */
+      async restoreBot(config = {}) {
+        return setArchived(config.id, !1);
       }
     }, read: read2 };
   }

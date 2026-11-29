@@ -131,9 +131,9 @@ object DurableRuntimeScripts {
   fun queue(): String = guard("window.PiNative.queue()")
 
   /** Admit input that joins the running work at the next tool boundary. */
-  fun steer(text: String): String = guard("window.PiNative.steer(${submit(text)})")
 
   /** Admit input that starts the next run once the current answer lands. */
+  fun steer(text: String): String = guard("window.PiNative.steer(${submit(text)})")
   fun followUp(text: String): String = guard("window.PiNative.followUp(${submit(text)})")
 
   /** Withdraw a queued submission; the durable outcome is reported, never assumed. */
@@ -267,6 +267,12 @@ object DurableRuntimeScripts {
 
   /** Take a bot out of the roster, keeping its conversation and its folder. */
   fun archiveBot(id: String): String = guard("window.PiNative.archiveBot(${JSONObject().put("id", id)})")
+
+  /** The hidden roster: archived bots the person can bring back with one tap. */
+  fun hiddenBots(): String = guard("window.PiNative.hiddenBots()")
+
+  /** Un-archive one bot. The same record, conversation and folder come back. */
+  fun restoreBot(id: String): String = guard("window.PiNative.restoreBot(${JSONObject().put("id", id)})")
 
   // There is deliberately no builder for answering an approval card: the gate is awaiting the reply to
   // its OWN `approval.ask` bridge call, which the host releases with `window.nativeReply` when a person

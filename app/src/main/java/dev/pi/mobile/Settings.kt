@@ -1,10 +1,7 @@
 package dev.pi.mobile
 
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,7 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
@@ -39,22 +35,10 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import dev.pi.mobile.backend.WorkspaceBinding
 import dev.pi.mobile.chat.DurableEvent
-import dev.pi.mobile.chat.PickerSheet
-import dev.pi.mobile.chat.SettingsUiReducer
-import dev.pi.mobile.chat.SettingsUiState
 import dev.pi.mobile.theme.Accent as TokenAccent
 import dev.pi.mobile.theme.Background as TokenBackground
 import dev.pi.mobile.theme.Error as TokenError
@@ -63,7 +47,7 @@ import dev.pi.mobile.theme.Hairline as TokenHairline
 import dev.pi.mobile.theme.Muted as TokenMuted
 import dev.pi.mobile.theme.Secondary as TokenSecondary
 import dev.pi.mobile.theme.Surface as TokenSurface
-import dev.pi.mobile.theme.PiIconButton
+import dev.pi.mobile.theme.PiGeometry
 import dev.pi.mobile.theme.PiLabel
 import dev.pi.mobile.theme.PiRule
 import dev.pi.mobile.theme.PiSpace
@@ -87,25 +71,6 @@ internal val PiError = TokenError
 // ---------------------------------------------------------------------------
 // Settings chrome: chevron, menu, sheets
 // ---------------------------------------------------------------------------
-
-/**
- * The composer chevron.
- *
- * It points up while nothing is open and down while the menu or a sheet is open, and tapping it
- * closes whatever is open. [SettingsUiReducer.toggleChevron] decides from the pre-tap state, so a
- * sheet's own dismiss handler cannot flip it back open.
- */
-@Composable
-internal fun SettingsChevron(open: Boolean, onToggle: () -> Unit) {
-  PiIconButton(
-    onClick = onToggle,
-    contentDescription = "Settings",
-    glyph = painterResource(PiIcons.settings),
-    tint = if (open) PiForeground else PiSecondary,
-    target = PiSpace.TouchMin,
-    glyphSize = 18.dp,
-  )
-}
 
 /**
  * The one swipe-up sheet container.
@@ -172,10 +137,10 @@ internal fun SheetBody(modifier: Modifier = Modifier, scrollResetKey: Any? = Uni
   val scroll = rememberScrollState()
   LaunchedEffect(scrollResetKey) { scroll.scrollTo(0) }
   Column(
-    modifier = modifier.fillMaxSize().imePadding().verticalScroll(scroll).padding(horizontal = 20.dp),
+    modifier = modifier.fillMaxSize().imePadding().verticalScroll(scroll).padding(horizontal = PiSpace.Screen),
   ) {
     content()
-    Spacer(Modifier.height(20.dp))
+    Spacer(Modifier.height(PiSpace.x4))
   }
 }
 
@@ -183,7 +148,7 @@ internal fun SheetBody(modifier: Modifier = Modifier, scrollResetKey: Any? = Uni
 @Composable
 internal fun SheetTitle(text: String, trailing: (@Composable () -> Unit)? = null) {
   Row(
-    Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 10.dp),
+    Modifier.fillMaxWidth().padding(top = PiSpace.x2, bottom = PiSpace.x2),
     verticalAlignment = Alignment.CenterVertically,
   ) {
     Text(text, style = PiType.Title, color = PiForeground, modifier = Modifier.weight(1f))
@@ -204,7 +169,7 @@ internal fun SectionLabel(text: String, top: Int = 10) {
 
 /** Underline field. No outline box, no radius. */
 @Composable
-internal fun FlatField(value: String, onValueChange: (String) -> Unit, placeholder: String = "", modifier: Modifier = Modifier, secret: Boolean = false) {
+internal fun FlatField(value: String, onValueChange: (String) -> Unit, modifier: Modifier = Modifier, placeholder: String = "", secret: Boolean = false) {
   BasicTextField(
     value = value,
     onValueChange = onValueChange,
@@ -215,13 +180,13 @@ internal fun FlatField(value: String, onValueChange: (String) -> Unit, placehold
     cursorBrush = SolidColor(PiAccent),
     decorationBox = { inner ->
       Column(Modifier.fillMaxWidth()) {
-        Box(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+        Box(Modifier.fillMaxWidth().padding(vertical = PiSpace.x1)) {
           if (value.isEmpty() && placeholder.isNotEmpty()) {
-            Text(placeholder, color = PiSecondary, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
+            Text(placeholder, style = PiType.Meta, color = PiSecondary)
           }
           inner()
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(PiHairline))
+        PiRule()
       }
     },
   )
@@ -256,7 +221,7 @@ internal fun PopupChoice(label: String, selected: Boolean, color: Color = PiMute
 
 /** One tappable line of monospace action text. */
 @Composable
-internal fun ActionRow(label: String, color: Color = PiForeground, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun ActionRow(label: String, modifier: Modifier = Modifier, color: Color = PiForeground, onClick: () -> Unit) {
   Box(
     modifier
       .fillMaxWidth()
@@ -272,29 +237,31 @@ internal fun ActionRow(label: String, color: Color = PiForeground, modifier: Mod
 // Workspace sheet
 // ---------------------------------------------------------------------------
 
+/**
+ * The genuine Pi mark. The size belongs to the caller: a masthead draws it large, a header small.
+ * It used to be forced to 18 dp here, which made every "big" logo on an empty screen a small one.
+ */
 @Composable
 internal fun PiLogo(modifier: Modifier = Modifier) {
   Icon(
     painter = painterResource(PiIcons.logo),
     contentDescription = "pi",
     tint = Color.Unspecified,
-    modifier = modifier.size(18.dp),
+    modifier = modifier,
   )
 }
 
 /**
  * The composer action: the send glyph while idle, the stop glyph only while a reply streams on a
- * blank draft. [label] is the mode the tap will run — `send`, `steer`, `queue` or `stop` — so the
- * control announces what it will actually do; a long press always queues a follow-up.
+ * blank draft. [label] is the mode the tap will run — `send`, `queue` or `stop` — so the control
+ * announces what it will actually do.
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ComposerAction(
   showStop: Boolean,
   enabled: Boolean,
   label: String,
   onClick: () -> Unit,
-  onLongClick: () -> Unit,
 ) {
   val fill = when {
     !enabled -> Color.Transparent
@@ -305,14 +272,14 @@ internal fun ComposerAction(
     Modifier
       .size(PiSpace.TouchMin)
       .background(fill)
-      .combinedClickable(enabled = enabled, onClick = onClick, onLongClick = onLongClick),
+      .clickable(enabled = enabled, onClick = onClick),
     contentAlignment = Alignment.Center,
   ) {
     Icon(
       painter = painterResource(if (showStop) PiIcons.stop else PiIcons.send),
       contentDescription = label,
       tint = if (enabled) PiBackground else PiSecondary,
-      modifier = Modifier.size(18.dp),
+      modifier = Modifier.size(PiGeometry.Icon),
     )
   }
 }

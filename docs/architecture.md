@@ -5,9 +5,12 @@ Pi Mobile pairs a native Android UI with the Pi Durable JavaScript runtime. Kotl
 ## System map
 
 ```text
-Jetpack Compose UI
-      │ events and requests
-      ▼
+Jetpack Compose UI            PiService (always-on foreground service)
+      │ events and requests         │ schedules and runs
+      ▼                             ▼
+              RuntimeOwner ──── JobDaemon
+                    │
+                    ▼
 DurableRuntime ── NativeRuntimeHost (WebView)
                          │
                     Pi Durable
@@ -54,6 +57,43 @@ The roster, the create/edit dialog and the "which bot is open" mark are Kotlin s
 (`chat/BotList.kt`, `chat/BotDialog.kt`, `chat/BotSurface.kt`), driven by the `bots` frame. Which row
 is current is derived from the session surface (`SessionList.currentId`), never from the record: a bot
 does not know whether it is on screen.
+
+## Always on and jobs
+
+The runtime is owned by the process, not by a screen. `RuntimeOwner` (`backend/RuntimeOwner.kt`)
+holds the one `DurableRuntime`, fans its typed events out to attachable listeners and remembers the
+state a late reader needs (`ready`, whether a turn is active, the open conversation). The Activity
+attaches in `startRuntime` and detaches in `onDestroy`; `PiService` (`service/PiService.kt`) sets
+`serviceHosted`, opens the runtime for the bound workspace when nobody else has, and keeps the
+process alive under a persistent notification. There is deliberately one runtime: two WebViews on
+the same per-workspace SQLite database would be a corruption, not a feature.
+
+Three entry points start the service, all of them system-allowed: the app when the always-on switch
+is on (the default), `PiBootReceiver` after `BOOT_COMPLETED` / `MY_PACKAGE_REPLACED`, and
+`JobAlarmReceiver` for the next due job. `JobAlarms` keeps one `AlarmManager` wake-up for the
+soonest job — exact when the system permits it, `setAndAllowWhileIdle` otherwise.
+
+A job (`jobs/JobModels.kt`) is `{id, name, botId, prompt, schedule, enabled, last run}` stored in
+the app-private `jobs.json` (`jobs/JobStore.kt`), not in a workspace database, for the same reason a
+bot is app-level. `JobSchedule` is pure `Calendar` arithmetic (minSdk 24, no desugaring): an
+interval counts from the later of creation and the last run, a daily job anchors to today's target
+time, and a missed run is due once rather than once per missed window.
+
+`JobDaemon` (`jobs/JobDaemon.kt`) is the only thing that runs a job. It waits for `ready`, opens the
+bot's own conversation (`openBot`), waits for the `session` frame that proves the switch, sends the
+prompt through the bridge (`send`), and waits for the durable turn to settle. One turn at a time —
+the runtime refuses two sends, so the daemon serializes and never races a person. A due job is
+deferred while `RuntimeOwner` says the UI is visible, which is what "runs when you leave" means.
+After a scheduled run the pre-job conversation is restored when no screen is attached; a `Run now`
+keeps the bot on screen. While a run is in flight the service's ongoing line says what is running, a
+partial wake lock covers the turn, and a bounded timeout turns a hung run into a recorded failure
+rather than a forever-busy service.
+
+Approvals are the bot's. The gate reads the bot record on every call, so a job inherits exactly the
+level a typed turn would; when a scheduled run pauses on a card with the screen off, the daemon
+posts it on the approvals channel with Allow once and Deny, and the gate's own ten-minute timeout
+refuses an unanswered card. A question card gets a notification that opens the app; both are
+dismissed when the gate settles.
 
 ## The browser
 

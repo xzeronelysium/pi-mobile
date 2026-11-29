@@ -24,8 +24,15 @@ Pi Mobile is an actively developed Android client for Pi AI, built with Kotlin a
   who exists), and ephemeral workers (`spawn_subagent` runs a self-contained piece with no roster
   entry). `ask_human` pauses the run on a question card the person answers in one tap. Mark any
   bot Chief of Staff and it splits goals, fans work out, and synthesizes answers. The roster shows
-  who is working, who is waiting on you, and who orchestrates. Scheduling and running with the
-  screen off are not here yet.
+  who is working, who is waiting on you, and who orchestrates.
+- **Always on, with jobs** — Pi runs as a foreground service, so the runtime keeps living after the
+  app is closed and comes back after a reboot. A job is a bot, a message and a clock — every N
+  minutes or daily at a time — and it runs even with the screen off: the bot's own conversation
+  opens, the prompt is sent as that bot at its own approval level, and the outcome lands in that
+  chat, in a notification, and in the job's own history. Jobs never interrupt you while the app is
+  on screen (they wait), they catch up once after the phone slept through a run, and a tool the bot
+  may not use alone becomes an Allow/Deny notification instead of a silent escalation. The switch
+  lives on the Jobs screen, which is also where you add, pause, edit and run one now.
 - **Memory and skills, always on** — every bot keeps persistent memory (`NOTES.md` dated lines via
   `remember` plus `MEMORY.md` standing facts, both read back every turn and searchable with
   `recall_memory`) and the app-owned skill catalog selects itself (listed every turn, auto-expanded
@@ -49,18 +56,24 @@ Capabilities vary by provider and environment. Consult the app's capability repo
 ## Architecture
 
 ```text
-Jetpack Compose UI
-        │ typed events / requests
-        ▼
-DurableRuntime → NativeRuntimeHost (app-owned WebView)
-                         │
-                    Pi Durable
-                         │ AndroidNative bridge
-              ┌──────────┼──────────┐
-              ▼          ▼          ▼
-       Kotlin file   /system/bin/sh  SQLite
-          adapter      (mksh)       storage
+              PiService (foreground, always-on) ── JobDaemon ── JobAlarms
+                        │                          │
+Jetpack Compose UI      │ events / requests        │ jobs.json
+      │                 ▼                          ▼
+      └──────► RuntimeOwner ── DurableRuntime ── NativeRuntimeHost (WebView)
+                                                         │
+                                                    Pi Durable
+                                                         │ AndroidNative bridge
+                              ┌──────────────┬───────────┴───────────┐
+                              ▼              ▼                       ▼
+                       NativeFileSystem  NativeShell            NativeStorage
+                              │              │                       │
+                        workspace I/O   /system/bin/sh            SQLite
 ```
+
+The UI and the service attach to the same `RuntimeOwner`; there is exactly one runtime, so a job
+and a person can never open two WebViews on the same database. See
+[docs/architecture.md](docs/architecture.md) for the always-on and jobs design.
 
 Runtime source lives in `runtime/src`; esbuild generates the JavaScript asset at `app/src/main/assets/native-runtime/runtime.js`. No Node binary or separate shell is bundled. See [docs/architecture.md](docs/architecture.md) for component and security details.
 

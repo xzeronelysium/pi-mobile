@@ -4,6 +4,18 @@ Notable changes to Pi for Android are documented here. Entries are grouped by re
 
 ## Unreleased
 
+- Always on, with jobs. A foreground service now owns the one durable runtime, so Pi keeps running
+  with the screen off and comes back after a reboot; the Activity attaches to that same runtime
+  instead of opening its own, and the service notification carries the next run and a Stop action.
+  A job is a bot, a prompt and a clock — `Daily · HH:mm` or `Every N` — stored app-level in
+  `jobs.json` and run by the service through the bot's own conversation, model, instructions,
+  memory and approval level. Due jobs wait while the app is on screen and run when it is not; a
+  hardware wake-up (AlarmManager, exact when permitted) is the backup for doze, a partial wake lock
+  covers the turn, and the conversation the reader left is restored afterwards. A job paused on a
+  tool its bot may not run alone becomes an Allow once / Deny notification instead of bypassing the
+  gate. The Jobs screen lists, creates, pauses and runs them, with the always-on switch and the
+  battery-exemption hint; the home gains one quiet band and MORE gains an entry. New unit tests
+  cover the schedule arithmetic, the job file and the editor.
 - The whole app was reviewed and refactored for clarity and upkeep, with no change to what it does.
   Highlights: one colour vocabulary (the theme's `Pi*` tokens — the eight dead aliases and the two
   parallel names for every colour are gone, and nothing outside `theme/Color.kt` declares a colour);

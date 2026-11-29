@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Mirrors theme/Color.kt PiBackground. The platform window theme and the Compose tokens
+         cannot share one source; keep this value in step with PiBackground whenever it changes. -->
+    <color name="pi_background">#FF0A0A0A</color>
+</resources>

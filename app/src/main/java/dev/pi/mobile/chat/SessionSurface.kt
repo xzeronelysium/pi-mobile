@@ -24,8 +24,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import dev.pi.mobile.ComposerAction
 import dev.pi.mobile.theme.PiAccent
@@ -34,10 +32,13 @@ import dev.pi.mobile.theme.PiError
 import dev.pi.mobile.theme.PiForeground
 import dev.pi.mobile.theme.PiGeometry
 import dev.pi.mobile.theme.PiDialog
+import dev.pi.mobile.theme.PiMuted
 import dev.pi.mobile.theme.PiRule
 import dev.pi.mobile.theme.PiSecondary
 import dev.pi.mobile.theme.PiSpace
 import dev.pi.mobile.theme.PiType
+import androidx.compose.ui.res.stringResource
+import dev.pi.mobile.R
 
 /**
  * The bottom composer dock and the dialogs MORE reaches: pending queue, context/compact and notices.
@@ -114,16 +115,16 @@ internal fun ComposerDock(
         Box(Modifier.weight(1f).padding(vertical = PiSpace.x2)) {
           if (draft.isBlank()) {
             Text(
-              if (attachments.isEmpty()) placeholder else "Message or send files",
+              if (attachments.isEmpty()) placeholder else stringResource(R.string.message_or_files),
               style = PiType.BodySmall,
-              color = PiSecondary.copy(alpha = 0.7f),
+              color = PiMuted,
             )
           }
           BasicTextField(
             value = draft,
             onValueChange = onDraft,
             textStyle = PiType.BodySmall.copy(color = PiForeground),
-            cursorBrush = SolidColor(PiForeground),
+            cursorBrush = SolidColor(PiAccent),
             maxLines = 6,
             modifier = Modifier.fillMaxWidth(),
           )
@@ -157,24 +158,23 @@ internal fun QueueDialog(
 ) {
   PiDialog(
     onDismissRequest = onDismiss,
-    title = "Pending messages",
+    title = stringResource(R.string.pending_messages),
     text = {
       Column(Modifier.fillMaxWidth().heightIn(max = PiSpace.SheetMax).verticalScroll(rememberScrollState())) {
         val sections = SessionDialogsReducer.queueSections(inbox)
         if (sections.all { it.rows.isEmpty() }) {
-          Text("Nothing is queued for this conversation.", color = PiSecondary, style = PiType.Meta)
+          Text(stringResource(R.string.queue_empty), color = PiSecondary, style = PiType.Meta)
         }
         for (section in sections) {
           Text(
             section.title,
             color = PiSecondary,
-            style = PiType.Micro,
-            fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(top = PiSpace.x3, bottom = PiGeometry.Rule),
+            style = PiType.MicroStrong,
+            modifier = Modifier.padding(top = PiSpace.x3, bottom = PiGeometry.Rule),
           )
           PiRule()
           if (section.rows.isEmpty()) {
-            Text("—", color = PiSecondary, style = PiType.Meta, modifier = Modifier.padding(vertical = PiSpace.x1))
+            Text(stringResource(R.string.empty_cell), color = PiSecondary, style = PiType.Meta, modifier = Modifier.padding(vertical = PiSpace.x1))
           }
           for (item in section.rows) {
             Row(Modifier.fillMaxWidth().padding(top = PiSpace.x1), verticalAlignment = Alignment.CenterVertically) {
@@ -183,7 +183,6 @@ internal fun QueueDialog(
                   InboxReducer.rowLabel(item),
                   color = PiForeground,
                   style = PiType.Meta,
-                  fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
                   maxLines = 2,
                   overflow = TextOverflow.Ellipsis,
                 )
@@ -191,18 +190,17 @@ internal fun QueueDialog(
                   item.status,
                   color = PiSecondary,
                   style = PiType.Micro,
-                  fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
                 )
               }
-              TextButton(onClick = { onWithdraw(item.id) }) { Text("withdraw", color = PiError) }
+              TextButton(onClick = { onWithdraw(item.id) }) { Text(stringResource(R.string.withdraw), color = PiError) }
             }
           }
         }
         Spacer(Modifier.height(PiSpace.x3))
       }
     },
-    confirmButton = { TextButton(onClick = onRefresh) { Text("Refresh", color = PiSecondary) } },
-    dismissButton = { TextButton(onClick = onDismiss) { Text("Close", color = PiSecondary) } },
+    confirmButton = { TextButton(onClick = onRefresh) { Text(stringResource(R.string.refresh), color = PiSecondary) } },
+    dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close), color = PiSecondary) } },
   )
 }
 
@@ -220,12 +218,12 @@ internal fun ContextDialog(
   val canCompact = SessionDialogsReducer.canCompact(busy, ready)
   PiDialog(
     onDismissRequest = onDismiss,
-    title = "Context",
+    title = stringResource(R.string.context),
     text = {
       Column {
         Text(
-          if (canCompact) "Older messages are summarized; recent ones are kept."
-          else "Not while a reply is running or before the runtime is ready.",
+          if (canCompact) stringResource(R.string.compact_note)
+          else stringResource(R.string.compact_blocked),
           color = PiSecondary,
           style = PiType.Meta,
         )
@@ -234,23 +232,23 @@ internal fun ContextDialog(
           value = instructions,
           onValueChange = onInstructions,
           textStyle = PiType.Meta.copy(color = PiForeground),
-          cursorBrush = SolidColor(PiForeground),
+          cursorBrush = SolidColor(PiAccent),
           maxLines = 4,
           enabled = canCompact,
           modifier = Modifier.fillMaxWidth().padding(vertical = PiSpace.x1),
         )
         PiRule()
-        Text("Optional instructions", color = PiSecondary, style = PiType.Micro)
+        Text(stringResource(R.string.optional_instructions), color = PiSecondary, style = PiType.Micro)
         Spacer(Modifier.height(PiSpace.x2))
         TextButton(enabled = !busy && ready, onClick = onReset) {
-          Text("Start a new context here", color = PiSecondary)
+          Text(stringResource(R.string.new_context), color = PiSecondary)
         }
       }
     },
     confirmButton = {
-      TextButton(enabled = canCompact, onClick = onCompact) { Text("Compact", color = PiForeground) }
+      TextButton(enabled = canCompact, onClick = onCompact) { Text(stringResource(R.string.compact), color = PiForeground) }
     },
-    dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = PiSecondary) } },
+    dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel), color = PiSecondary) } },
   )
 }
 
@@ -262,11 +260,11 @@ internal fun NoticeDialog(title: String, message: String, onClose: () -> Unit) {
     title = title,
     text = {
       Column(verticalArrangement = Arrangement.spacedBy(PiSpace.x2)) {
-        StatusTag("NOTICE", PiAccent)
+        StatusTag(stringResource(R.string.notice_label), PiAccent)
         Text(message, color = PiForeground, style = PiType.BodySmall)
       }
     },
-    confirmButton = { TextButton(onClick = onClose) { Text("Done", color = PiForeground) } },
+    confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.done), color = PiForeground) } },
   )
 }
 

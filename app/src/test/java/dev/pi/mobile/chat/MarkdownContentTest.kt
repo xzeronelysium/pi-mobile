@@ -27,7 +27,7 @@ class MarkdownContentTest {
     val annotation = link.item as LinkAnnotation.Url
     assertEquals("https://example.com", annotation.url)
     assertEquals(TextDecoration.Underline, annotation.styles?.style?.textDecoration)
-    assertTrue(text.spanStyles.any { it.item.fontWeight == FontWeight.Bold && it.start == 7 && it.end == 11 })
+    assertTrue(text.spanStyles.any { it.item.fontWeight == FontWeight.SemiBold && it.start == 7 && it.end == 11 })
     assertTrue(text.getLinkAnnotations(0, 7).isEmpty())
     assertTrue(text.getLinkAnnotations(11, text.length).isEmpty())
     annotation.linkInteractionListener!!.onClick(annotation)

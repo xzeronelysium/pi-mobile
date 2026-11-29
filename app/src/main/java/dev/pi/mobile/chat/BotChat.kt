@@ -39,16 +39,22 @@ import dev.pi.mobile.AppVersion
 import dev.pi.mobile.PiIcons
 import dev.pi.mobile.theme.PiAccent
 import dev.pi.mobile.theme.PiBackground
+import dev.pi.mobile.theme.PiEmptyState
 import dev.pi.mobile.theme.PiError
 import dev.pi.mobile.theme.PiForeground
 import dev.pi.mobile.theme.PiGeometry
 import dev.pi.mobile.theme.PiHairline
 import dev.pi.mobile.theme.PiLabel
 import dev.pi.mobile.theme.PiRule
+import dev.pi.mobile.theme.PiScreenFrame
+import dev.pi.mobile.theme.PiLiveRule
 import dev.pi.mobile.theme.PiSecondary
 import dev.pi.mobile.theme.PiSpace
 import dev.pi.mobile.theme.PiSurface
 import dev.pi.mobile.theme.PiType
+import dev.pi.mobile.theme.piPressable
+import androidx.compose.ui.res.stringResource
+import dev.pi.mobile.R
 
 /**
  * One bot's chat.
@@ -123,14 +129,14 @@ internal fun BotChatScreen(
   var contextOpen by remember { mutableStateOf(false) }
   // The measured height of the dock: the transcript's bottom reserve tracks it instead of guessing.
   var bottomOverlayHeightPx by remember { mutableIntStateOf(0) }
-  val name = bot?.name ?: "New bot"
+  val name = bot?.name ?: stringResource(R.string.new_bot)
   val status = bot?.let { BotListReducer.statusLine(it) }.orEmpty()
   val job = bot?.let { BotListReducer.subtitle(it) }.orEmpty()
   val subtitle = listOf(job, status).filter { it.isNotBlank() }.joinToString(" · ")
+  PiScreenFrame {
   Box(
     Modifier
       .fillMaxSize()
-      .background(PiBackground)
       .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
   ) {
     Column(Modifier.fillMaxSize()) {
@@ -146,12 +152,13 @@ internal fun BotChatScreen(
           BotAvatar(bot?.initials ?: "•", working = bot?.isWorking == true, waiting = bot?.isWaiting == true)
         },
       )
-      LiveRule(live = busy)
+      PiLiveRule(live = busy)
       if (transcript.isEmpty()) {
+        val hello = stringResource(R.string.hello_name, name)
         QuietEmptyState(
           name = name,
           job = job,
-          onHello = { onDraft("Hello, $name.") },
+          onHello = { onDraft(hello) },
           bottomReservePx = bottomOverlayHeightPx,
           modifier = Modifier.weight(1f).fillMaxWidth(),
         )
@@ -176,7 +183,7 @@ internal fun BotChatScreen(
         draft = draft,
         busy = busy,
         ready = ready,
-        placeholder = "Message $name…",
+        placeholder = stringResource(R.string.composer_placeholder, name),
         onDraft = onDraft,
         onSend = onSend,
         onStop = onStop,
@@ -187,9 +194,9 @@ internal fun BotChatScreen(
         onSizeChanged = { bottomOverlayHeightPx = it },
         status = {
           when {
-            !ready -> MinimalLine("Starting the runtime…", PiAccent)
-            dock.model.isBlank() -> MinimalAction("Choose a model to start", onModel)
-            busy -> MinimalLine("Working · your message will queue", PiAccent)
+            !ready -> MinimalLine(stringResource(R.string.starting_runtime), PiAccent)
+            dock.model.isBlank() -> MinimalAction(stringResource(R.string.choose_model), onModel)
+            busy -> MinimalLine(stringResource(R.string.working_queue), PiAccent)
           }
         },
         footer = {
@@ -232,6 +239,7 @@ internal fun BotChatScreen(
       )
     }
   }
+  }
   if (queueOpen) {
     QueueDialog(
       inbox = dock.inbox,
@@ -273,62 +281,62 @@ internal fun BotChatScreen(
       onDeny = onDeny,
     )
   }
-  notice?.let { NoticeDialog("Notice", it, onDismissNotice) }
+  notice?.let { NoticeDialog(stringResource(R.string.notice), it, onDismissNotice) }
   if (moreOpen) {
     PiMoreSheet(
       title = name.uppercase(),
       actions = buildList {
         if (bot != null) {
-          add(ChatAction("About this bot", "Model, permissions and job", PiIcons.settings) {
+          add(ChatAction(stringResource(R.string.about_bot), stringResource(R.string.about_bot_detail), PiIcons.edit) {
             panel = true
             moreOpen = false
           })
         }
-        add(ChatAction("Switch teammate", "Jump to another bot's chat", PiIcons.team) {
+        add(ChatAction(stringResource(R.string.switch_teammate), stringResource(R.string.switch_teammate_detail), PiIcons.team) {
           teamOpen = true
           moreOpen = false
         })
-        add(ChatAction("Model", "What this bot answers with", PiIcons.settings) {
+        add(ChatAction(stringResource(R.string.model), stringResource(R.string.model_bot_detail), PiIcons.model) {
           onModel()
           moreOpen = false
         })
-        add(ChatAction("Settings", "Providers, workspace and tools", PiIcons.more) {
+        add(ChatAction(stringResource(R.string.settings), stringResource(R.string.settings_detail), PiIcons.settings) {
           onChevron()
           moreOpen = false
         })
-        add(ChatAction("Context & usage", "Compact or reset this conversation", PiIcons.history) {
+        add(ChatAction(stringResource(R.string.context_usage), stringResource(R.string.context_usage_detail), PiIcons.history) {
           contextOpen = true
           moreOpen = false
         })
-        add(ChatAction("Pending queue", "Messages waiting for their turn", PiIcons.plus) {
+        add(ChatAction(stringResource(R.string.pending_queue), stringResource(R.string.pending_queue_detail), PiIcons.queue) {
           queueOpen = true
           onRefreshQueue()
           moreOpen = false
         })
-        add(ChatAction("New bot", "Add a teammate", PiIcons.plus) {
+        add(ChatAction(stringResource(R.string.new_bot), stringResource(R.string.new_bot_short), PiIcons.plus) {
           onNewBot()
           moreOpen = false
         })
         if (bot != null) {
-          add(ChatAction("Edit job", "Change its name, role and instructions", PiIcons.attach) {
+          add(ChatAction(stringResource(R.string.edit_job), stringResource(R.string.edit_job_detail), PiIcons.edit) {
             onEdit(bot)
             moreOpen = false
           })
-          add(ChatAction("Hide from team", "Keeps the chat and its folder", PiIcons.close) {
+          add(ChatAction(stringResource(R.string.hide_from_team), stringResource(R.string.hide_from_team_detail), PiIcons.close) {
             onHide(bot)
             moreOpen = false
           })
         }
       },
       footnote = piFootnote(
-        headline = dock.model.takeIf { it.isNotBlank() } ?: "No model",
+        headline = dock.model.takeIf { it.isNotBlank() } ?: stringResource(R.string.no_model),
         detail = listOf(dock.effort, UsageReducer.compactFooter(dock.usage))
           .filter { it.isNotBlank() }
           .joinToString(" · "),
         state = when {
-          busy -> "STREAMING"
-          ready -> "READY"
-          else -> "STARTING"
+          busy -> stringResource(R.string.state_streaming)
+          ready -> stringResource(R.string.state_ready)
+          else -> stringResource(R.string.state_starting)
         },
         workspace = workspaceLabel,
         version = AppVersion.of(LocalContext.current),
@@ -346,7 +354,7 @@ private fun MinimalLine(text: String, color: Color) {
     Modifier.fillMaxWidth().padding(horizontal = PiSpace.Screen, vertical = PiSpace.x1),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    PiLabel("STATUS", color = color)
+    PiLabel(stringResource(R.string.status_label), color = color)
     Text(
       text,
       style = PiType.Meta,
@@ -365,11 +373,11 @@ private fun MinimalAction(text: String, onClick: () -> Unit) {
     Modifier
       .fillMaxWidth()
       .heightIn(min = PiSpace.Row)
-      .clickable(onClick = onClick)
+      .piPressable(onClick = onClick)
       .padding(horizontal = PiSpace.Screen),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    PiLabel("SETUP", color = PiError)
+    PiLabel(stringResource(R.string.setup_label), color = PiError)
     Text(
       text,
       style = PiType.Meta,
@@ -378,7 +386,7 @@ private fun MinimalAction(text: String, onClick: () -> Unit) {
       overflow = TextOverflow.Ellipsis,
       modifier = Modifier.padding(start = PiSpace.x2).weight(1f),
     )
-    Text("open", style = PiType.UiSmall, color = PiAccent)
+    Text(stringResource(R.string.open), style = PiType.UiSmall, color = PiAccent)
   }
 }
 
@@ -406,21 +414,11 @@ private fun QuietEmptyState(
   ) {
     PiMark(size = PiGeometry.Mark)
     Spacer(Modifier.height(PiSpace.x6))
-    Text("Say hello to $name", style = PiType.QuietDisplay, color = PiForeground)
-    Spacer(Modifier.height(PiSpace.x2))
-    Text(
-      job.ifBlank { "Type below to start this chat." },
-      style = PiType.BodySmall,
-      color = PiSecondary,
-    )
-    Spacer(Modifier.height(PiSpace.x6))
-    Text(
-      "Say hello",
-      style = PiType.Ui,
-      color = PiAccent,
-      modifier = Modifier
-        .clickable(onClick = onHello)
-        .padding(horizontal = PiSpace.x4, vertical = PiSpace.x2),
+    PiEmptyState(
+      headline = stringResource(R.string.chat_empty_headline, name),
+      detail = job.ifBlank { stringResource(R.string.chat_empty_detail) },
+      actionLabel = stringResource(R.string.say_hello),
+      onAction = onHello,
     )
   }
 }
@@ -448,9 +446,9 @@ private fun BotSwitcherPanel(
       .navigationBarsPadding()
       .verticalScroll(rememberScrollState()),
   ) {
-    PanelHeader(title = "Team", onClose = onClose)
+    PanelHeader(title = stringResource(R.string.team), onClose = onClose)
     PiLabel(
-      "SWITCH · ${rows.size}",
+      stringResource(R.string.switch_count, rows.size),
       color = PiSecondary,
       modifier = Modifier.padding(start = PiSpace.Screen, top = PiSpace.x4, bottom = PiSpace.x1),
     )
@@ -463,8 +461,8 @@ private fun BotSwitcherPanel(
     }
     ChatActionRow(
       action = ChatAction(
-        title = "New bot",
-        detail = "One job, its own folder and model",
+        title = stringResource(R.string.new_bot),
+        detail = stringResource(R.string.new_bot_switch_detail),
         icon = PiIcons.plus,
         onClick = onNewBot,
       ),
@@ -481,11 +479,11 @@ private fun PanelHeader(title: String, onClose: () -> Unit) {
     verticalAlignment = Alignment.CenterVertically,
   ) {
     Text(
-      "chat",
+      stringResource(R.string.panel_back),
       style = PiType.UiSmall,
       color = PiAccent,
       modifier = Modifier
-        .clickable(onClick = onClose)
+        .piPressable(onClick = onClose)
         .padding(top = PiSpace.x2, bottom = PiSpace.x2, end = PiSpace.x3),
     )
     Text(title, style = PiType.Ui, color = PiForeground, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -499,7 +497,7 @@ private fun SwitcherRow(row: BotRow, current: Boolean, onClick: () -> Unit) {
     Modifier
       .fillMaxWidth()
       .heightIn(min = PiSpace.Row)
-      .clickable(onClick = onClick)
+      .piPressable(onClick = onClick)
       .padding(horizontal = PiSpace.Screen),
     verticalAlignment = Alignment.CenterVertically,
   ) {
@@ -528,9 +526,9 @@ private fun SwitcherRow(row: BotRow, current: Boolean, onClick: () -> Unit) {
       }
     }
     when {
-      row.isWaiting -> StatusTag("NEEDS YOU", PiError, Modifier.padding(start = PiSpace.x2))
-      row.isWorking -> StatusTag("WORKING", PiAccent, Modifier.padding(start = PiSpace.x2))
-      current -> StatusTag("HERE", PiAccent, Modifier.padding(start = PiSpace.x2))
+      row.isWaiting -> StatusTag(stringResource(R.string.status_needs_you), PiError, Modifier.padding(start = PiSpace.x2))
+      row.isWorking -> StatusTag(stringResource(R.string.status_working), PiAccent, Modifier.padding(start = PiSpace.x2))
+      current -> StatusTag(stringResource(R.string.status_here), PiAccent, Modifier.padding(start = PiSpace.x2))
     }
   }
   PiRule()
@@ -558,41 +556,41 @@ private fun BotPanel(
   ) {
     PanelHeader(title = bot.name, onClose = onClose)
     Column(Modifier.padding(horizontal = PiSpace.Screen, vertical = PiSpace.x4)) {
-      Text(bot.role.ifBlank { "No job yet." }, style = PiType.BodySmall, color = PiForeground)
+      Text(bot.role.ifBlank { stringResource(R.string.no_job_yet) }, style = PiType.BodySmall, color = PiForeground)
       if (bot.instructions.isNotBlank()) {
         Spacer(Modifier.height(PiSpace.x3))
         Text(bot.instructions, style = PiType.Meta, color = PiSecondary)
       }
     }
     PiRule()
-    PanelRow(title = "Switch teammate", trailing = "", onClick = onSwitch)
+    PanelRow(title = stringResource(R.string.switch_teammate), trailing = "", onClick = onSwitch)
     PiRule()
-    PiLabel("MODEL", color = PiSecondary, modifier = Modifier.padding(start = PiSpace.Screen, top = PiSpace.x4, bottom = PiSpace.x1))
+    PiLabel(stringResource(R.string.model_label), color = PiSecondary, modifier = Modifier.padding(start = PiSpace.Screen, top = PiSpace.x4, bottom = PiSpace.x1))
     PanelRow(
-      title = bot.modelLine.ifBlank { "App default" },
-      trailing = "change",
+      title = bot.modelLine.ifBlank { stringResource(R.string.app_default) },
+      trailing = stringResource(R.string.change),
       onClick = onModel,
     )
     PiLabel(
-      "HOW MUCH IT MAY DO ALONE",
+      stringResource(R.string.approval_label),
       color = PiSecondary,
       modifier = Modifier.padding(start = PiSpace.Screen, top = PiSpace.x4, bottom = PiSpace.x1),
     )
     for (mode in ApprovalMode.entries) {
       val selected = bot.approvalMode == mode
       PanelRow(
-        title = mode.label,
-        trailing = if (selected) "on" else "",
+        title = stringResource(mode.labelRes),
+        trailing = if (selected) stringResource(R.string.on) else "",
         accent = selected,
         onClick = { onApproval(mode) },
       )
     }
     Spacer(Modifier.height(PiSpace.x4))
     PiRule()
-    PanelRow(title = "Edit job", trailing = "", onClick = onEdit)
-    PanelRow(title = "Hide from the team", trailing = "", danger = true, onClick = onHide)
+    PanelRow(title = stringResource(R.string.edit_job), trailing = "", onClick = onEdit)
+    PanelRow(title = stringResource(R.string.hide_from_team_full), trailing = "", danger = true, onClick = onHide)
     Text(
-      "Hiding keeps the chat and the folder. The bot leaves the team list.",
+      stringResource(R.string.hide_explanation),
       style = PiType.Meta,
       color = PiSecondary,
       modifier = Modifier.padding(horizontal = PiSpace.Screen, vertical = PiSpace.x2),
@@ -612,7 +610,7 @@ private fun PanelRow(
     Modifier
       .fillMaxWidth()
       .heightIn(min = PiSpace.Row)
-      .clickable(onClick = onClick)
+      .piPressable(onClick = onClick)
       .padding(horizontal = PiSpace.Screen),
     verticalAlignment = Alignment.CenterVertically,
   ) {

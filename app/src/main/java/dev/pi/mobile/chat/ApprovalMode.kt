@@ -1,5 +1,7 @@
 package dev.pi.mobile.chat
 
+import androidx.annotation.StringRes
+import dev.pi.mobile.R
 import java.util.Locale
 
 /**
@@ -9,15 +11,15 @@ import java.util.Locale
  * absent or unrecognised value must never read as "more asking" in one code path and "less asking"
  * in another.
  */
-enum class ApprovalMode(val wire: String, val label: String) {
+enum class ApprovalMode(val wire: String, @StringRes val labelRes: Int) {
   /** Ask before anything that is not a read. */
-  Ask("ask", "Ask first"),
+  Ask("ask", R.string.approval_ask_first),
 
   /** Hand over reads and edits; the shell still asks. */
-  Auto("auto", "Edits, not shell"),
+  Auto("auto", R.string.approval_auto),
 
   /** Run as the tool gate allows, without asking. */
-  Full("full", "Full access"),
+  Full("full", R.string.approval_full),
   ;
 
   companion object {

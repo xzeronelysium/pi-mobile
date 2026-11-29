@@ -34,4 +34,16 @@ object PiSpace {
   val RailWidth = 3.dp
   /** Bounded scroll area in a sheet or dialog body. */
   val SheetMax = 380.dp
+  /** A two-line contact or job row: [Row] plus [x3] of air, named so it cannot drift. */
+  val RowTall = 80.dp
+  /** The one column a screen title starts on, whatever leading glyph precedes it. */
+  val HeaderTitleInset = 80.dp
+  /** The widest a staged-file chip may grow before it truncates. */
+  val ChipMax = 180.dp
+  /**
+   * The widest a screen may stretch. The app is phone-only; this is a graceful floor, not an
+   * adaptive layout: on a phone it is a no-op, and in a wide window it keeps a readable measure
+   * and centred content instead of a 1000 dp line of prose.
+   */
+  val ContentMax = 560.dp
 }

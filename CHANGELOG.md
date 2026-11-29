@@ -1,8 +1,22 @@
 # Changelog
 
-Notable changes to Pi for Android are documented here. Entries are grouped by release; dates use `YYYY-MM-DD`.
+Notable changes to pi-bot are documented here. Entries are grouped by release; dates use `YYYY-MM-DD`.
 
 ## Unreleased
+
+- Rebuilt the UI around one visual system: a single palette, type scale and spacing scale in
+  `theme/`, shared components in `theme/Components.kt` (`PiScreenFrame`, `PiSheetHandle`,
+  `PiEmptyState`, `PiInlineError`, `PiLiveRule`, `piPressable`), one sheet handle, one press
+  treatment, and 56 dp targets with non-colour selected states across every screen.
+- Renamed the product to **pi-bot** and replaced the supplied mark with `pi_bot_mark.xml`
+  (monochrome in-app, gold launcher, white notification silhouette). Regenerated every
+  `docs/images/*` capture from the current build.
+- Localised all UI text into `res/values/strings.xml` (250 strings + 1 plural) with `@StringRes`
+  for enum and back labels. The `checkDesign` Gradle task enforces the visual invariant with one
+  automated check in place of prose design docs.
+- Production cleanup: removed unused imports and resources, duplicate component definitions, dead
+  tokens and a redundant `LiveRule` alias; switched boxed state to primitive state; added proper
+  plurals; zero lint errors. Verified with 586 unit tests, lint, compile and assemble.
 
 - Refactored the always-on and jobs layer for a smaller, single-source surface. The runtime has one
   construction path and its ready/busy state is derived instead of mirrored; the activity, the

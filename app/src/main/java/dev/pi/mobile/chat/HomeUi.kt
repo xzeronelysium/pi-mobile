@@ -1,8 +1,8 @@
 package dev.pi.mobile.chat
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -32,22 +31,26 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import dev.pi.mobile.AppVersion
 import dev.pi.mobile.PiIcons
 import dev.pi.mobile.theme.PiAccent
-import dev.pi.mobile.theme.PiBackground
 import dev.pi.mobile.theme.PiError
 import dev.pi.mobile.theme.PiForeground
+import dev.pi.mobile.theme.PiEmptyState
 import dev.pi.mobile.theme.PiGeometry
 import dev.pi.mobile.theme.PiHairline
 import dev.pi.mobile.theme.PiMuted
 import dev.pi.mobile.theme.PiRule
+import dev.pi.mobile.theme.PiScreenFrame
+import dev.pi.mobile.theme.PiLiveRule
 import dev.pi.mobile.theme.PiSecondary
 import dev.pi.mobile.theme.PiSpace
 import dev.pi.mobile.theme.PiSurface
 import dev.pi.mobile.theme.PiType
+import dev.pi.mobile.theme.piPressable
+import androidx.compose.ui.res.stringResource
+import dev.pi.mobile.R
 
 /**
  * The front of the app: the team, in the same language as the chat it opens.
@@ -87,31 +90,27 @@ internal fun BotsHome(
     else -> null
   }
   var moreOpen by remember { mutableStateOf(false) }
-  Column(
-    Modifier
-      .fillMaxSize()
-      .background(PiBackground),
-  ) {
+  // The chat's MORE sheet already owns Back; the home sheet must behave the same way instead of
+  // letting the system back gesture leave the app.
+  BackHandler(enabled = moreOpen) { moreOpen = false }
+  PiScreenFrame {
+  Column(Modifier.fillMaxSize()) {
     HomeMasthead(status = statusColor)
     // One rule, one place: live while the runtime starts or any teammate is working.
-    LiveRule(live = !ready || rows.any { it.isWorking })
+    PiLiveRule(live = !ready || rows.any { it.isWorking })
     if (jobsLine != null) {
       JobsBand(line = jobsLine, onClick = onOpenJobs)
     }
     LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
       if (rows.isEmpty()) {
         item(key = "no-bots") {
-          Column(
-            Modifier
-              .fillMaxWidth()
-              .padding(start = PiSpace.Screen, end = PiSpace.Screen, top = PiSpace.x16),
-            horizontalAlignment = Alignment.CenterHorizontally,
-          ) {
-            // The masthead above is the one mark on this screen; an empty room adds words only.
-            Text("No teammates yet", style = PiType.QuietDisplay, color = PiForeground)
-            Spacer(Modifier.height(PiSpace.x2))
-            Text("Open MORE to create one.", style = PiType.BodySmall, color = PiSecondary)
-          }
+          PiEmptyState(
+            headline = stringResource(R.string.empty_roster_headline),
+            detail = stringResource(R.string.empty_roster_detail),
+            actionLabel = stringResource(R.string.new_bot),
+            onAction = onNewBot,
+            modifier = Modifier.padding(start = PiSpace.Screen, end = PiSpace.Screen, top = PiSpace.x16),
+          )
         }
       } else {
         items(rows.size, key = { rows[it].id }) { index ->
@@ -126,34 +125,31 @@ internal fun BotsHome(
       onMore = { moreOpen = true },
     )
   }
+  }
   if (moreOpen) {
     PiMoreSheet(
-      title = "TEAM",
+      title = stringResource(R.string.tab_team),
       actions = listOf(
-        ChatAction("New bot", "A teammate with its own job and chat", PiIcons.plus) {
+        ChatAction(stringResource(R.string.new_bot), stringResource(R.string.new_bot_detail), PiIcons.plus) {
           onNewBot()
           moreOpen = false
         },
-        ChatAction("Jobs", "What the team does on a clock", PiIcons.history) {
+        ChatAction(stringResource(R.string.jobs), stringResource(R.string.jobs_detail), PiIcons.history) {
           onOpenJobs()
           moreOpen = false
         },
-        ChatAction("Model", "What new bots answer with", PiIcons.settings) {
+        ChatAction(stringResource(R.string.model), stringResource(R.string.model_home_detail), PiIcons.model) {
           onOpenModels()
           moreOpen = false
         },
-        ChatAction("Jobs", "What the team does on a clock", PiIcons.history) {
-          onOpenJobs()
-          moreOpen = false
-        },
-        ChatAction("Settings", "Providers, workspace and tools", PiIcons.history) {
+        ChatAction(stringResource(R.string.settings), stringResource(R.string.settings_detail), PiIcons.settings) {
           onOpenSettings()
           moreOpen = false
         },
       ),
       footnote = piFootnote(
         headline = summary,
-        state = if (ready) "READY" else "STARTING",
+        state = if (ready) stringResource(R.string.state_ready) else stringResource(R.string.state_starting),
         workspace = workspaceLabel,
         version = AppVersion.of(LocalContext.current),
       ),
@@ -197,8 +193,8 @@ private fun ContactRow(row: BotRow, onOpen: () -> Unit) {
   Row(
     Modifier
       .fillMaxWidth()
-      .heightIn(min = PiSpace.Row + PiSpace.x3)
-      .clickable(role = Role.Button) { onOpen() }
+      .heightIn(min = PiSpace.RowTall)
+      .piPressable(onClick = onOpen)
       .padding(horizontal = PiSpace.Screen),
     verticalAlignment = Alignment.CenterVertically,
   ) {
@@ -228,8 +224,8 @@ private fun ContactRow(row: BotRow, onOpen: () -> Unit) {
       }
     }
     when {
-      row.isWaiting -> StatusTag("NEEDS YOU", PiError, Modifier.padding(start = PiSpace.x2))
-      row.isWorking -> StatusTag("WORKING", PiAccent, Modifier.padding(start = PiSpace.x2))
+      row.isWaiting -> StatusTag(stringResource(R.string.status_needs_you), PiError, Modifier.padding(start = PiSpace.x2))
+      row.isWorking -> StatusTag(stringResource(R.string.status_working), PiAccent, Modifier.padding(start = PiSpace.x2))
     }
     Icon(
       painter = painterResource(PiIcons.chevron),

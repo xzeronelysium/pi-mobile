@@ -24,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -33,15 +34,20 @@ import dev.pi.mobile.jobs.JobStatus
 import dev.pi.mobile.jobs.PiJob
 import dev.pi.mobile.theme.PiAccent
 import dev.pi.mobile.theme.PiBackground
+import dev.pi.mobile.theme.PiEmptyState
 import dev.pi.mobile.theme.PiForeground
 import dev.pi.mobile.theme.PiGeometry
+import dev.pi.mobile.theme.PiIconButton
 import dev.pi.mobile.theme.PiLabel
 import dev.pi.mobile.theme.PiMuted
 import dev.pi.mobile.theme.PiRule
+import dev.pi.mobile.theme.PiScreenFrame
 import dev.pi.mobile.theme.PiSecondary
 import dev.pi.mobile.theme.PiSpace
 import dev.pi.mobile.theme.PiType
-import dev.pi.mobile.theme.PiIconButton
+import dev.pi.mobile.theme.piPressable
+import androidx.compose.ui.res.stringResource
+import dev.pi.mobile.R
 
 /**
  * The Jobs screen: what the team does on a clock.
@@ -64,7 +70,8 @@ internal fun JobsScreen(
   onToggleJob: (PiJob, Boolean) -> Unit,
   onBatterySettings: () -> Unit,
 ) {
-  Column(Modifier.fillMaxSize().background(PiBackground)) {
+  PiScreenFrame {
+  Column(Modifier.fillMaxSize()) {
     JobsHeader(onBack)
     PiRule()
     LazyColumn(Modifier.fillMaxWidth().weight(1f).navigationBarsPadding()) {
@@ -78,24 +85,20 @@ internal fun JobsScreen(
       }
       item(key = "scheduled-label") {
         PiLabel(
-          "SCHEDULED",
+          stringResource(R.string.scheduled),
           color = PiSecondary,
           modifier = Modifier.padding(start = PiSpace.Screen, top = PiSpace.x4, bottom = PiSpace.x2),
         )
       }
       if (jobs.isEmpty()) {
         item(key = "no-jobs") {
-          Column(
-            Modifier.fillMaxWidth().padding(horizontal = PiSpace.Screen, vertical = PiSpace.x2),
-          ) {
-            Text("No jobs yet", style = PiType.Ui, color = PiForeground)
-            Spacer(Modifier.height(PiSpace.x1))
-            Text(
-              "A job gives a teammate something to do on a schedule — a morning brief, a watch on a folder, a check you would otherwise forget. It runs with that bot's own instructions and approval level.",
-              style = PiType.Meta,
-              color = PiSecondary,
-            )
-          }
+          PiEmptyState(
+            headline = stringResource(R.string.no_jobs),
+            detail = stringResource(R.string.no_jobs_detail),
+            actionLabel = stringResource(R.string.new_job),
+            onAction = onNewJob,
+            modifier = Modifier.padding(horizontal = PiSpace.Screen, vertical = PiSpace.x4),
+          )
         }
       } else {
         items(jobs.size, key = { jobs[it].id }) { index ->
@@ -109,26 +112,29 @@ internal fun JobsScreen(
           )
         }
       }
-      item(key = "new-job") {
-        Row(
-          Modifier
-            .fillMaxWidth()
-            .heightIn(min = PiSpace.Row)
-            .clickable(role = Role.Button, onClick = onNewJob)
-            .padding(horizontal = PiSpace.Screen),
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Icon(
-            painter = painterResource(PiIcons.plus),
-            contentDescription = null,
-            tint = PiAccent,
-            modifier = Modifier.size(PiGeometry.IconMd),
-          )
-          Spacer(Modifier.width(PiSpace.x2))
-          Text("New job", style = PiType.UiSmall, color = PiAccent)
+      if (jobs.isNotEmpty()) {
+        item(key = "new-job") {
+          Row(
+            Modifier
+              .fillMaxWidth()
+              .heightIn(min = PiSpace.Row)
+              .piPressable(onClick = onNewJob)
+              .padding(horizontal = PiSpace.Screen),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Icon(
+              painter = painterResource(PiIcons.plus),
+              contentDescription = null,
+              tint = PiAccent,
+              modifier = Modifier.size(PiGeometry.IconMd),
+            )
+            Spacer(Modifier.width(PiSpace.x2))
+            Text(stringResource(R.string.new_job), style = PiType.UiSmall, color = PiAccent)
+          }
         }
       }
     }
+  }
   }
 }
 
@@ -147,12 +153,17 @@ private fun JobsHeader(onBack: () -> Unit) {
   ) {
     PiIconButton(
       onClick = onBack,
-      contentDescription = "Back to the team",
+      contentDescription = stringResource(R.string.back_to_team),
       glyph = painterResource(PiIcons.back),
     )
-    Column(Modifier.weight(1f)) {
-      Text("Jobs", style = PiType.Header, color = PiForeground)
-      Text("What the team does on a clock", style = PiType.Meta, color = PiSecondary)
+    // One title column: the back target plus this gap lands on HeaderTitleInset, matching chat.
+    Column(
+      Modifier
+        .weight(1f)
+        .padding(start = PiSpace.HeaderTitleInset - PiSpace.x1 - PiSpace.Touch),
+    ) {
+      Text(stringResource(R.string.jobs), style = PiType.Header, color = PiForeground)
+      Text(stringResource(R.string.jobs_detail), style = PiType.Meta, color = PiSecondary)
     }
   }
 }
@@ -168,18 +179,18 @@ private fun AlwaysOnBlock(
   Column(
     Modifier
       .fillMaxWidth()
-      .clickable(role = Role.Switch) { onToggle(!enabled) }
+      .piPressable(onClick = { onToggle(!enabled) }, role = Role.Switch)
       .padding(horizontal = PiSpace.Screen, vertical = PiSpace.x3),
   ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
       Column(Modifier.weight(1f)) {
-        Text("Stay on with the phone", style = PiType.Ui, color = PiForeground)
+        Text(stringResource(R.string.stay_on), style = PiType.Ui, color = PiForeground)
         Spacer(Modifier.height(PiSpace.x1))
         Text(
           if (enabled) {
-            "Pi keeps the runtime running after you leave the app, so a due job fires with the screen off."
+            stringResource(R.string.stay_on_on)
           } else {
-            "Off: jobs only run from Run now while the app is open."
+            stringResource(R.string.stay_on_off)
           },
           style = PiType.Meta,
           color = PiSecondary,
@@ -187,7 +198,7 @@ private fun AlwaysOnBlock(
       }
       Spacer(Modifier.width(PiSpace.x2))
       Text(
-        if (enabled) "ON" else "OFF",
+        if (enabled) stringResource(R.string.on_upper) else stringResource(R.string.off_upper),
         style = PiType.Label,
         color = if (enabled) PiAccent else PiMuted,
       )
@@ -195,7 +206,7 @@ private fun AlwaysOnBlock(
     if (enabled && !batteryExempt) {
       Spacer(Modifier.height(PiSpace.x2))
       Text(
-        "Android may delay background work. Allow Pi to ignore battery optimisation →",
+        stringResource(R.string.battery_hint),
         style = PiType.Meta,
         color = PiAccent,
         modifier = Modifier.clickable(onClick = onBatterySettings),
@@ -216,8 +227,8 @@ private fun JobRow(
   Row(
     Modifier
       .fillMaxWidth()
-      .heightIn(min = PiSpace.Row + PiSpace.x3)
-      .clickable(role = Role.Button, onClick = onOpen)
+      .heightIn(min = PiSpace.RowTall)
+      .piPressable(onClick = onOpen)
       .padding(start = PiSpace.Screen, end = PiSpace.x1),
     verticalAlignment = Alignment.CenterVertically,
   ) {
@@ -232,7 +243,7 @@ private fun JobRow(
         overflow = TextOverflow.Ellipsis,
       )
       Text(
-        listOf(botName.ifBlank { "No bot" }, JobSchedule.describe(job)).joinToString(" · "),
+        listOf(botName.ifBlank { stringResource(R.string.no_bot) }, JobSchedule.describe(job)).joinToString(" · "),
         style = PiType.Meta,
         color = PiSecondary,
         maxLines = 1,
@@ -247,7 +258,7 @@ private fun JobRow(
       contentAlignment = Alignment.Center,
     ) {
       Text(
-        if (job.enabled) "ON" else "OFF",
+        if (job.enabled) stringResource(R.string.on_upper) else stringResource(R.string.off_upper),
         style = PiType.Label,
         color = if (job.enabled) PiAccent else PiMuted,
       )
@@ -283,11 +294,11 @@ internal fun JobsBand(line: String, onClick: () -> Unit) {
       Modifier
         .fillMaxWidth()
         .heightIn(min = PiSpace.Touch)
-        .clickable(role = Role.Button, onClick = onClick)
+        .piPressable(onClick = onClick)
         .padding(horizontal = PiSpace.Screen),
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      PiLabel("JOBS", color = PiMuted)
+      PiLabel(stringResource(R.string.jobs_label), color = PiMuted)
       Spacer(Modifier.width(PiSpace.x2))
       Text(line, style = PiType.Meta, color = PiSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
       Spacer(Modifier.weight(1f))
@@ -295,7 +306,8 @@ internal fun JobsBand(line: String, onClick: () -> Unit) {
         painter = painterResource(PiIcons.chevron),
         contentDescription = null,
         tint = PiMuted,
-        modifier = Modifier.size(PiGeometry.IconSm),
+        // The base glyph points up; +90° makes it point into the route, like every other row.
+        modifier = Modifier.size(PiGeometry.IconSm).rotate(90f),
       )
     }
     PiRule()

@@ -16,16 +16,23 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import dev.pi.mobile.theme.PiAccent
 import dev.pi.mobile.theme.PiDialog
 import dev.pi.mobile.theme.PiError
 import dev.pi.mobile.theme.PiForeground
+import dev.pi.mobile.theme.PiInlineError
 import dev.pi.mobile.theme.PiMuted
 import dev.pi.mobile.theme.PiRule
 import dev.pi.mobile.theme.PiSecondary
 import dev.pi.mobile.theme.PiSpace
 import dev.pi.mobile.theme.PiTextField
 import dev.pi.mobile.theme.PiType
+import dev.pi.mobile.theme.piPressable
+import androidx.compose.ui.res.stringResource
+import dev.pi.mobile.R
 
 /**
  * The job editor. Same chrome as the bot dialog, because it is the same kind of decision: a
@@ -58,74 +65,89 @@ internal fun JobDialog(
     onDismissRequest = onDismiss,
     title = JobDialogReducer.title(state),
     text = {
+      val selectedState = stringResource(R.string.state_selected)
+      val notSelectedState = stringResource(R.string.state_not_selected)
       Column(
         Modifier
           .heightIn(max = PiSpace.SheetMax)
           .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(PiSpace.x2),
       ) {
-        PiTextField(label = "Name", value = draft.name, onValueChange = onName)
+        PiTextField(label = stringResource(R.string.name), value = draft.name, onValueChange = onName)
         PiTextField(
-          label = "What to say to the bot",
+          label = stringResource(R.string.job_prompt),
           value = draft.prompt,
           singleLine = false,
           onValueChange = onPrompt,
         )
         PiRule()
-        Text("Who runs it", style = PiType.Meta, color = PiSecondary)
+        Text(stringResource(R.string.job_who), style = PiType.Meta, color = PiSecondary)
         Row(
           Modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState()),
         ) {
           for (bot in bots) {
+            val selected = draft.botId == bot.id
             Text(
-              bot.name,
+              if (selected) stringResource(R.string.bracketed, bot.name) else bot.name,
               style = PiType.UiSmall,
-              color = if (draft.botId == bot.id) PiAccent else PiSecondary,
+              color = if (selected) PiAccent else PiSecondary,
               modifier = Modifier
-                .clickable { onBot(bot.id) }
+                .heightIn(min = PiSpace.Touch)
+                .semantics {
+                  this.selected = selected
+                  stateDescription = if (selected) selectedState else notSelectedState
+                }
+                .piPressable(onClick = { onBot(bot.id) }, role = Role.RadioButton)
                 .padding(end = PiSpace.x4, top = PiSpace.x1, bottom = PiSpace.x1),
             )
           }
           if (bots.isEmpty()) {
-            Text("Create a bot first.", style = PiType.Meta, color = PiError)
+            Text(stringResource(R.string.create_bot_first), style = PiType.Meta, color = PiError)
           }
         }
         PiRule()
-        Text("When", style = PiType.Meta, color = PiSecondary)
+        Text(stringResource(R.string.job_when), style = PiType.Meta, color = PiSecondary)
         Row(verticalAlignment = Alignment.CenterVertically) {
           for (kind in JobKind.entries) {
+            val selected = draft.kind == kind
+            val label = if (kind == JobKind.Daily) stringResource(R.string.daily) else stringResource(R.string.every)
             Text(
-              if (kind == JobKind.Daily) "Daily" else "Every",
+              if (selected) stringResource(R.string.bracketed, label) else label,
               style = PiType.UiSmall,
-              color = if (draft.kind == kind) PiAccent else PiSecondary,
+              color = if (selected) PiAccent else PiSecondary,
               modifier = Modifier
-                .clickable { onKind(kind) }
+                .heightIn(min = PiSpace.Touch)
+                .semantics {
+                  this.selected = selected
+                  stateDescription = if (selected) selectedState else notSelectedState
+                }
+                .piPressable(onClick = { onKind(kind) }, role = Role.RadioButton)
                 .padding(end = PiSpace.x4, top = PiSpace.x1, bottom = PiSpace.x1),
             )
           }
         }
         if (draft.kind == JobKind.Daily) {
           PiTextField(
-            label = "Time · 24-hour HH:mm",
+            label = stringResource(R.string.time_hint),
             value = draft.timeText,
             onValueChange = onTime,
           )
         } else {
           PiTextField(
-            label = "Minutes between runs",
+            label = stringResource(R.string.minutes_between),
             value = draft.everyText,
             onValueChange = onEvery,
           )
         }
         if (error != null) {
-          Text(error, style = PiType.Meta, color = PiError)
+          PiInlineError(error)
         } else {
           Text(JobDialogReducer.preview(state), style = PiType.Meta, color = PiSecondary)
         }
         Text(
-          if (draft.enabled) "Enabled · tap to pause" else "Paused · tap to enable",
+          if (draft.enabled) stringResource(R.string.enabled_pause) else stringResource(R.string.paused_enable),
           style = PiType.UiSmall,
           color = if (draft.enabled) PiAccent else PiMuted,
           modifier = Modifier
@@ -137,19 +159,29 @@ internal fun JobDialog(
     confirmButton = {
       Row {
         if (draft.isEditing) {
-          TextButton(onClick = onRun) { Text("Run now", color = PiAccent) }
+          TextButton(onClick = onRun, modifier = Modifier.heightIn(min = PiSpace.Touch)) {
+            Text(stringResource(R.string.run_now), color = PiAccent)
+          }
         }
-        TextButton(enabled = JobDialogReducer.canSave(state), onClick = onSave) {
-          Text("Save", color = PiForeground)
+        TextButton(
+          enabled = JobDialogReducer.canSave(state),
+          onClick = onSave,
+          modifier = Modifier.heightIn(min = PiSpace.Touch),
+        ) {
+          Text(stringResource(R.string.save), color = PiForeground)
         }
       }
     },
     dismissButton = {
       Row {
         if (draft.isEditing) {
-          TextButton(onClick = onDelete) { Text("Delete", color = PiError) }
+          TextButton(onClick = onDelete, modifier = Modifier.heightIn(min = PiSpace.Touch)) {
+            Text(stringResource(R.string.delete), color = PiError)
+          }
         }
-        TextButton(onClick = onDismiss) { Text("Cancel", color = PiSecondary) }
+        TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = PiSpace.Touch)) {
+          Text(stringResource(R.string.cancel), color = PiSecondary)
+        }
       }
     },
   )

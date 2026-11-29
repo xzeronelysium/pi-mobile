@@ -1,15 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- pi-bot launcher mark: the same pi glyph + antenna LEDs as pi_bot_mark.xml, scaled into the
+     adaptive-icon safe zone (centre 54,54; radius ~36) and drawn in the accent gold. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
     <path
-        android:fillColor="#F09082"
-        android:pathData="M20,20 H73 V55 H55 V38 H20 Z" />
+        android:fillColor="#00000000"
+        android:strokeColor="#C8A96A"
+        android:strokeWidth="4.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M32,52 H76 M44,52 V80 M64,52 V80 M38,36 V48 M70,36 V48" />
     <path
-        android:fillColor="#4D9ABF"
-        android:pathData="M20,38 H38 V55 H55 V73 H38 V90 H20 Z" />
-    <path
-        android:fillColor="#F1BE58"
-        android:pathData="M73,55 H90 V90 H73 Z" />
+        android:fillColor="#C8A96A"
+        android:pathData="M34,30 H42 V36 H34 Z M66,30 H74 V36 H66 Z" />
 </vector>

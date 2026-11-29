@@ -9,6 +9,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
@@ -110,7 +111,7 @@ class MainActivity : ComponentActivity() {
   internal var noticeDialog by mutableStateOf<String?>(null)
 
   /** Bumped on every content change so the transcript's sticky auto-follow re-triggers. */
-  internal var transcriptFollowEpoch by mutableStateOf(0L)
+  internal var transcriptFollowEpoch by mutableLongStateOf(0L)
 
   /** The composer's staged general files, in chip order. */
   internal var attachments by mutableStateOf<List<PendingAttachment>>(emptyList())
@@ -158,7 +159,7 @@ class MainActivity : ComponentActivity() {
       // draw the current line now that the person can see it.
       PiService.refresh(this)
     } else {
-      noticeDialog = "Notifications are off, so Pi's ongoing status and job cards stay hidden. Scheduled jobs still run."
+      noticeDialog = getString(R.string.notice_notifications_off)
     }
   }
 
@@ -178,7 +179,7 @@ class MainActivity : ComponentActivity() {
     val persisted = runCatching { contentResolver.takePersistableUriPermission(uri, flags) }.isSuccess
     val docId = runCatching { DocumentsContract.getTreeDocumentId(uri) }.getOrNull()
     if (docId == null) {
-      noticeDialog = "Could not read the picked folder."
+      noticeDialog = getString(R.string.notice_folder_unreadable)
       return@registerForActivityResult
     }
     val label = docId.substringAfterLast(':').substringAfterLast('/').ifBlank { "folder" }
@@ -187,15 +188,13 @@ class MainActivity : ComponentActivity() {
         // `startRuntime` resolves and installs the new workspace; assigning it here would make the
         // reset delete staged chips against the new directory instead of the one they live in.
         noticeDialog = when {
-          !persisted ->
-            "Folder bound for this session only: Android refused the persistent grant, so it will not survive a restart."
-          resolved.kind == WorkspaceBinding.Kind.SAF_MIRROR ->
-            "Folder bound as an app-private mirror (no stable path). Enable all files access to use primary storage paths directly."
-          else -> "Workspace: ${resolved.root.path}"
+          !persisted -> getString(R.string.notice_folder_bound_session)
+          resolved.kind == WorkspaceBinding.Kind.SAF_MIRROR -> getString(R.string.notice_folder_mirror)
+          else -> getString(R.string.notice_workspace, resolved.root.path)
         }
         startRuntime()
       },
-      onFailure = { error -> noticeDialog = error.message ?: "Could not bind folder" },
+      onFailure = { error -> noticeDialog = error.message ?: getString(R.string.notice_could_not_bind) },
     )
   }
 
@@ -275,7 +274,7 @@ class MainActivity : ComponentActivity() {
    * The generation of the login whose callbacks the UI is still waiting on. Captured from the
    * state `startSignIn` returns; a callback carrying anything else belongs to an abandoned flow.
    */
-  internal var authGeneration by mutableStateOf(0L)
+  internal var authGeneration by mutableLongStateOf(0L)
 
   /**
    * The OAuth browser hand-off. A notice carrying a sign-in URL (or a device verification page)
@@ -323,7 +322,7 @@ class MainActivity : ComponentActivity() {
               onRestore = ::restoreBot,
             )
             noticeDialog?.let { message ->
-              NoticeDialog("Notice", message) { noticeDialog = null }
+              NoticeDialog(getString(R.string.notice), message) { noticeDialog = null }
             }
           }
           HomeScreen.Chat -> {

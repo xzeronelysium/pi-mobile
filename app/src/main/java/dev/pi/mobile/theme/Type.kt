@@ -9,9 +9,11 @@ import androidx.compose.ui.unit.sp
 /**
  * Two families with two jobs.
  *
- * Sans is the chrome: titles, rows, buttons, sheet labels. Mono is the machine's voice: transcript
- * prose, composer text, code, model ids, counts. System families only — no downloaded fonts, so the
- * APK and the offline story stay intact.
+ * Sans is the chrome: titles, rows, buttons, sheet labels — and now prose, via [PiType.Prose].
+ * Mono is the machine's voice: composer text, code, model ids, counts, metadata. A long sentence
+ * in a monospace face measures ~22 characters on a phone; prose earns a proportional face so the
+ * transcript can be read, not just decoded. System families only — no downloaded fonts, so the APK
+ * and the offline story stay intact.
  */
 val Sans = FontFamily.SansSerif
 val Mono = FontFamily.Monospace
@@ -68,14 +70,19 @@ val Typography = Typography(
 object PiType {
   /** The quiet voice of an empty screen: large, light, unhurried. */
   val QuietDisplay = sans(28, FontWeight.Light, 38, -0.2f)
-  val Title = sans(24, FontWeight.SemiBold, 32, -0.3f)
   val Header = sans(18, FontWeight.Medium, 24, -0.1f)
   val Ui = sans(15, FontWeight.Medium, 21)
   val UiSmall = sans(14, FontWeight.Normal, 20)
   val Body = mono(16, FontWeight.Normal, 26)
   val BodySmall = mono(15, FontWeight.Normal, 24)
+  /** Mono emphasis for a short machine value that must stand out (a device code, an id). */
+  val BodyStrong = mono(15, FontWeight.SemiBold, 24)
+  /** Proportional prose: transcript sentences, user turns, assistant paragraphs. */
+  val Prose = sans(16, FontWeight.Normal, 23)
   val Meta = mono(13, FontWeight.Normal, 19)
   val Micro = mono(12, FontWeight.Normal, 17)
+  /** A micro-label that must outrank its neighbours, without an ad-hoc weight override. */
+  val MicroStrong = mono(12, FontWeight.SemiBold, 17)
   val Label = mono(12, FontWeight.Medium, 17, 1.4f)
   val Code = mono(13, FontWeight.Normal, 19)
   /** The line under a header/nav glyph; never used for a sentence. */

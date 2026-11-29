@@ -2,7 +2,6 @@ package dev.pi.mobile.backend
 
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
-import org.json.JSONArray
 import org.json.JSONObject
 import java.io.Closeable
 import java.io.File

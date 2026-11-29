@@ -38,11 +38,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import dev.pi.mobile.backend.WorkspaceBinding
 import dev.pi.mobile.chat.ChatModelOption
 import dev.pi.mobile.chat.DurableEvent
@@ -52,6 +50,7 @@ import dev.pi.mobile.chat.PickerProviderGroup
 import dev.pi.mobile.chat.SettingsUiReducer
 import dev.pi.mobile.chat.SettingsUiState
 import dev.pi.mobile.chat.SignInSessionState
+import dev.pi.mobile.theme.PiGeometry
 import dev.pi.mobile.theme.PiIconButton
 import dev.pi.mobile.theme.PiRule
 import dev.pi.mobile.theme.PiSpace
@@ -87,8 +86,8 @@ internal fun SettingsIndexSheet(
           contentDescription = "Close settings",
           glyph = painterResource(PiIcons.close),
           tint = PiSecondary,
-          target = 44.dp,
-          glyphSize = 18.dp,
+          target = PiSpace.Touch,
+          glyphSize = PiGeometry.Icon,
         )
       },
     )
@@ -96,9 +95,9 @@ internal fun SettingsIndexSheet(
     SettingsIndexRow("Thinking effort", effort, onEffort)
     SettingsIndexRow("Workspace", workspaceLabel.ifBlank { "app private" }, onWorkspace)
     SettingsIndexRow("Integrations", "Templates · Extensions · MCP · Operations", onResources)
-    Spacer(Modifier.height(28.dp))
+    Spacer(Modifier.height(PiSpace.x6))
     Row(verticalAlignment = Alignment.CenterVertically) {
-      Box(Modifier.size(5.dp).background(if (runtimeReady) PiAccent else PiSecondary))
+      Box(Modifier.size(PiGeometry.DotSm).background(if (runtimeReady) PiAccent else PiSecondary))
       Spacer(Modifier.width(PiSpace.x2))
       Text(
         if (runtimeReady) "Runtime ready · this session" else "Starting runtime…",
@@ -114,9 +113,9 @@ private fun SettingsIndexRow(title: String, value: String, onClick: () -> Unit) 
   Row(
     Modifier
       .fillMaxWidth()
-      .heightIn(min = 58.dp)
+      .heightIn(min = PiSpace.Header)
       .clickable(onClick = onClick)
-      .padding(vertical = 10.dp),
+      .padding(vertical = PiSpace.x2),
     verticalAlignment = Alignment.CenterVertically,
   ) {
     Column(Modifier.weight(1f)) {
@@ -127,7 +126,7 @@ private fun SettingsIndexRow(title: String, value: String, onClick: () -> Unit) 
         color = PiSecondary,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.padding(top = 2.dp),
+        modifier = Modifier.padding(top = PiGeometry.Rule),
       )
     }
     Icon(
@@ -135,7 +134,7 @@ private fun SettingsIndexRow(title: String, value: String, onClick: () -> Unit) 
       contentDescription = null,
       tint = PiMuted,
       // The base glyph points up; +90° opens to the right, into the detail.
-      modifier = Modifier.size(16.dp).rotate(90f),
+      modifier = Modifier.size(PiGeometry.IconMd).rotate(90f),
     )
   }
   PiRule()
@@ -236,7 +235,7 @@ internal fun ModelSheet(
   }
   // Reset for a user filter change, not for catalog refreshes or visibility toggles.
   LaunchedEffect(query, editingProvider) { listState.scrollToItem(0) }
-  Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 20.dp)) {
+  Column(Modifier.fillMaxSize().imePadding().padding(horizontal = PiSpace.Screen)) {
     SheetTitle(
       "Model",
       trailing = {
@@ -246,11 +245,11 @@ internal fun ModelSheet(
           glyph = painterResource(PiIcons.plus),
           tint = PiForeground,
           target = PiSpace.TouchMin,
-          glyphSize = 16.dp,
+          glyphSize = PiGeometry.IconMd,
         )
       },
     )
-    FlatField(query, onQuery, "Search models")
+    FlatField(query, onQuery, placeholder = "Search models")
     LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth()) {
       if (groups.isEmpty()) {
         item(key = "empty") {
@@ -270,7 +269,7 @@ internal fun ModelSheet(
       for (group in matching) {
         val editing = editingProvider == group.provider
         item(key = "provider:${group.provider}") {
-          Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+          Row(Modifier.fillMaxWidth().padding(top = PiSpace.x2, bottom = PiSpace.Hairline), verticalAlignment = Alignment.CenterVertically) {
             Text(group.providerName, style = PiType.Ui, color = PiSecondary, modifier = Modifier.weight(1f))
             Box(
               Modifier.heightIn(min = PiSpace.TouchMin)
@@ -285,7 +284,7 @@ internal fun ModelSheet(
           PiRule()
           if (editing) {
             Text("Checked models stay in this list", style = PiType.Meta, color = PiSecondary)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(PiSpace.x3)) {
               ActionRow("hide all", modifier = Modifier.weight(1f)) { onHideAll(group.provider) }
               ActionRow("show all", modifier = Modifier.weight(1f)) { onShowAll(group.provider) }
             }
@@ -304,7 +303,7 @@ internal fun ModelSheet(
           }
         }
       }
-      item(key = "bottom-space") { Spacer(Modifier.height(20.dp)) }
+      item(key = "bottom-space") { Spacer(Modifier.height(PiSpace.x4)) }
     }
   }
 }
@@ -323,7 +322,7 @@ private fun ModelChoice(option: ChatModelOption, selected: Boolean, onClick: () 
     Box(
       Modifier
         .width(PiSpace.Rail)
-        .height(26.dp)
+        .height(PiGeometry.Rail)
         .background(if (selected) PiAccent else androidx.compose.ui.graphics.Color.Transparent),
     )
     Spacer(Modifier.width(PiSpace.x3))
@@ -337,7 +336,7 @@ private fun ModelChoice(option: ChatModelOption, selected: Boolean, onClick: () 
         painter = painterResource(PiIcons.check),
         contentDescription = null,
         tint = PiAccent,
-        modifier = Modifier.size(14.dp),
+        modifier = Modifier.size(PiGeometry.IconSm),
       )
     }
   }
@@ -347,14 +346,14 @@ private fun ModelChoice(option: ChatModelOption, selected: Boolean, onClick: () 
 @Composable
 private fun ModelVisibilityRow(option: ChatModelOption, shown: Boolean, onToggle: () -> Unit) {
   Row(
-    Modifier.fillMaxWidth().heightIn(min = 40.dp)
+    Modifier.fillMaxWidth().heightIn(min = PiGeometry.Row)
       .clickable(role = Role.Checkbox, onClickLabel = if (shown) "Hide from picker" else "Show in picker", onClick = onToggle)
       .semantics { stateDescription = if (shown) "Shown in picker" else "Hidden from picker" }
-      .padding(vertical = 4.dp),
+      .padding(vertical = PiSpace.Hairline),
     verticalAlignment = Alignment.CenterVertically,
   ) {
     Box(
-      Modifier.size(14.dp).border(1.dp, if (shown) PiAccent else PiMuted),
+      Modifier.size(PiGeometry.IconSm).border(PiSpace.Hairline, if (shown) PiAccent else PiMuted),
       contentAlignment = Alignment.Center,
     ) {
       if (shown) {
@@ -362,7 +361,7 @@ private fun ModelVisibilityRow(option: ChatModelOption, shown: Boolean, onToggle
           painter = painterResource(PiIcons.check),
           contentDescription = null,
           tint = PiAccent,
-          modifier = Modifier.size(12.dp),
+          modifier = Modifier.size(PiGeometry.IconMd),
         )
       }
     }
@@ -436,14 +435,14 @@ internal fun ConnectSheet(
           onOpenUrl = onOpenUrl,
         )
       }
-      HorizontalDivider(color = PiHairline, modifier = Modifier.padding(vertical = 8.dp))
+      HorizontalDivider(color = PiHairline, modifier = Modifier.padding(vertical = PiSpace.x1))
     }
     SectionLabel("Providers", top = 4)
-    FlatField(state.connectQuery, onQuery, "Search providers")
+    FlatField(state.connectQuery, onQuery, placeholder = "Search providers")
     if (providerChoices.isEmpty()) {
-      Text("The provider catalog is still loading.", color = PiSecondary, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+      Text("The provider catalog is still loading.", color = PiSecondary, style = PiType.Micro)
     } else if (groups.isEmpty()) {
-      Text("No provider matches that search.", color = PiSecondary, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+      Text("No provider matches that search.", color = PiSecondary, style = PiType.Micro)
     }
     for (group in groups) {
       SectionLabel(group.title, top = 12)
@@ -468,7 +467,7 @@ internal fun ConnectSheet(
               color = PiSecondary,
             )
           }
-          ActionRow("log out", PiError, modifier = Modifier.width(80.dp)) { if (state.signIn == null) onLogout(row.provider) }
+          ActionRow("log out", color = PiError, modifier = Modifier.width(80.dp)) { if (state.signIn == null) onLogout(row.provider) }
         }
       }
     }
@@ -497,56 +496,55 @@ private fun SignInSteps(
       else -> "${session.name} · sign-in"
     },
     color = PiSecondary,
-    fontSize = 11.sp,
-    fontFamily = FontFamily.Monospace,
+    style = PiType.Micro,
   )
   // A device-code sign-in is two numbered steps and a spinner, as the approved sign-in screen had
   // it — the code is what the user types into the provider's page, so it is the largest text here.
   session.deviceCode?.let { (code, uri) ->
     SectionLabel("Device code sign-in", top = 10)
-    Text("1. Open $uri in any browser", color = PiForeground, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
-    Text("2. Enter code:  $code", color = PiForeground, fontSize = 15.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+    Text("1. Open $uri in any browser", color = PiForeground, style = PiType.Meta)
+    Text("2. Enter code:  $code", color = PiForeground, style = PiType.BodySmall, fontWeight = FontWeight.Bold)
     session.deviceCodeMinutes?.let {
-      Text("expires in $it min", color = PiSecondary, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+      Text("expires in $it min", color = PiSecondary, style = PiType.Micro)
     }
     if (session.busy) {
       Row(verticalAlignment = Alignment.CenterVertically) {
-        CircularProgressIndicator(Modifier.size(11.dp), color = PiSecondary, strokeWidth = 1.5.dp)
-        Text("  Waiting for approval…", color = PiSecondary, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+        CircularProgressIndicator(Modifier.size(PiGeometry.IconSm), color = PiSecondary, strokeWidth = PiGeometry.Rule)
+        Text("  Waiting for approval…", color = PiSecondary, style = PiType.Micro)
       }
     }
   }
   for (line in session.notices) {
     // The device code is already shown as the two numbered steps above, not twice.
     if (line == session.deviceCodeNotice) continue
-    Text(line, color = PiForeground, fontSize = 12.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(top = 6.dp))
+    Text(line, color = PiForeground, style = PiType.Micro, modifier = Modifier.padding(top = PiSpace.x1))
   }
   session.openedUrl?.let { url -> ActionRow("open in browser") { onOpenUrl(url) } }
   val prompt = session.prompt
   if (prompt != null) {
-    Text(prompt.message.ifBlank { "Sign-in step" }, color = PiForeground, fontSize = 12.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(top = 10.dp))
+    Text(prompt.message.ifBlank { "Sign-in step" }, color = PiForeground, style = PiType.Micro, modifier = Modifier.padding(top = PiSpace.x2))
     when (prompt.type) {
       "select" -> {
         for (option in prompt.options) {
-          Column(Modifier.padding(top = 4.dp)) {
+          Column(Modifier.padding(top = PiSpace.x1)) {
             PopupChoice(option.label, false) { onAnswer(option.id) }
-            option.description?.let { Text(it, color = PiSecondary, fontSize = 10.sp, fontFamily = FontFamily.Monospace) }
+            option.description?.let { Text(it, color = PiSecondary, style = PiType.Micro) }
           }
         }
       }
       else -> {
-        FlatField(typed, { typed = it }, prompt.placeholder ?: if (prompt.type == "secret") "secret" else "value", secret = prompt.type == "secret")
+        FlatField(typed, { typed = it }, placeholder = prompt.placeholder ?: if (prompt.type == "secret") "secret" else "value", secret = prompt.type == "secret")
         ActionRow("submit") { onAnswer(typed) }
       }
     }
     ActionRow("skip this step") { onDismissPrompt(prompt.requestId) }
   } else if (session.busy) {
-    Text("waiting for the provider…", color = PiSecondary, fontSize = 12.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(top = 8.dp))
+    Text("waiting for the provider…", color = PiSecondary, style = PiType.Micro, modifier = Modifier.padding(top = PiSpace.x1))
   }
-  session.error?.let { Text(it, color = PiError, fontSize = 12.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(top = 8.dp)) }
-  session.settled?.let { Text("signed in · $it", color = PiAccent, fontSize = 12.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(top = 8.dp)) }
+  session.error?.let { Text(it, color = PiError, style = PiType.Micro, modifier = Modifier.padding(top = PiSpace.x1)) }
+  session.settled?.let { Text("signed in · $it", color = PiAccent, style = PiType.Micro, modifier = Modifier.padding(top = PiSpace.x1)) }
   // Cancellable whenever the flow has not finished — including while a prompt is open.
-  if (session.busy || session.prompt != null) ActionRow("cancel sign-in", PiError, onClick = onCancel)
+  if (session.busy || session.prompt != null) ActionRow("cancel sign-in", color = PiError, onClick = onCancel)
   else ActionRow("Done", onClick = onCancel)
 }
 
@@ -579,30 +577,27 @@ internal fun OperationsSheet(
     Text(
       providerNote.ifBlank { "No provider selected; pick a chat model first." },
       color = PiSecondary,
-      fontSize = 10.sp,
-      fontFamily = FontFamily.Monospace,
+      style = PiType.Micro,
     )
-    Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Row(Modifier.padding(top = PiSpace.x2), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
       for (option in listOf(ModelKind.Image, ModelKind.Classifier)) {
         Text(
           if (option == kind) "[${option.label}]" else option.label,
           color = if (option == kind) PiForeground else PiSecondary,
-          fontSize = 12.sp,
-          fontFamily = FontFamily.Monospace,
-          modifier = Modifier.clickable { onKind(option) }.padding(vertical = 6.dp),
+          style = PiType.Micro,
+          modifier = Modifier.clickable { onKind(option) }.padding(vertical = PiSpace.x1),
         )
       }
     }
-    FlatField(query, onQuery, "Search ${kind.label} models")
+    FlatField(query, onQuery, placeholder = "Search ${kind.label} models")
     val matches = models.filter { ModelCatalogReducer.matches(it, query) }
-    Text("${matches.size} of ${models.size} ${kind.label} models", color = PiSecondary, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+    Text("${matches.size} of ${models.size} ${kind.label} models", color = PiSecondary, style = PiType.Micro)
     if (models.isEmpty()) {
       Text(
         "This provider exposes no ${kind.label} models in this build.",
         color = PiSecondary,
-        fontSize = 11.sp,
-        fontFamily = FontFamily.Monospace,
-        modifier = Modifier.padding(top = 6.dp),
+        style = PiType.Micro,
+        modifier = Modifier.padding(top = PiSpace.x1),
       )
     }
     for (option in matches) {
@@ -610,16 +605,16 @@ internal fun OperationsSheet(
     }
     when (kind) {
       ModelKind.Image -> {
-        FlatField(imagePrompt, onImagePrompt, "Image prompt")
+        FlatField(imagePrompt, onImagePrompt, placeholder = "Image prompt")
         ActionRow("run image generation") { onRunImages() }
       }
       else -> {
-        FlatField(classifyState, onClassifyState, "state JSON")
-        FlatField(classifyQuestion, onClassifyQuestion, "question")
+        FlatField(classifyState, onClassifyState, placeholder = "state JSON")
+        FlatField(classifyQuestion, onClassifyQuestion, placeholder = "question")
         ActionRow("run classification") { onRunClassify() }
       }
     }
-    result?.let { Text(it, color = PiForeground, fontSize = 11.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(top = 8.dp)) }
+    result?.let { Text(it, color = PiForeground, style = PiType.Micro, modifier = Modifier.padding(top = PiSpace.x1)) }
   }
 }
 
@@ -644,6 +639,10 @@ internal object PiIcons {
   val attach = R.drawable.attach_icon
   val folder = R.drawable.folder_icon
   val file = R.drawable.file_icon
+  /** A two-by-two grid of teammates, used by the bottom bar. */
+  val team = R.drawable.team_icon
+  /** Three dots: the one door to everything that is not on the surface right now. */
+  val more = R.drawable.more_icon
 }
 
 /** The genuine Pi mark with no wordmark beside it. */

@@ -6,7 +6,6 @@ import dev.pi.mobile.chat.BotDialogReducer
 import dev.pi.mobile.chat.BotRow
 import dev.pi.mobile.chat.ChatModelOption
 import dev.pi.mobile.chat.ModelKind
-import dev.pi.mobile.chat.SessionDrawerReducer
 import dev.pi.mobile.chat.SettingsUiReducer
 import org.json.JSONObject
 
@@ -15,11 +14,12 @@ import org.json.JSONObject
 // ---------------------------------------------------------------------------
 
 /**
- * The roster is the app's own, not the workspace's: `bots()` re-reads the registry the host holds.
- * Asked for with the session surface, so opening the drawer always shows the current set.
+ * The roster is the app's own, not the workspace's: these re-read the registry the host holds and
+ * emit the active and archived frames the UI keeps separately.
  */
 internal fun MainActivity.requestBots() {
   runtime?.bots()
+  runtime?.hiddenBots()
 }
 
 /** Open the dialog in create mode. */
@@ -87,6 +87,11 @@ internal fun MainActivity.archiveBot(row: BotRow) {
   runtime?.archiveBot(row.id)
 }
 
+/** Bring a hidden bot back. The runtime emits both rosters; no local patch needed. */
+internal fun MainActivity.restoreBot(row: BotRow) {
+  runtime?.restoreBot(row.id)
+}
+
 /**
  * The model the open bot will run on next.
  *
@@ -124,7 +129,6 @@ internal fun MainActivity.openBot(row: BotRow): Boolean {
   }
   resetForSessionChange()
   runtime?.openBot(row.id)
-  drawer = SessionDrawerReducer.close(drawer)
   requestSessionSurface()
   botModelOption(row)?.let { settings = SettingsUiReducer.selectModel(settings, it) }
   return true

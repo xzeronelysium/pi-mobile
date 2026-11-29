@@ -51,14 +51,14 @@ val Typography = Typography(
   headlineMedium = sans(18, FontWeight.SemiBold, 26, -0.2f),
   headlineSmall = sans(16, FontWeight.Medium, 24),
   titleLarge = sans(20, FontWeight.SemiBold, 28, -0.3f),
-  titleMedium = sans(15, FontWeight.Medium, 20),
-  titleSmall = sans(13, FontWeight.Medium, 18),
-  bodyLarge = sans(15, FontWeight.Normal, 23),
-  bodyMedium = sans(13, FontWeight.Normal, 19),
-  bodySmall = sans(12, FontWeight.Normal, 17),
-  labelLarge = sans(13, FontWeight.Medium, 18),
-  labelMedium = sans(12, FontWeight.Medium, 16),
-  labelSmall = sans(10, FontWeight.Medium, 14, 1.2f),
+  titleMedium = sans(16, FontWeight.Medium, 22),
+  titleSmall = sans(14, FontWeight.Medium, 20),
+  bodyLarge = sans(16, FontWeight.Normal, 24),
+  bodyMedium = sans(14, FontWeight.Normal, 20),
+  bodySmall = sans(13, FontWeight.Normal, 18),
+  labelLarge = sans(15, FontWeight.Medium, 20),
+  labelMedium = sans(13, FontWeight.Medium, 18),
+  labelSmall = sans(12, FontWeight.Medium, 16, 1.2f),
 )
 
 /**
@@ -66,18 +66,20 @@ val Typography = Typography(
  * not a local decision. `Label` is the only role that may be 10 sp, and only in uppercase.
  */
 object PiType {
-  val Display = sans(24, FontWeight.SemiBold, 30, -0.5f)
-  val Title = sans(20, FontWeight.SemiBold, 26, -0.3f)
-  val Heading = sans(16, FontWeight.Medium, 23)
-  val Header = sans(15, FontWeight.Medium, 19, -0.1f)
-  val Ui = sans(13, FontWeight.Medium, 18)
-  val UiSmall = sans(12, FontWeight.Normal, 17)
-  val Body = mono(15, FontWeight.Normal, 24)
-  val BodySmall = mono(13, FontWeight.Normal, 21)
-  val Meta = mono(11, FontWeight.Normal, 16)
-  val Micro = mono(10, FontWeight.Normal, 14)
-  val Label = mono(10, FontWeight.Medium, 14, 1.6f)
-  val Code = mono(12, FontWeight.Normal, 17)
-  /** The 8 sp line under a 48 dp glyph; never used for a sentence. */
-  val Nano = mono(8, FontWeight.Medium, 10, 0.4f)
+  val Display = sans(28, FontWeight.SemiBold, 36, -0.5f)
+  /** The quiet voice of an empty screen: large, light, unhurried. */
+  val QuietDisplay = sans(28, FontWeight.Light, 38, -0.2f)
+  val Title = sans(24, FontWeight.SemiBold, 32, -0.3f)
+  val Heading = sans(18, FontWeight.Medium, 26)
+  val Header = sans(18, FontWeight.Medium, 24, -0.1f)
+  val Ui = sans(15, FontWeight.Medium, 21)
+  val UiSmall = sans(14, FontWeight.Normal, 20)
+  val Body = mono(16, FontWeight.Normal, 26)
+  val BodySmall = mono(15, FontWeight.Normal, 24)
+  val Meta = mono(13, FontWeight.Normal, 19)
+  val Micro = mono(12, FontWeight.Normal, 17)
+  val Label = mono(12, FontWeight.Medium, 17, 1.4f)
+  val Code = mono(13, FontWeight.Normal, 19)
+  /** The line under a header/nav glyph; never used for a sentence. */
+  val Nano = mono(11, FontWeight.Medium, 14, 0.4f)
 }

@@ -157,6 +157,25 @@ object UsageReducer {
     }
   }
 
+  /**
+   * The one-line footer projection: total tokens and context share, or cost when the window is
+   * unknown. The full [footer] stays for the context surface; this is what MORE shows.
+   */
+  fun compactFooter(usage: UsageState): String {
+    val input = usage.models.sumOf { it.input }
+    val output = usage.models.sumOf { it.output }
+    val total = input + output
+    val percent = contextPercent(usage.context)
+    val cost = usage.models.sumOf { it.cost }
+    return when {
+      total > 0L && percent != null -> "${tokenLabel(total)} · $percent%"
+      total > 0L && cost > 0.0 -> "${tokenLabel(total)} · ${costLabel(cost)}"
+      percent != null -> "$percent% of ${tokenLabel(usage.context.window)}"
+      cost > 0.0 -> costLabel(cost)
+      else -> ""
+    }
+  }
+
   private fun toolsOf(array: JSONArray?): List<UsageToolRow> {
     if (array == null) return emptyList()
     return buildList {

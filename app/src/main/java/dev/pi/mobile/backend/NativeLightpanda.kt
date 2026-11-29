@@ -7,9 +7,7 @@ import android.util.Log
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.File
-import java.nio.file.Files
 import java.util.UUID
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import org.json.JSONObject
 
@@ -72,7 +70,8 @@ internal class NativeLightpanda(private val context: Context) : Closeable {
 
   private fun link(from: String, to: String) {
     val target = File(root, to)
-    Files.deleteIfExists(target.toPath())
+    // File#delete predates the API 26 java.nio helpers and removes a stale symlink just as well.
+    target.delete()
     Os.symlink(File(lib, from).absolutePath, target.absolutePath)
   }
 
@@ -140,11 +139,23 @@ internal class NativeLightpanda(private val context: Context) : Closeable {
             }
           }
         } catch (_: Exception) {
-          // A forcibly destroyed process closes the pipe; that is a timeout, handled below.
+          // A destroyed process closes the pipe; that is a timeout, handled below.
         }
       }, "pi-lightpanda-reader").apply { isDaemon = true; start() }
-      val finished = process.waitFor(budget, TimeUnit.MILLISECONDS)
-      if (!finished) process.destroyForcibly()
+      // Process#waitFor(timeout) and #destroyForcibly are API 26; minSdk is 24. Poll exitValue()
+      // instead and fall back to the API-1 destroy().
+      val deadline = System.currentTimeMillis() + budget
+      var finished = false
+      while (System.currentTimeMillis() < deadline) {
+        try {
+          process.exitValue()
+          finished = true
+          break
+        } catch (_: IllegalThreadStateException) {
+          Thread.sleep(25L)
+        }
+      }
+      if (!finished) process.destroy()
       reader.join(2_000)
       job.delete()
       val outcome = synchronized(captured) {

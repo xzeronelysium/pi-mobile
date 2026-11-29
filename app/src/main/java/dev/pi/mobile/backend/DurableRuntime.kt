@@ -115,9 +115,9 @@ class DurableRuntime(
   fun queue() = host.evaluate(DurableRuntimeScripts.queue())
 
   /** Admit input that joins the running work at the next tool boundary. */
-  fun steer(text: String) = host.evaluate(DurableRuntimeScripts.steer(text))
 
   /** Admit input that starts the next run once the current answer lands. */
+  fun steer(text: String) = host.evaluate(DurableRuntimeScripts.steer(text))
   fun followUp(text: String) = host.evaluate(DurableRuntimeScripts.followUp(text))
 
   /** Withdraw a queued submission. */
@@ -147,6 +147,12 @@ class DurableRuntime(
 
   /** Take a bot out of the roster. Its conversation and files are kept. */
   fun archiveBot(id: String) = host.evaluate(DurableRuntimeScripts.archiveBot(id))
+
+  /** The hidden roster, emitted as its own frame. */
+  fun hiddenBots() = host.evaluate(DurableRuntimeScripts.hiddenBots())
+
+  /** Bring a hidden bot back to the team. */
+  fun restoreBot(id: String) = host.evaluate(DurableRuntimeScripts.restoreBot(id))
 
   /** Answer the sign-in prompt the flow is waiting on (text, secret, select or pasted code). */
   fun answerPrompt(requestId: String, value: String) = host.answerPrompt(requestId, value)

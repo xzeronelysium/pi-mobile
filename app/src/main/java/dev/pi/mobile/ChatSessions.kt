@@ -1,27 +1,18 @@
 package dev.pi.mobile
 
 import android.content.ActivityNotFoundException
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
-import dev.pi.mobile.chat.ChatEntry
 import dev.pi.mobile.chat.CommandCatalog
 import dev.pi.mobile.chat.ConversationTree
 import dev.pi.mobile.chat.DurableEvent
 import dev.pi.mobile.chat.ExportFiles
 import dev.pi.mobile.chat.InboxState
 import dev.pi.mobile.chat.McpState
-import dev.pi.mobile.chat.SessionDialogsReducer
-import dev.pi.mobile.chat.SessionDrawerReducer
 import dev.pi.mobile.chat.SessionList
-import dev.pi.mobile.chat.SessionRow
-import dev.pi.mobile.chat.TreeNodeRow
 import dev.pi.mobile.chat.UsageState
-import dev.pi.mobile.chat.WorkspaceFilesReducer
-import dev.pi.mobile.chat.WorkspaceFilesState
 
 // ---------------------------------------------------------------------------
 // Session surface: the drawer, conversation switching, export and device intents
@@ -38,20 +29,6 @@ internal fun MainActivity.requestSessionSurface() {
 
 internal fun MainActivity.requestInbox() {
   runtime?.queue()
-}
-
-/**
- * Opening the drawer asks the host for the list, usage and queue. [fromTreeAction] is true only on
- * a tree/fork call path, where the tree section opens with it.
- */
-internal fun MainActivity.openHistory(fromTreeAction: Boolean) {
-  files = WorkspaceFilesReducer.close(files)
-  drawer = SessionDrawerReducer.open(drawer, fromTreeAction)
-  requestSessionSurface()
-}
-
-internal fun MainActivity.closeHistory() {
-  drawer = SessionDrawerReducer.close(drawer)
 }
 
 /**
@@ -80,54 +57,21 @@ internal fun MainActivity.resetForWorkspaceChange() {
   sessions = SessionList()
   commands = CommandCatalog(loading = true)
   mcp = McpState()
-  drawer = SessionDrawerReducer.close(drawer)
-  // A file drawer pointed at the previous workspace would list or preview the wrong tree.
-  files = WorkspaceFilesState()
-  filesLoadEpoch++
-  previewLoadEpoch++
-}
-
-internal fun MainActivity.switchSession(row: SessionRow) {
-  if (!SessionDrawerReducer.canSwitch(busy, row)) return
-  resetForSessionChange()
-  runtime?.openSession(row.id)
-  drawer = SessionDrawerReducer.close(drawer)
-  requestSessionSurface()
 }
 
 internal fun MainActivity.newSession() {
   if (busy) return
   resetForSessionChange()
   runtime?.newSession()
-  drawer = SessionDrawerReducer.close(drawer)
   requestSessionSurface()
 }
 
 /** A fork keeps the drawer open and shows the tree it forked from. */
-internal fun MainActivity.forkAt(node: TreeNodeRow) {
-  val entryId = node.entryId ?: return
-  if (!SessionDrawerReducer.canFork(busy, node)) return
-  resetForSessionChange()
-  runtime?.forkSession(entryId)
-  drawer = SessionDrawerReducer.open(drawer, fromTreeAction = true)
-  requestSessionSurface()
-  runtime?.tree()
-}
-
-internal fun MainActivity.submitRename() {
-  val id = drawer.renamingId ?: return
-  val original = sessions.rows.firstOrNull { it.id == id }?.name.orEmpty()
-  val name = SessionDialogsReducer.renameArg(drawer.renaming)
-  if (SessionDialogsReducer.canRename(original, name)) runtime?.renameSession(id, name)
-  drawer = SessionDrawerReducer.cancelRename(drawer)
-}
-
 internal fun MainActivity.export(format: String) {
-  if (!SessionDrawerReducer.canExport(busy, sessions)) {
+  if (busy || sessions.rows.isEmpty()) {
     noticeDialog = "Stop the current reply before exporting."
     return
   }
-  drawer = SessionDrawerReducer.setOverflow(drawer, false)
   runtime?.exportSession(format)
 }
 
@@ -145,21 +89,6 @@ internal fun MainActivity.writeExport(result: DurableEvent.ExportResult) {
     onSuccess = { file -> noticeDialog = ExportFiles.notice(file, result) },
     onFailure = { error -> noticeDialog = error.message ?: "Could not write the export." },
   )
-}
-
-internal fun MainActivity.copyLastAnswer() {
-  val answer = transcript.filterIsInstance<ChatEntry.Assistant>().lastOrNull()?.markdown
-  if (answer.isNullOrBlank()) {
-    noticeDialog = "There is no answer to copy yet."
-    return
-  }
-  val clipboard = getSystemService(ClipboardManager::class.java)
-  if (clipboard == null) {
-    noticeDialog = "This device has no clipboard service."
-    return
-  }
-  clipboard.setPrimaryClip(ClipData.newPlainText("pi answer", answer))
-  noticeDialog = "Copied the last answer (${answer.length} characters)."
 }
 
 /**

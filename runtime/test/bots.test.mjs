@@ -8,6 +8,7 @@ import { createNativeHost } from './support/host-native.mjs';
 import {
   BOT_LIMITS,
   activeBots,
+  archivedBots,
   agentChangeFor,
   botFolder,
   newBot,
@@ -87,6 +88,16 @@ test('the registry drops a record it cannot read instead of blanking the list', 
   assert.deepEqual(readRegistry(null), { bots: [] });
 });
 
+test('archivedBots lists only hidden records, most recently changed first', () => {
+  const registry = readRegistry({ bots: [
+    { id: 'a', name: 'Nova', createdAt: 5, updatedAt: 5, archived: true },
+    { id: 'b', name: 'Echo', createdAt: 9, updatedAt: 9, archived: true },
+    { id: 'c', name: 'Quill', createdAt: 1, updatedAt: 1 },
+  ] });
+  assert.deepEqual(activeBots(registry).map(bot => bot.id), ['c']);
+  assert.deepEqual(archivedBots(registry).map(bot => bot.id), ['b', 'a']);
+});
+
 test('replaceBot keeps the other records in order and refuses an unknown id', () => {
   const registry = { bots: [newBot({ name: 'A' }, { id: 'a', folder: '', now: 1 }), newBot({ name: 'B' }, { id: 'b', folder: '', now: 2 })] };
   const next = replaceBot(registry, patchBot(registry.bots[0], { name: 'A2' }, { now: 3 }));
@@ -106,7 +117,7 @@ test('an id is generated, not derived from the name, so renaming cannot move a f
 test('the host exposes the roster and emits it at launch', async () => {
   const { native, host } = await openHost();
   try {
-    for (const name of ['bots', 'createBot', 'updateBot', 'openBot', 'archiveBot']) {
+    for (const name of ['bots', 'hiddenBots', 'restoreBot', 'createBot', 'updateBot', 'openBot', 'archiveBot']) {
       assert.equal(typeof host[name], 'function', name);
     }
     const value = await host.bots();
@@ -202,6 +213,26 @@ test('archiveBot leaves the roster without destroying the conversation', async (
     assert.deepEqual((await host.bots()).bots, []);
     const sessions = await host.sessions();
     assert.equal(sessions.rows.some(row => row.id === String(bot.threadId)), true);
+  } finally { await host.close(); native.db.close(); }
+});
+
+test('a hidden bot is listed by hiddenBots and restoreBot brings the same record back', async () => {
+  const { native, host } = await openHost();
+  try {
+    const bot = await host.createBot({ name: 'Nova', role: 'inbox' });
+    await host.archiveBot({ id: bot.id });
+
+    const hidden = await host.hiddenBots();
+    assert.deepEqual(hidden.bots.map(row => row.id), [bot.id]);
+    assert.equal(hidden.bots[0].role, 'inbox', 'the job survives the archive');
+    assert.equal(native.events.filter(event => event.event === 'hiddenBots').at(-1).value.bots.length, 1);
+
+    const restored = await host.restoreBot({ id: bot.id });
+    assert.equal(restored.archived, false);
+    assert.equal(restored.threadId, bot.threadId, 'the conversation is the same one');
+    assert.equal(restored.folder, bot.folder, 'the folder is the same one');
+    assert.deepEqual((await host.bots()).bots.map(row => row.id), [bot.id]);
+    assert.deepEqual((await host.hiddenBots()).bots, []);
   } finally { await host.close(); native.db.close(); }
 });
 

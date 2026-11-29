@@ -138,10 +138,8 @@ a turn is in flight is a follow-up, so it waits rather than steering the turn. B
 on a person are listed first. Creating a bot opens its conversation in the same call.
 
 The embedded runtime is the app's **one backend** — there is no second Pi process to connect to.
-The earlier Termux relay design is kept only as a historical document
-([pi-backend.md](pi-backend.md)); it is not part of the app. Background execution — a bot's run
-continuing with the screen off — is not implemented. Bot-to-bot messaging and delegation are the
-team tools above.
+Background execution — a bot's run continuing with the screen off — is not implemented. Bot-to-bot
+messaging and delegation are the team tools above.
 
 No Node.js executable or packaged shell is shipped; the arm64 build bundles only the glibc loader
 and libraries its headless browser needs. Commands use Android's `/system/bin/sh` (mksh). Command
@@ -165,5 +163,3 @@ The build updates the generated asset in `app/src/main/assets/native-runtime/`. 
 The JavaScript runtime is not the platform security boundary. File operations pass through Kotlin adapters with workspace/path checks; shell commands run as the app UID and **are not sandboxed**. The app currently requests `MANAGE_EXTERNAL_STORAGE`, a sensitive permission with Android/Google Play policy implications.
 
 Autonomous JavaScript runs in a separate Worker without the `AndroidNative` bridge and only receives declared inputs/outputs. Declared workspace modules are served to that Worker as real ESM under a per-run URL space and carry no bridge access either. Python runs take the same shape on Pyodide: the interpreter boots in that same Worker, `micropip` installs pinned pure-Python packages from PyPI, and neither the interpreter nor the packages can reach the bridge. This narrows access but does not make arbitrary third-party code trustworthy. See the [README security notes](../README.md#security-and-permissions) before installing or using the app with sensitive data.
-
-The workspace file drawer hands a file to another app only through a read-only `FileProvider` URI with a one-shot read grant. Its configured paths cover the app's own files, app-external files, and shared storage — the same roots the workspace binding can use.

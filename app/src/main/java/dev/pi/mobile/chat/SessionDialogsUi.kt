@@ -18,7 +18,7 @@ object SessionDialogsReducer {
   fun renameArg(draft: String): String = draft.trim()
 
   /** Compaction needs the runtime ready and no run in flight. */
-  fun canCompact(busy: Boolean, ready: Boolean): Boolean = ChatRunReducer.canCompact(busy, ready)
+  fun canCompact(busy: Boolean, ready: Boolean): Boolean = ready && !busy
 
   /** Optional instructions: blank means "no instructions", not an empty string sent upstream. */
   fun compactNote(instructions: String): String? = instructions.trim().takeIf { it.isNotEmpty() }

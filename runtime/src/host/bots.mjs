@@ -13,6 +13,7 @@
 import {
   BOT_LIMITS,
   activeBots,
+  archivedBots,
   agentChangeFor,
   botFolder,
   botThread,
@@ -32,11 +33,12 @@ export function createBotSurface({ bridge, context, state, requireOpen, activate
   /** The stored records, projected; a store that has never been written is empty, not an error. */
   const read = async () => readRegistry(await bridge.call('bots.read').catch(() => null));
 
-  /** Write the registry and push it to the roster in the same call, so the screen never lags a write. */
+  /** Write the registry and push both rosters in the same call, so no screen lags a write. */
   const save = async registry => {
     const stored = writeRegistry(registry);
     await bridge.call('bots.write', stored);
     bridge.emit({ type: 'bots', value: { bots: activeBots(stored) } });
+    bridge.emit({ type: 'hiddenBots', value: { bots: archivedBots(stored) } });
     return stored;
   };
 
@@ -44,6 +46,17 @@ export function createBotSurface({ bridge, context, state, requireOpen, activate
   const makeFolder = async folder => {
     if (!folder) return;
     await bridge.call('file.mkdir', { path: folder, recursive: true });
+  };
+
+  /** Archive or restore one record. Both operations differ only in the flag they write. */
+  const setArchived = async (id, archived) => {
+    requireOpen();
+    const registry = await read();
+    const current = findBot(registry, id);
+    if (!current) throw new Error(`Unknown bot: ${id}`);
+    const updated = patchBot(current, { archived });
+    await save(replaceBot(registry, updated));
+    return updated;
   };
 
   const api = {
@@ -157,16 +170,23 @@ export function createBotSurface({ bridge, context, state, requireOpen, activate
 
     /**
      * Take a bot out of the roster. Its conversation and its folder are kept: hiding a bot must not
-     * destroy the work it did, and the person can bring it back by un-archiving the same record.
+     * destroy the work it did, and [restoreBot] brings the same record back.
      */
     async archiveBot(config = {}) {
-      requireOpen();
+      return setArchived(config.id, true);
+    },
+
+    /** The hidden roster, pushed as its own frame so the active list stays clean. */
+    async hiddenBots() {
       const registry = await read();
-      const current = findBot(registry, config.id);
-      if (!current) throw new Error(`Unknown bot: ${config.id}`);
-      const archived = patchBot(current, { archived: config.archived !== false });
-      await save(replaceBot(registry, archived));
-      return archived;
+      const value = { bots: archivedBots(registry) };
+      bridge.emit({ type: 'hiddenBots', value });
+      return value;
+    },
+
+    /** Bring a hidden bot back; only the archive flag changes. */
+    async restoreBot(config = {}) {
+      return setArchived(config.id, false);
     },
   };
 

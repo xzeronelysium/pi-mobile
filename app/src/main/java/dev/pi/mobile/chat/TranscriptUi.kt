@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
@@ -37,7 +36,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -49,7 +47,9 @@ import dev.pi.mobile.PiAccent
 import dev.pi.mobile.PiError
 import dev.pi.mobile.PiForeground
 import dev.pi.mobile.PiSecondary
+import dev.pi.mobile.PiSurface
 import dev.pi.mobile.PiMuted
+import dev.pi.mobile.theme.PiGeometry
 import dev.pi.mobile.theme.PiIconButton
 import dev.pi.mobile.theme.PiLabel
 import dev.pi.mobile.theme.PiRule
@@ -77,9 +77,9 @@ internal fun Transcript(
   onToggleWork: (String) -> Unit,
   onToggleTool: (String) -> Unit,
   onOpenAttachment: (AttachedFileRef) -> Unit,
+  modifier: Modifier = Modifier,
   /** The discovered skills, so a turn that invoked one shows the badge instead of the raw invocation. */
   skills: List<CommandRow> = emptyList(),
-  modifier: Modifier = Modifier,
   /** The measured height of the composer/chrome overlay the list's bottom reserve tracks. */
   bottomOverlayHeightPx: Int = 0,
 ) {
@@ -350,10 +350,22 @@ internal fun UserMessageBubble(
   Column(Modifier.fillMaxWidth()) {
     if (showRole) PiLabel("You", color = PiSecondary)
     Spacer(Modifier.height(if (showRole) PiSpace.x1 else 0.dp))
-    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+    Row(
+      Modifier
+        .fillMaxWidth()
+        .height(IntrinsicSize.Min)
+        .background(PiSurface),
+    ) {
       Box(Modifier.width(PiSpace.Rail).fillMaxHeight().background(PiAccent))
       Column(
-        Modifier.weight(1f).padding(start = PiSpace.x3),
+        Modifier
+          .weight(1f)
+          .padding(
+            start = PiSpace.x3,
+            end = PiSpace.x2,
+            top = PiSpace.x2,
+            bottom = PiSpace.x2,
+          ),
         verticalArrangement = Arrangement.spacedBy(PiSpace.x1),
       ) {
         badge?.let { SkillBadgeLine(it.invocation) }
@@ -500,7 +512,7 @@ internal fun AttachmentChip(att: PendingAttachment, onRemove: () -> Unit) {
       glyph = painterResource(PiIcons.close),
       tint = PiSecondary,
       target = PiSpace.TouchMin,
-      glyphSize = 14.dp,
+      glyphSize = PiGeometry.IconSm,
     )
   }
 }
@@ -515,7 +527,7 @@ internal fun AttachControl(enabled: Boolean, onAttach: () -> Unit) {
     enabled = enabled,
     tint = PiSecondary,
     target = PiSpace.TouchMin,
-    glyphSize = 18.dp,
+    glyphSize = PiGeometry.Icon,
   )
 }
 

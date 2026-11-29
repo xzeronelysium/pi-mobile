@@ -345,4 +345,20 @@ class HumanAskReducerTest {
     assertEquals("Full access", BotListReducer.approvalLabel("full"))
     assertEquals("Ask first", BotListReducer.approvalLabel("nope"))
   }
+
+  @Test fun `the home summary counts the team and names who needs a person`() {
+    assertEquals("No teammates yet", BotListReducer.teamSummary(emptyList()))
+    val idle = BotRow(id = "q", name = "Quill")
+    assertEquals("1 bot", BotListReducer.teamSummary(listOf(idle)))
+    val working = BotRow(id = "n", name = "Nova", activity = "working")
+    val waiting = BotRow(id = "e", name = "Echo", activity = "waiting-on-you")
+    assertEquals("1 bot · 1 working", BotListReducer.teamSummary(listOf(working)))
+    assertEquals("1 bot · 1 needs you", BotListReducer.teamSummary(listOf(waiting)))
+    assertEquals(
+      "3 bots · 1 needs you · 1 working",
+      BotListReducer.teamSummary(listOf(idle, working, waiting)),
+    )
+    val waitingToo = waiting.copy(id = "a", name = "Atlas")
+    assertEquals("2 bots · 2 need you", BotListReducer.teamSummary(listOf(waiting, waitingToo)))
+  }
 }

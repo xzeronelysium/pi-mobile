@@ -19,7 +19,7 @@ object DeviceIdentity {
     val preferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     preferences.getString(KEY, null)?.takeIf { it.isNotBlank() }?.let { return it }
     val value = UUID.randomUUID().toString()
-    preferences.edit().putString(KEY, value).commit()
+    preferences.edit().putString(KEY, value).apply()
     return value
   }
 }

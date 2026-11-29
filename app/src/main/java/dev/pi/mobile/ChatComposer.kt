@@ -8,11 +8,8 @@ import dev.pi.mobile.chat.AttachmentStaging
 import dev.pi.mobile.chat.AttachedFileRef
 import dev.pi.mobile.chat.ChatAttachmentReducer
 import dev.pi.mobile.chat.ChatEntry
-import dev.pi.mobile.chat.CommandDiscoveryReducer
-import dev.pi.mobile.chat.CommandRow
-import dev.pi.mobile.chat.ComposerCommandDispatcher
-import dev.pi.mobile.chat.ComposerDispatch
 import dev.pi.mobile.chat.ComposerDraft
+import dev.pi.mobile.chat.CommandRow
 import dev.pi.mobile.chat.EXPORT_MARKDOWN
 import dev.pi.mobile.chat.PendingAttachment
 import dev.pi.mobile.chat.PickerSheet
@@ -28,70 +25,6 @@ import org.json.JSONObject
 // ---------------------------------------------------------------------------
 // Composer: sending, local commands and attachment staging
 // ---------------------------------------------------------------------------
-
-/**
- * Send the draft, plus any staged files, as one prompt. Mid-run the same control steers into the
- * running turn, or queues a follow-up when the follow-up toggle is on; only a blank draft makes
- * the control the stop glyph, so nothing is dispatched here without text. The composer is cleared
- * only once the prompt is actually dispatched; a refusal (not ready, no model) leaves the text
- * and the chips exactly as they were.
- */
-internal fun MainActivity.send() {
-  val text = draft.trim()
-  if (!ready) return
-  if (busy) {
-    if (text.isEmpty()) return
-    if (queueFollowUp) runtime?.followUp(text) else runtime?.steer(text)
-    draft = ""
-    requestInbox()
-    return
-  }
-  if (text.isEmpty() && attachments.isEmpty()) return
-  // A slash command is resolved locally before anything is dispatched. A skill runs as a model
-  // turn with the host selecting its section; an app command runs here, with no model call and no
-  // credentials; one that names nothing is refused rather than sent to the model.
-  when (val dispatch = ComposerCommandDispatcher.classify(text, CommandDiscoveryReducer.catalog(commands))) {
-    is ComposerDispatch.Unknown -> {
-      noticeDialog = ComposerCommandDispatcher.rejectionNotice(dispatch.token)
-      return
-    }
-    is ComposerDispatch.Local -> {
-      runLocalCommand(dispatch.row, dispatch.arguments)
-      return
-    }
-    else -> Unit
-  }
-  if (settings.selectedProvider.isBlank() || settings.selectedModel.isBlank()) {
-    noticeDialog = "Choose a model first."
-    settings = SettingsUiReducer.openSheet(settings, PickerSheet.Model)
-    return
-  }
-  val staged = attachments
-  lifecycleScope.launch {
-    // Text is read off the UI thread; a file that cannot be read stays a path reference rather
-    // than being silently dropped. [PromptAttachments] enforces the inline caps.
-    val prompt = if (staged.isEmpty()) text else withContext(Dispatchers.IO) { buildPrompt(text, staged) }
-    dispatchSend(prompt = prompt, draftText = text, staged = staged)
-  }
-}
-
-/**
- * The long press on the send control: a follow-up, never a steer. It falls back to a plain send
- * while idle, so the gesture is never a dead end. Mid-run only the text can be queued, so any
- * staged chips stay in the composer rather than being silently dropped.
- */
-internal fun MainActivity.sendFollowUp() {
-  if (!ready) return
-  if (!busy) {
-    send()
-    return
-  }
-  val text = draft.trim()
-  if (text.isEmpty()) return
-  runtime?.followUp(text)
-  draft = ""
-  requestInbox()
-}
 
 /**
  * A message to the open bot.

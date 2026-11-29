@@ -79,7 +79,7 @@ dependencies {
   implementation(libs.androidx.compose.material3)
   testImplementation(libs.junit)
   // Pure-JVM org.json so unit tests can exercise JSONArray/JSONObject parsers off-device.
-  testImplementation("org.json:json:20240303")
+  testImplementation(libs.org.json)
   androidTestImplementation(libs.androidx.test.core)
   androidTestImplementation(libs.androidx.test.ext.junit)
   androidTestImplementation(libs.androidx.test.runner)

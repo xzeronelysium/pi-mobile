@@ -206,6 +206,17 @@ export function activeBots(registry) {
     .sort((a, b) => b.createdAt - a.createdAt);
 }
 
+/**
+ * Hidden bots, most recently changed first. Hiding a bot is an archive, not a delete: the record,
+ * its conversation and its folder all survive, and this is the list that lets a person bring one
+ * back without touching the registry by hand.
+ */
+export function archivedBots(registry) {
+  return readRegistry(registry).bots
+    .filter(bot => bot.archived)
+    .sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
 export function findBot(registry, id) {
   return readRegistry(registry).bots.find(bot => bot.id === id) ?? null;
 }

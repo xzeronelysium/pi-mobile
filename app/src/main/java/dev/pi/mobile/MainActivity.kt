@@ -1,7 +1,6 @@
 package dev.pi.mobile
 
 import android.content.Intent
-import android.os.Build
 import android.os.Bundle
 import android.provider.DocumentsContract
 import androidx.activity.ComponentActivity
@@ -30,31 +29,23 @@ import dev.pi.mobile.chat.AttachmentLifecycle
 import dev.pi.mobile.chat.AuthBrowserHandoff
 import dev.pi.mobile.chat.ChatEntry
 import dev.pi.mobile.chat.ChatModelOption
-import dev.pi.mobile.chat.ChatScreen
 import dev.pi.mobile.chat.CommandCatalog
 import dev.pi.mobile.chat.ComposerDockState
 import dev.pi.mobile.chat.ComposerDraft
-import dev.pi.mobile.chat.ComposerSkillUiPolicy
 import dev.pi.mobile.chat.ConversationTree
 import dev.pi.mobile.chat.DurableEvent
-import dev.pi.mobile.chat.FilesActions
 import dev.pi.mobile.chat.InboxState
 import dev.pi.mobile.chat.McpState
 import dev.pi.mobile.chat.ModelKind
 import dev.pi.mobile.chat.PendingAttachment
 import dev.pi.mobile.chat.PickerSheet
-import dev.pi.mobile.chat.SessionActions
 import dev.pi.mobile.chat.SessionDialogsReducer
-import dev.pi.mobile.chat.SessionDrawerReducer
-import dev.pi.mobile.chat.SessionDrawerState
 import dev.pi.mobile.chat.SessionList
 import dev.pi.mobile.chat.SettingsUiReducer
 import dev.pi.mobile.chat.SettingsUiState
 import dev.pi.mobile.chat.TranscriptFoldReducer
 import dev.pi.mobile.chat.TranscriptFoldState
 import dev.pi.mobile.chat.UsageState
-import dev.pi.mobile.chat.WorkspaceFilesReducer
-import dev.pi.mobile.chat.WorkspaceFilesState
 import dev.pi.mobile.chat.activeSessionStore
 import dev.pi.mobile.theme.PiAITheme
 
@@ -63,9 +54,10 @@ import dev.pi.mobile.theme.PiAITheme
  *
  * The Activity owns the runtime, the workspace and the session's platform services. Its state is
  * shared by the concern-specific files beside it: durable event routing (`ChatEvents.kt`), the
- * session surface (`ChatSessions.kt`), the composer and attachments (`ChatComposer.kt`), the model
- * catalog and sign-in (`ChatModels.kt`), the settings sheets (`ChatSheets.kt`), and the screen
- * itself (`chat/ChatScreen.kt`). [DurableTranscriptReducer] is the reducer behind the transcript.
+ * session state (`ChatSessions.kt`), the composer and attachments (`ChatComposer.kt`), the model
+ * catalog and sign-in (`ChatModels.kt`), the settings sheets (`ChatSheets.kt`), and the screens
+ * (`chat/ChatChrome.kt`, `chat/HomeUi.kt`, `chat/BotChat.kt`). [DurableTranscriptReducer] is the
+ * reducer behind the transcript.
  *
  * The Activity drives Pi Durable through [DurableRuntime] and renders the transcript rows the host
  * projects (`runtime/src/ui.mjs` → `DurableTranscriptReducer`). All settings chrome — the composer
@@ -102,9 +94,6 @@ class MainActivity : ComponentActivity() {
   internal var draft by mutableStateOf("")
   /** A notice the user must read: an export's path, why nothing was exported, or a failure. */
   internal var noticeDialog by mutableStateOf<String?>(null)
-
-  /** When true, a send while a reply streams queues a follow-up instead of steering it. */
-  internal var queueFollowUp by mutableStateOf(false)
 
   /** Bumped on every content change so the transcript's sticky auto-follow re-triggers. */
   internal var transcriptFollowEpoch by mutableStateOf(0L)
@@ -214,10 +203,11 @@ class MainActivity : ComponentActivity() {
    * database — the two lists refresh for different reasons and must not be confused.
    */
   internal var bots by mutableStateOf(BotList())
+  /** Archived teammates. Not deleted: MORE lists these so one tap brings a bot back. */
+  internal var hiddenBots by mutableStateOf(BotList())
   internal var tree by mutableStateOf(ConversationTree())
   internal var usage by mutableStateOf(UsageState())
   internal var inbox by mutableStateOf(InboxState())
-  internal var drawer by mutableStateOf(SessionDrawerState())
   /** The bot dialog: closed unless a create or edit is on screen. */
   internal var botDialog by mutableStateOf(BotDialogState())
   /** The approval card the run is paused on, if one is waiting. */
@@ -227,12 +217,6 @@ class MainActivity : ComponentActivity() {
   /** The front of the app: the roster home, or the conversation behind it. */
   internal var screen by mutableStateOf(HomeScreen.Home)
   internal var compactInstructions by mutableStateOf("")
-
-  /** The left-edge workspace file drawer: folder, listing, filter and any open preview. */
-  internal var files by mutableStateOf(WorkspaceFilesState())
-  /** Bumped on every listing/preview so a slow read cannot replace a newer folder or file. */
-  internal var filesLoadEpoch = 0L
-  internal var previewLoadEpoch = 0L
 
   /** The app-owned commands the host discovered: skills (durable extensions) and templates. */
   internal var commands by mutableStateOf(CommandCatalog(loading = true))
@@ -259,83 +243,12 @@ class MainActivity : ComponentActivity() {
    */
   internal val authHandoff = AuthBrowserHandoff { url -> openInBrowser(url) }
 
-  /** The session surface's callbacks, grouped so the screen's signature stays readable. */
-  internal val sessionActions = SessionActions(
-    openHistory = { fromTreeAction -> openHistory(fromTreeAction) },
-    closeHistory = { closeHistory() },
-    setQuery = { drawer = SessionDrawerReducer.setQuery(drawer, it) },
-    setOverflow = { drawer = SessionDrawerReducer.setOverflow(drawer, it) },
-    // Expanding the tree is what loads it: the drawer never pays for a tree it does not show.
-    toggleTree = {
-      drawer = SessionDrawerReducer.toggleTree(drawer)
-      if (drawer.treeExpanded) runtime?.tree()
-    },
-    newSession = { newSession() },
-    switchSession = { switchSession(it) },
-    startRename = { drawer = SessionDrawerReducer.startRename(drawer, it) },
-    setRenaming = { drawer = SessionDrawerReducer.setRenaming(drawer, it) },
-    submitRename = { submitRename() },
-    cancelRename = { drawer = SessionDrawerReducer.cancelRename(drawer) },
-    fork = { forkAt(it) },
-    export = { export(it) },
-    copyLast = { copyLastAnswer() },
-    withdraw = { id ->
-      // The queue is re-read from the host either way; dropping the row now keeps the dialog honest
-      // while the withdrawal round-trips.
-      inbox = SessionDialogsReducer.withdraw(inbox, id)
-      runtime?.withdraw(id)
-    },
-    refreshQueue = { requestInbox() },
-    setCompactInstructions = { compactInstructions = it },
-    compact = {
-      runtime?.compactSession(SessionDialogsReducer.compactNote(compactInstructions))
-      compactInstructions = ""
-    },
-    resetContext = { runtime?.resetSession(null) },
-    newBot = { newBot() },
-    openBot = { openBot(it) },
-    editBot = { editBot(it) },
-    archiveBot = { archiveBot(it) },
-    setBotName = { botDialog = BotDialogReducer.setName(botDialog, it) },
-    setBotRole = { botDialog = BotDialogReducer.setRole(botDialog, it) },
-    setBotInstructions = { botDialog = BotDialogReducer.setInstructions(botDialog, it) },
-    setBotApproval = { botDialog = BotDialogReducer.setApprovalMode(botDialog, it) },
-    saveBot = { saveBot() },
-    dismissBot = { closeBotDialog() },
-    approveTool = { always -> answerApproval(approved = true, always = always) },
-    denyTool = { answerApproval(approved = false, always = false) },
-    answerHuman = { text -> answerHuman(text) },
-    declineHuman = { answerHuman(null) },
-    setHumanTyped = { humanAsk = HumanAskReducer.setTyped(humanAsk, it) },
-  )
-
-  /** The file drawer's callbacks, mirroring [sessionActions]' shape. */
-  internal val filesActions = FilesActions(
-    open = ::openFiles,
-    close = ::closeFiles,
-    setQuery = { files = WorkspaceFilesReducer.setQuery(files, it) },
-    navigate = ::navigateFiles,
-    refresh = { loadFiles(files.path) },
-    openFile = ::openFilePreview,
-    closePreview = ::closeFilePreview,
-    attach = ::attachWorkspaceFile,
-    copyPath = ::copyWorkspacePath,
-    share = ::shareWorkspaceFile,
-    openWith = ::openWorkspaceFileWith,
-  )
-
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     settingsState = preferences.restore()
-    // Edge to edge, with both bars transparent and contrast enforcement off, so the Compose window
-    // insets are the real ones the drawer, the header and the composer all inset against.
+    // Edge to edge: transparent system bars and no contrast enforcement, so Compose window
+    // insets are the real ones every surface insets against.
     enableEdgeToEdge()
-    window.statusBarColor = android.graphics.Color.TRANSPARENT
-    window.navigationBarColor = android.graphics.Color.TRANSPARENT
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-      window.isNavigationBarContrastEnforced = false
-      window.isStatusBarContrastEnforced = false
-    }
     binding = workspaceBinding(this)
     workspace = binding.resolve()
     setContent {
@@ -345,9 +258,22 @@ class MainActivity : ComponentActivity() {
           HomeScreen.Home -> {
             dev.pi.mobile.chat.BotsHome(
               bots = dev.pi.mobile.chat.BotListReducer.select(bots, sessions.currentId),
+              hidden = hiddenBots,
+              ready = ready,
+              workspaceLabel = workspace?.label ?: "app private",
               onOpenBot = { if (openBot(it)) screen = HomeScreen.Chat },
               onNewBot = { newBot() },
               onOpenModels = { settings = dev.pi.mobile.chat.SettingsUiReducer.openSheet(settings, dev.pi.mobile.chat.PickerSheet.Model) },
+              onOpenChat = {
+                // Resume the open conversation; if no bot owns the current session, open the first
+                // teammate so the Chat tab never lands on an empty "New bot" screen.
+                val roster = dev.pi.mobile.chat.BotListReducer.select(bots, sessions.currentId)
+                val target = roster.current ?: roster.rows.firstOrNull()
+                if (target != null && roster.current == null) openBot(target)
+                screen = HomeScreen.Chat
+              },
+              onOpenSettings = { settings = SettingsUiReducer.openSheet(settings, PickerSheet.Index) },
+              onRestore = ::restoreBot,
             )
             noticeDialog?.let { message ->
               dev.pi.mobile.chat.NoticeDialog("Notice", message) { noticeDialog = null }
@@ -368,6 +294,20 @@ class MainActivity : ComponentActivity() {
               approval = approval,
               humanAsk = humanAsk,
               notice = noticeDialog,
+              dock = ComposerDockState(
+                // The bot's own model, so the dock and the record cannot disagree; a bot with no
+                // model falls back to the composer's selection, exactly as its first turn would.
+                model = openBot?.modelLine?.takeIf { it.isNotBlank() }
+                  ?: selectedModel()?.name
+                  ?: settings.selectedModel,
+                effort = settings.effort,
+                usage = usage,
+                inbox = inbox,
+              ),
+              bots = dev.pi.mobile.chat.BotListReducer.select(bots, sessions.currentId),
+              hidden = hiddenBots,
+              compactInstructions = compactInstructions,
+              workspaceLabel = workspace?.label ?: "app private",
               onDraft = { draft = it },
               onSend = ::sendToBot,
               onStop = { runtime?.abort() },
@@ -382,6 +322,13 @@ class MainActivity : ComponentActivity() {
                 archiveBot(it)
                 screen = HomeScreen.Home
               },
+              onNewBot = { newBot() },
+              onRestore = ::restoreBot,
+              onSwitchBot = { row ->
+                // The switch is a real conversation open: the runtime refuses it while a turn is
+                // running, and its own notice explains why rather than silently changing nothing.
+                openBot(row)
+              },
               onModel = { settings = SettingsUiReducer.openSheet(settings, PickerSheet.Model) },
               onApproval = { row, mode -> setBotApprovalMode(row, mode) },
               onApprove = { always -> answerApproval(approved = true, always = always) },
@@ -390,6 +337,18 @@ class MainActivity : ComponentActivity() {
               onHumanTyped = { humanAsk = dev.pi.mobile.chat.HumanAskReducer.setTyped(humanAsk, it) },
               onDeclineHuman = { answerHuman(null) },
               onDismissNotice = { noticeDialog = null },
+              onChevron = { settings = SettingsUiReducer.openSheet(settings, PickerSheet.Index) },
+              onWithdraw = { id ->
+                inbox = SessionDialogsReducer.withdraw(inbox, id)
+                runtime?.withdraw(id)
+              },
+              onRefreshQueue = { requestInbox() },
+              onCompactInstructions = { compactInstructions = it },
+              onCompact = {
+                runtime?.compactSession(SessionDialogsReducer.compactNote(compactInstructions))
+                compactInstructions = ""
+              },
+              onResetContext = { runtime?.resetSession(null) },
             )
           }
         }

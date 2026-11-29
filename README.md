@@ -2,7 +2,7 @@
 
 Pi Mobile is an actively developed Android client for Pi AI, built with Kotlin and Jetpack Compose. It runs Pi Durable in an app-owned WebView and delegates filesystem, shell, networking, and persistence work to Android-native adapters. The phone needs no separate Node.js installation or Linux userland.
 
-> **[Get the latest APK](https://github.com/xzeronelysium/pi-mobile/releases/latest)** · [Architecture](docs/architecture.md) · [Browser](docs/browser.md) · [MCP](docs/mcp.md) · [Markdown](docs/markdown.md) · [Backend design (historical)](docs/pi-backend.md) · [Contributing](CONTRIBUTING.md) · [Support](SUPPORT.md) · MIT licensed
+> **[Get the latest APK](https://github.com/xzeronelysium/pi-mobile/releases/latest)** · [Architecture](docs/architecture.md) · [Browser](docs/browser.md) · [MCP](docs/mcp.md) · [Markdown](docs/markdown.md) · [Contributing](CONTRIBUTING.md) · [Support](SUPPORT.md) · MIT licensed
 
 ## Features today
 
@@ -21,10 +21,8 @@ Pi Mobile is an actively developed Android client for Pi AI, built with Kotlin a
   yet.
 - **Home-first navigation** — the front door is a contact list, the shape dusk bot and OpenBot use.
   A bot is one job and one chat.
-- **Chat and sessions** — start conversations, revisit session history, and work with session trees.
-- **File-aware workspace** — attach files and use the app's Android workspace tools, plus a
-  left-edge file drawer for browsing the bound workspace, previewing text, Markdown, code and
-  images inline, and staging any file into the prompt.
+- **Chat and sessions** — start conversations and revisit session history.
+- **File-aware workspace** — attach files and use the app's Android workspace tools.
 - **Provider connections** — API-key setup and supported OAuth flows, depending on provider and device capabilities.
 - **Pi Durable runtime** — the app's one backend: Pi Durable in an app-owned WebView, with bots,
   conversations, the model catalogue and every provider sign-in in the app's own vault. No second

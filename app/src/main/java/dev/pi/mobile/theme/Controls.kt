@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -57,12 +56,6 @@ fun PiIconButton(
 @Composable
 fun PiRule(modifier: Modifier = Modifier, color: Color = Hairline) {
   Box(modifier.fillMaxWidth().height(PiSpace.Hairline).background(color))
-}
-
-/** The 2 dp Kin rail that marks current/selected. */
-@Composable
-fun PiSelectedRail(modifier: Modifier = Modifier, height: Dp = PiSpace.TouchMin) {
-  Box(modifier.width(PiSpace.Rail).height(height).background(Kin))
 }
 
 /** An uppercase micro-label. The only place 10 sp is allowed. */

@@ -61,10 +61,12 @@ android {
       buildConfig = false
       shaders = false
     }
-    // The app ships only the durable WebView runtime. No native executables are packaged:
-    // the shell is Android's own /system/bin/sh and all I/O goes through the Kotlin bridge.
+    // The agent's native browser engine is a real ELF executable, not a JNI library. Android only
+    // allows an app to exec a file from its extracted native-library directory (app data dirs are
+    // W^X), so these `.so` files must be extracted, not left inside the APK.
     packaging {
       resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" }
+      jniLibs { useLegacyPackaging = true }
     }
 }
 

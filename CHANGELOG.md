@@ -4,6 +4,18 @@ Notable changes to Pi for Android are documented here. Entries are grouped by re
 
 ## Unreleased
 
+- Two native browser engines, and neither needs a server. `browser_*` drives a dedicated headless
+  WebView — open, read, links, click, fill, press, scroll, back, screenshot, status — keeping one
+  page and its cookies between calls. `web_*` drives a bundled Lightpanda 1.0.6 arm64 ELF: a small
+  ptrace shim turns Android's fatal `SIGSYS` seccomp traps into `-ENOSYS` so unmodified glibc runs,
+  a loopback proxy supplies DNS and CONNECT tunnelling, and one PandaScript runs as one process.
+  Both families are gated as network egress. Verified on device: real HTTPS pages read through both
+  engines, clicks/submit-navigation, viewport PNG screenshots, and 9 instrumentation tests.
+- MCP requests now leave through the app's own Kotlin HTTP client instead of the WebView's `fetch`,
+  so a self-hosted server needs no CORS headers for the `https://pi.local` origin. The MCP sheet
+  states the remaining cleartext restriction honestly. The bundled engine, the shim, the proxy, the
+  AGPL-3.0 source offer and the two tool families are documented in `docs/browser.md` and
+  `docs/mcp.md`; stale Termux-era feature claims were removed from the README and architecture doc.
 - The app is now Pi Durable, full stop: the Termux relay backend is gone. The "Pi in Termux"
   computer row, its relay chat, the autoconnect that started a Pi process inside Termux, the
   `pi auth login`/`logout` hand-offs, the Pi-backend dialog and every surface that reported on

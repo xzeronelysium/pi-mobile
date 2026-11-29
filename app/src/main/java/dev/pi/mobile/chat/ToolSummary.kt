@@ -14,7 +14,9 @@ import org.json.JSONObject
 object ToolSummary {
   /** Field names, in priority order, whose value reads as the call's subject. */
   private val DETAIL_KEYS = listOf(
-    "command", "path", "file", "filepath", "file_path", "target", "query", "pattern", "url",
+    // The browser tools identify their subject by selector: the page is already open, so the
+    // selector is what the row should say. Last, so every existing precedence is untouched.
+    "command", "path", "file", "filepath", "file_path", "target", "query", "pattern", "url", "selector",
   )
 
   /** The longest detail the collapsed line shows before it is capped with an ellipsis. */

@@ -1,3 +1,6 @@
+import { BROWSER_TOOL_NAMES } from './browser-tool.mjs';
+import { LIGHTPANDA_TOOL_NAMES } from './lightpanda-tool.mjs';
+
 // What a bot may do alone, and how a call that needs a person asks for one.
 //
 // THE LADDER
@@ -56,7 +59,14 @@ const WRITE_TOOLS = new Set(['write', 'edit', 'remember']);
 const EXECUTE_TOOLS = new Set(['shell', 'run_script', 'js_run', 'py_run', 'message_bot', 'delegate_bot']);
 
 /** Calls that reach the network. */
-const NETWORK_TOOLS = new Set(['fetch_url', 'js_resolve', 'py_resolve']);
+const NETWORK_TOOLS = new Set([
+  'fetch_url', 'js_resolve', 'py_resolve',
+  // Both browser engines: every one of these either loads a page or acts on one that is loaded, so
+  // they sit with the other egress tools rather than with reads. A screenshot is here too: it writes
+  // a file, but what it writes is a page the bot opened.
+  ...BROWSER_TOOL_NAMES,
+  ...LIGHTPANDA_TOOL_NAMES,
+]);
 
 /** Flows run steps of their own, so starting or continuing one is not a read. */
 const FLOW_TOOLS = new Set(['run_flow', 'resume_flow']);
@@ -111,7 +121,13 @@ export function summarizeCall(name, args) {
     case 'edit':
       return cap(firstText('path', 'file') || 'a file');
     case 'fetch_url':
+    case 'browser_open':
+    case 'web_read':
       return cap(firstText('url') || 'a URL');
+    case 'web_run':
+      return cap(firstText('script') || 'a browser script');
+    case 'browser_screenshot':
+      return cap(firstText('path') || 'a screenshot');
     case 'run_flow':
     case 'resume_flow':
       return cap(firstText('flow', 'threadId') || 'a flow');

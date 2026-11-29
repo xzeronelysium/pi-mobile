@@ -117,6 +117,17 @@ class NativeRuntimeHost(
   /** The isolated JS sandbox: no app bridge, only the narrow input/output/report interface. */
   private val sandbox = JsSandboxHost(context)
   /**
+   * The agent's browser: one headless WebView of its own, no bridge, http(s) only. It shares the
+   * host's path router so a screenshot is confined exactly like a file write, and it is closed with
+   * the rest of the adapters.
+   */
+  private val browser = NativeBrowserHost(context, io) { line -> Log.println(Log.INFO, ConsoleRedaction.TAG, line) }
+  /**
+   * The bundled Lightpanda engine: a real headless browser in a child process, reached through the
+   * seccomp shim and the loopback proxy. Browsing here costs no server and no MCP configuration.
+   */
+  private val lightpanda = NativeLightpanda(context)
+  /**
    * pi-ai credentials, sealed with a non-exportable Android Keystore key. The durable conversation
    * database never holds a secret; only this vault does.
    */
@@ -554,6 +565,41 @@ class NativeRuntimeHost(
     }
     "py.cancel" -> { sandbox.cancel(args.getString("requestId")); null }
     "js.cancel" -> { sandbox.cancel(args.getString("requestId")); null }
+    // The agent's own browser. One WebView, one page, driven by the tool family in
+    // `runtime/src/browser-tool.mjs`; every call blocks this worker until the page answers or the
+    // deadline passes, so the tool round cannot hang on a page that never finishes loading.
+    "browser.open" -> browser.open(
+      args.optString("url"),
+      args.optLong("timeoutMs", 30_000L).coerceIn(1_000L, 120_000L),
+    )
+    "browser.read" -> browser.read(
+      args.optString("selector").takeIf { it.isNotBlank() },
+      args.optInt("maxBytes", NativeBrowserHost.MAX_TEXT_BYTES),
+    )
+    "browser.links" -> browser.links(args.optInt("limit", 50))
+    "browser.act" -> browser.act(
+      args.optString("action"),
+      args.optString("selector").takeIf { it.isNotBlank() },
+      args.opt("value")?.toString(),
+      args.optString("key").takeIf { it.isNotBlank() },
+      args.optLong("timeoutMs", 15_000L).coerceIn(1_000L, 60_000L),
+    )
+    "browser.history" -> browser.history(
+      args.optString("direction", "back"),
+      args.optLong("timeoutMs", 30_000L).coerceIn(1_000L, 120_000L),
+    )
+    "browser.screenshot" -> browser.screenshot(
+      args.optString("path"),
+      args.optLong("timeoutMs", 20_000L).coerceIn(1_000L, 60_000L),
+    )
+    "browser.state" -> browser.state()
+    // One PandaScript, one process: a complete Lightpanda browsing session. The script runs in the
+    // engine's V8, never in the app's WebView, and the reply is bounded by the host's output cap.
+    "lightpanda.run" -> lightpanda.run(
+      args.optString("script"),
+      args.optLong("timeoutMs", 60_000L).coerceIn(1_000L, 180_000L),
+    )
+    "lightpanda.status" -> lightpanda.status()
     // Provider HTTP. Capabilities is how the JS transport decides it can route here at all; a build
     // without it falls back to the ambient fetch rather than failing every request.
     "http.capabilities" -> JSONObject().put("transport", true)
@@ -851,6 +897,8 @@ class NativeRuntimeHost(
     loopback.close()
     credentials.close()
     sandbox.close()
+    browser.close()
+    lightpanda.close()
     webView.removeJavascriptInterface("AndroidNative")
     webView.destroy()
     credentialWorker.shutdownNow()

@@ -190,3 +190,32 @@ test('a persisted list is read back on load and a bad record is reported rather 
   assert.deepEqual(empty.servers, []);
   assert.equal(empty.errors[0].includes('permission_denied'), true);
 });
+
+test('an injected transport carries every MCP request, so a server that never answered CORS still connects', async () => {
+  // The point of the seam: the runtime hands the manager its bridge-backed fetch (Kotlin's socket).
+  // This server is only reachable through that transport — the address the app stores is a name the
+  // ambient fetch could never resolve, and the rewrite stands in for "the socket, not the page".
+  const server = await startMockMcpServer({ name: 'lightpanda', tools: [ECHO_TOOL] });
+  const seen = [];
+  const transport = async (input, init) => {
+    const url = typeof input === 'string' ? input : String(input?.url ?? input);
+    seen.push(url);
+    return fetch(url.replace('https://lightpanda.invalid', server.url.replace('/mcp', '')), init);
+  };
+  const store = fakeStore();
+  const registry = createRegistry();
+  const manager = createMcpManager({ call: store.call, emit: store.emit, registry, fetch: transport });
+  try {
+    await manager.add({ name: 'Lightpanda', url: 'https://lightpanda.invalid/mcp' });
+    const connected = await manager.connect({ id: 'lightpanda' });
+    assert.equal(connected.servers[0].state, 'connected');
+    assert.equal(connected.servers[0].serverName, 'lightpanda');
+    assert.deepEqual(connected.servers[0].tools.map(tool => tool.name), ['mcp__lightpanda__echo']);
+    assert.equal(seen.length > 0, true, 'the transport was never asked for a request');
+    assert.equal(seen.every(url => url === 'https://lightpanda.invalid/mcp'), true, `unexpected URL: ${seen.join(', ')}`);
+    assert.deepEqual(server.methods(), ['initialize', 'tools/list']);
+  } finally {
+    await manager.close();
+    await server.close();
+  }
+});

@@ -2,7 +2,7 @@
 
 Pi Mobile is an actively developed Android client for Pi AI, built with Kotlin and Jetpack Compose. It runs Pi Durable in an app-owned WebView and delegates filesystem, shell, networking, and persistence work to Android-native adapters. The phone needs no separate Node.js installation or Linux userland.
 
-> **[Get the latest APK](https://github.com/xzeronelysium/pi-mobile/releases/latest)** · [Architecture](docs/architecture.md) · [Markdown](docs/markdown.md) · [Pi backend](docs/pi-backend.md) · [Contributing](CONTRIBUTING.md) · [Support](SUPPORT.md) · MIT licensed
+> **[Get the latest APK](https://github.com/xzeronelysium/pi-mobile/releases/latest)** · [Architecture](docs/architecture.md) · [Browser](docs/browser.md) · [MCP](docs/mcp.md) · [Markdown](docs/markdown.md) · [Backend design (historical)](docs/pi-backend.md) · [Contributing](CONTRIBUTING.md) · [Support](SUPPORT.md) · MIT licensed
 
 ## Features today
 
@@ -18,22 +18,20 @@ Pi Mobile is an actively developed Android client for Pi AI, built with Kotlin a
   `ask_human` pauses the run on a question card the person answers in one tap, and `remember`
   keeps a dated line in the bot's NOTES.md that every one of its turns reads back. The roster shows
   who is working and who is waiting on you. Scheduling and running with the screen off are not here
-  yet; see [docs/pi-backend.md](docs/pi-backend.md) for where the real Pi backend stands.
+  yet.
 - **Home-first navigation** — the front door is a contact list, the shape dusk bot and OpenBot use.
-  A bot is one job and one chat. The Termux Pi is the computer at the foot of the list.
+  A bot is one job and one chat.
 - **Chat and sessions** — start conversations, revisit session history, and work with session trees.
 - **File-aware workspace** — attach files and use the app's Android workspace tools, plus a
   left-edge file drawer for browsing the bound workspace, previewing text, Markdown, code and
   images inline, and staging any file into the prompt.
 - **Provider connections** — API-key setup and supported OAuth flows, depending on provider and device capabilities.
-- **Pi backend** — the app opens on the team. The Termux Pi sits under the contacts (autoconnected
-  on launch, its chat one tap away). A relay inside Termux runs the real `pi --mode rpc` —
-  real `bash`, `git` and Pi's own tools — and the app is its client: prompts stream into a chat,
-  and the model and its sign-in live in Termux (`pi login`), which the settings say plainly. Needs
-  Termux (F-Droid or GitHub builds) with `allow-external-apps=true`; the sheet checks each
-  prerequisite and can install Pi for you. See [docs/pi-backend.md](docs/pi-backend.md).
+- **Pi Durable runtime** — the app's one backend: Pi Durable in an app-owned WebView, with bots,
+  conversations, the model catalogue and every provider sign-in in the app's own vault. No second
+  process or separate installation is needed. See [docs/architecture.md](docs/architecture.md).
 - **Android-native runtime** — Kotlin file and SQLite adapters, bounded shell execution and streaming through Android's `/system/bin/sh` (`mksh`), and provider networking.
-- **Agent tools and integrations** — URL fetching, script execution, browser JavaScript packages in an isolated Worker, HTTP MCP, app resources, and durable workflows.
+- **Two native browser engines** — a headless WebView a bot can open, read, click, fill and screenshot (`browser_*`), and a bundled Lightpanda 1.0.6 driven by `web_read`/`web_run` (`web_*`). Neither needs a server or an MCP connection; see [docs/browser.md](docs/browser.md).
+- **Agent tools and integrations** — URL fetching, script execution, browser JavaScript packages in an isolated Worker, HTTP MCP (a remote Lightpanda server included — see [docs/mcp.md](docs/mcp.md)), app resources, and durable workflows.
 
 Capabilities vary by provider and environment. Consult the app's capability report and source; upstream Pi features are not automatically available on Android. This independent project is not affiliated with or endorsed by Pi, Nous Research, or connected providers.
 

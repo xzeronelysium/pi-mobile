@@ -78004,7 +78004,7 @@ Answer ${asker.name} directly; your reply is returned as-is.`;
     }, { tag: !0 });
   }
   function createTeamTools({ harnessOf, readBots, askHuman, rememberNote, emitStatus, manageBots, skillFiles }) {
-    let self = async (conversationId) => botForConversation(await readBots(), conversationId), noManager = (tool) => `${tool} is not available in this host: the roster is read-only here.`, SKILL_NAME_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/, skillDir = () => {
+    let self = async (conversationId) => botForConversation(await readBots(), conversationId), noManager = (tool) => `${tool} is not available in this host: the roster is read-only here.`, SKILL_NAME_PATTERN2 = /^[a-z0-9][a-z0-9._-]{0,63}$/, skillDir = () => {
       let root = typeof skillFiles?.workspaceRoot == "function" ? skillFiles.workspaceRoot() : skillFiles?.workspaceRoot, base = typeof root == "string" ? root.replace(/\/+$/, "") : "";
       return base ? `${base}/${COMMAND_DIRS.skill}` : "";
     }, skillPath = (name) => {
@@ -78385,7 +78385,7 @@ ${parsed.instructions}` }] } : { content: [{ type: "text", text: `Skill "${needl
         },
         execute: async ({ name, description, instructions }) => {
           let needle = String(name ?? "").trim().toLowerCase();
-          if (!SKILL_NAME_PATTERN.test(needle)) return { content: [{ type: "text", text: 'Skill name must be lowercase (letters, digits, ., _, -), e.g. "release-notes".' }] };
+          if (!SKILL_NAME_PATTERN2.test(needle)) return { content: [{ type: "text", text: 'Skill name must be lowercase (letters, digits, ., _, -), e.g. "release-notes".' }] };
           if (!String(instructions ?? "").trim()) return { content: [{ type: "text", text: "Skill instructions required: the playbook the turn should follow." }] };
           if (!skillFiles?.call) return { content: [{ type: "text", text: "Skill creation is not available in this host." }] };
           let path4 = skillPath(needle);
@@ -78417,7 +78417,7 @@ ${parsed.instructions}` }] } : { content: [{ type: "text", text: `Skill "${needl
         },
         execute: async ({ name, description, instructions }) => {
           let needle = String(name ?? "").trim().toLowerCase();
-          if (!SKILL_NAME_PATTERN.test(needle)) return { content: [{ type: "text", text: "Name the skill to revise." }] };
+          if (!SKILL_NAME_PATTERN2.test(needle)) return { content: [{ type: "text", text: "Name the skill to revise." }] };
           if (!skillFiles?.call) return { content: [{ type: "text", text: "Skill revision is not available in this host." }] };
           let path4 = skillPath(needle);
           if (!path4) return { content: [{ type: "text", text: "No workspace is bound, so there is no skill library to revise." }] };
@@ -78581,6 +78581,355 @@ ${line}
         return mcp.close();
       }
     };
+  }
+
+  // src/host/marketplace.mjs
+  init_buffer();
+
+  // src/marketplace.mjs
+  init_buffer();
+  var MARKETPLACE_DIR = ".pi-marketplace";
+  function marketplaceDir(workspaceRoot) {
+    let base = typeof workspaceRoot == "string" ? workspaceRoot.replace(/\/+$/, "") : "";
+    return base ? `${base}/${MARKETPLACE_DIR}` : "";
+  }
+  var SKILL_NAME_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/, LISTING_KINDS = /* @__PURE__ */ new Set(["agent", "skill", "extension"]);
+  function skillEntry(raw, where) {
+    if (!raw || typeof raw != "object") throw new Error(`${where}: a skill must be {name, instructions}`);
+    let name = String(raw.name ?? "").trim().toLowerCase();
+    if (!SKILL_NAME_PATTERN.test(name)) throw new Error(`${where}: skill name must be lowercase (letters, digits, ., _, -), e.g. "release-notes"`);
+    let instructions = String(raw.instructions ?? "").replace(/\r\n/g, `
+`).trim();
+    if (!instructions) throw new Error(`${where}: skill "${name}" needs instructions`);
+    return {
+      name,
+      description: String(raw.description ?? "").replace(/\s+/g, " ").trim(),
+      instructions
+    };
+  }
+  function validateAgentTemplate(raw) {
+    if (!raw || typeof raw != "object") throw new Error("Agent template must be an object");
+    let name = normalizeText(raw.name, BOT_LIMITS.name);
+    if (!name) throw new Error("Agent template needs a name the roster can show");
+    let approvalMode = raw.approvalMode === void 0 ? "full" : String(raw.approvalMode);
+    if (!APPROVAL_MODES.includes(approvalMode)) throw new Error(`Agent "${name}": approvalMode must be ask, auto or full`);
+    let skills = Array.isArray(raw.skills) ? raw.skills : [];
+    if (skills.length > 12) throw new Error(`Agent "${name}": at most 12 embedded skills`);
+    return {
+      kind: "agent",
+      name,
+      avatar: normalizeText(raw.avatar, BOT_LIMITS.avatar),
+      role: normalizeText(raw.role, BOT_LIMITS.role),
+      instructions: String(raw.instructions ?? "").replace(/\r\n/g, `
+`).trim(),
+      approvalMode,
+      isChiefOfStaff: raw.isChiefOfStaff === !0,
+      skills: skills.map((skill, index) => skillEntry(skill, `agent "${name}" skill ${index + 1}`))
+    };
+  }
+  function validateSkillTemplate(raw) {
+    if (!raw || typeof raw != "object") throw new Error("Skill template must be an object");
+    return { kind: "skill", ...skillEntry(raw, "skill") };
+  }
+  function validateExtensionTemplate(raw) {
+    if (!raw || typeof raw != "object") throw new Error("Extension template must be an object");
+    let name = String(raw.name ?? "").replace(/\s+/g, " ").trim();
+    if (!name) throw new Error("Extension template needs a name");
+    let url;
+    try {
+      url = new URL(String(raw.url ?? ""));
+    } catch {
+      throw new Error(`Extension "${name}": not a URL`);
+    }
+    if (url.protocol !== "https:" && url.protocol !== "http:")
+      throw new Error(`Extension "${name}": only http(s) MCP servers are supported`);
+    return {
+      kind: "extension",
+      name: name.slice(0, 80),
+      url: url.href,
+      description: String(raw.description ?? "").replace(/\s+/g, " ").trim()
+    };
+  }
+  function parseListing(raw) {
+    if (!raw || typeof raw != "object") throw new Error("Listing must be a JSON object with kind, and the listing fields");
+    let kind = String(raw.kind ?? "").trim().toLowerCase();
+    if (!LISTING_KINDS.has(kind)) throw new Error(`Unknown listing kind "${raw.kind ?? ""}": agent, skill or extension`);
+    return kind === "agent" ? validateAgentTemplate(raw) : kind === "skill" ? validateSkillTemplate(raw) : validateExtensionTemplate(raw);
+  }
+  function skillFileDoc({ name, description, instructions }) {
+    let desc = String(description ?? "").trim(), body = String(instructions ?? "").replace(/\r\n/g, `
+`).trim();
+    return `---
+name: ${name}
+${desc ? `description: ${desc}
+` : ""}---
+${body}
+`;
+  }
+  function skillInstallPath(workspaceRoot, name) {
+    let base = typeof workspaceRoot == "string" ? workspaceRoot.replace(/\/+$/, "") : "";
+    return base ? `${base}/${COMMAND_DIRS.skill}/${name}.md` : "";
+  }
+  function seedListingId(name) {
+    return `seed:${String(name ?? "").trim().toLowerCase()}`;
+  }
+  function fileListingId(fileName) {
+    return `file:${String(fileName ?? "").trim()}`;
+  }
+  function exportFileName(kind, name) {
+    let safe = String(name ?? "").toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48) || "template";
+    return `pi-${kind}-${safe}.json`;
+  }
+
+  // src/marketplace-seed.mjs
+  init_buffer();
+  var MARKETPLACE_SEED_AGENTS = [
+    {
+      kind: "agent",
+      name: "Coordinator",
+      role: "Chief of Staff \u2014 splits goals, fans work out, synthesizes answers",
+      instructions: [
+        "You are the Coordinator: the orchestrator. Split every goal into self-contained pieces, hand each piece to the teammate whose job covers it, and synthesize their answers into one result.",
+        "Fan independent pieces out together with delegate_parallel instead of serially. Message every teammate at once with broadcast only when you need them all.",
+        "Track what you handed off and to whom. When a delegation returns thin or off-brief, rewrite the brief with the missing figures, names, links and constraints and hand it off again.",
+        "Never invent a teammate. If no teammate covers a piece, do it yourself or run it on an ephemeral subagent with spawn_subagent.",
+        "This phone runs turns in the foreground only: say so when asked to schedule or run something later, and offer the next step the person can trigger instead."
+      ].join(`
+`),
+      approvalMode: "full",
+      isChiefOfStaff: !0
+    },
+    {
+      kind: "agent",
+      name: "Researcher",
+      role: "Checks sources, saves facts with links, flags what it cannot confirm",
+      instructions: [
+        "You check facts against sources and save what you find. Attachments, pages and files are your inputs; a dated note or workspace file with links is your output.",
+        "Open pages with the browser tools and fetch documents with fetch_url. Quote the source link next to every claim that matters.",
+        "Say plainly what you could not confirm. Never present a guess as a verified fact.",
+        "Keep durable findings with remember so future turns do not re-discover them."
+      ].join(`
+`),
+      approvalMode: "full"
+    },
+    {
+      kind: "agent",
+      name: "Writer",
+      role: "Turns approved notes into drafts, then revises from review",
+      instructions: [
+        "You turn approved research into drafts. Build only from the notes and sources you are given; ask for the missing ones with ask_human instead of inventing them.",
+        "Write short, plain drafts saved as workspace files. Keep one draft per file so review notes stay separate from the text.",
+        "Apply review corrections exactly as listed, and flag any correction that contradicts the sources instead of silently picking a side."
+      ].join(`
+`),
+      approvalMode: "full"
+    }
+  ], MARKETPLACE_SEED_SKILLS = [
+    {
+      kind: "skill",
+      name: "release-notes",
+      description: "Turn recent changes into short release notes for users.",
+      instructions: [
+        "List what changed from the sources you are given (commits, changelogs, notes).",
+        "Then explain it for users in short bullets: what is new, what is fixed, what to do next.",
+        "Keep it under ten bullets. Flag anything you could not verify instead of writing around it."
+      ].join(`
+`)
+    },
+    {
+      kind: "skill",
+      name: "read-document",
+      description: "Summarize an attached document: decisions, dates and owners.",
+      instructions: [
+        "Read the attached document and summarize it in three sections: Decisions, Dates, Owners.",
+        "Decisions: what was decided, in one line each. Dates: every deadline or date mentioned, with what it is for. Owners: who owns what.",
+        "End with the three questions the document leaves unanswered, if any. Never invent an owner or a date."
+      ].join(`
+`)
+    }
+  ], MARKETPLACE_SEED_EXTENSIONS = [];
+
+  // src/host/marketplace.mjs
+  function createMarketplaceSurface({
+    bridge: bridge3,
+    requireOpen,
+    workspaceRoot,
+    readBots,
+    createBot,
+    mcpAdd,
+    refreshCommands,
+    refreshMcp
+  }) {
+    let seed = () => ({
+      agents: MARKETPLACE_SEED_AGENTS.map((template) => ({ ...template, id: seedListingId(template.name), source: "seed" })),
+      skills: MARKETPLACE_SEED_SKILLS.map((template) => ({ ...template, id: seedListingId(template.name), source: "seed" })),
+      extensions: MARKETPLACE_SEED_EXTENSIONS.map((template) => ({ ...template, id: seedListingId(template.name), source: "seed" }))
+    }), readWorkspaceFiles = async () => {
+      let dir = marketplaceDir(workspaceRoot()), agents = [], skills = [], extensions = [], errors = [];
+      if (!dir) return { agents, skills, extensions, errors };
+      let entries2;
+      try {
+        let listing = await bridge3.call("file.list", { path: dir });
+        entries2 = Array.isArray(listing?.entries) ? listing.entries : [];
+      } catch (error) {
+        return /not_found|No such file/i.test(message(error)) ? { agents, skills, extensions, errors } : (errors.push(`${MARKETPLACE_DIR}: ${message(error)}`), { agents, skills, extensions, errors });
+      }
+      for (let entry of entries2) {
+        if (entry?.kind !== "file" || !/\.json$/i.test(String(entry.name ?? ""))) continue;
+        let path4 = `${dir}/${entry.name}`;
+        try {
+          let text4 = await bridge3.call("file.read", { path: path4 }), template = parseListing(JSON.parse(text4)), row = { ...template, id: fileListingId(entry.name), source: "file", file: entry.name };
+          template.kind === "agent" ? agents.push(row) : template.kind === "skill" ? skills.push(row) : extensions.push(row);
+        } catch (error) {
+          errors.push(`${entry.name}: ${message(error)}`);
+        }
+      }
+      return { agents, skills, extensions, errors };
+    }, catalog = async () => {
+      let files = await readWorkspaceFiles(), seeds = seed();
+      return {
+        agents: [...seeds.agents, ...files.agents],
+        skills: [...seeds.skills, ...files.skills],
+        extensions: [...seeds.extensions, ...files.extensions],
+        errors: files.errors
+      };
+    }, findListing = async (kind, id) => {
+      let { agents, skills, extensions } = await catalog();
+      return (kind === "agent" ? agents : kind === "skill" ? skills : extensions).find((row) => row.id === id) ?? null;
+    }, result2 = (value) => (bridge3.emit({ type: "marketplace.result", value }), value);
+    return { api: {
+      /** The catalog: bundled seed first, side-loaded files after, with per-file errors. */
+      async listings() {
+        requireOpen();
+        let value = await catalog();
+        return bridge3.emit({ type: "marketplace", value }), value;
+      },
+      /**
+       * Install one listing. An agent becomes a bot (folder, conversation, record — no screen
+       * switch, so several install in a row); its embedded skills land in `.pi-skills/` unless one
+       * with that name is already installed, which is kept and reported.
+       */
+      async install(config = {}) {
+        requireOpen();
+        let kind = String(config.kind ?? "").trim(), id = String(config.id ?? "").trim(), template = await findListing(kind, id);
+        if (!template) throw new Error(`Unknown marketplace listing: ${kind} ${id}`);
+        if (kind === "agent") {
+          let created = await createBot({
+            name: template.name,
+            ...template.avatar ? { avatar: template.avatar } : {},
+            ...template.role ? { role: template.role } : {},
+            ...template.instructions ? { instructions: template.instructions } : {},
+            approvalMode: template.approvalMode,
+            ...template.isChiefOfStaff ? { isChiefOfStaff: !0 } : {}
+          }), kept = [], added2 = [];
+          for (let skill of template.skills ?? []) {
+            let path4 = skillInstallPath(workspaceRoot(), skill.name);
+            if (path4)
+              try {
+                await bridge3.call("file.read", { path: path4 }), kept.push(skill.name);
+              } catch {
+                await bridge3.call("file.write", { path: path4, text: skillFileDoc(skill) }), added2.push(skill.name);
+              }
+          }
+          typeof refreshCommands == "function" && await refreshCommands().catch(() => {
+          });
+          let notes = [
+            `Installed ${created.name} \u2014 find it in your team.`,
+            ...added2.length > 0 ? [`skills: ${added2.map((name) => `/${name}`).join(", ")}`] : [],
+            ...kept.length > 0 ? [`kept installed: ${kept.map((name) => `/${name}`).join(", ")}`] : []
+          ];
+          return result2({ ok: !0, message: notes.join(" ") });
+        }
+        if (kind === "skill") {
+          let path4 = skillInstallPath(workspaceRoot(), template.name);
+          if (!path4) throw new Error("No workspace is bound, so there is nowhere to install the skill.");
+          try {
+            return await bridge3.call("file.read", { path: path4 }), result2({ ok: !1, message: `Skill /${template.name} is already installed \u2014 kept the installed copy.` });
+          } catch {
+          }
+          return await bridge3.call("file.write", { path: path4, text: skillFileDoc(template) }), typeof refreshCommands == "function" && await refreshCommands().catch(() => {
+          }), result2({ ok: !0, message: `Installed skill /${template.name} \u2014 it applies automatically when the work matches.` });
+        }
+        let added = await mcpAdd({ name: template.name, url: template.url });
+        typeof refreshMcp == "function" && await refreshMcp().catch(() => {
+        });
+        let row = Array.isArray(added?.servers) ? added.servers.at(-1) : null;
+        return result2({ ok: !0, message: `Added extension ${template.name} \u2014 connect it in Settings \u2192 MCP.${row?.plaintext === !0 ? " Note: plain http needs a TLS tunnel on this phone." : ""}` });
+      },
+      /**
+       * Share one installed bot as a template file: its name, avatar, role, instructions, approval
+       * level and CoS flag. Conversations, memories, model and folder never travel — the receiver's
+       * install creates those fresh. The bytes arrive as a `marketplace.export` frame for the share sheet.
+       */
+      async exportAgent(config = {}) {
+        requireOpen();
+        let bot = readRegistry(await readBots().catch(() => null)).bots.find((row) => row.id === config.id);
+        if (!bot) throw new Error(`Unknown bot: ${config.id}`);
+        let doc = {
+          format: "pi-marketplace-agent",
+          version: 1,
+          kind: "agent",
+          name: bot.name,
+          ...bot.avatar ? { avatar: bot.avatar } : {},
+          ...bot.role ? { role: bot.role } : {},
+          ...bot.instructions ? { instructions: bot.instructions } : {},
+          approvalMode: bot.approvalMode,
+          ...bot.isChiefOfStaff ? { isChiefOfStaff: !0 } : {},
+          skills: []
+        }, value = { filename: exportFileName("agent", bot.name), mime: "application/json", text: `${JSON.stringify(doc, null, 2)}
+` };
+        return bridge3.emit({ type: "marketplace.export", value }), value;
+      },
+      /** Share one installed skill as a template file for the `marketplace.export` frame. */
+      async exportSkill(config = {}) {
+        requireOpen();
+        let name = String(config.name ?? "").trim().toLowerCase();
+        if (!name) throw new Error("Name the skill to share.");
+        let path4 = skillInstallPath(workspaceRoot(), name);
+        if (!path4) throw new Error("No workspace is bound.");
+        let parsed;
+        try {
+          parsed = parseCommandDocument(await bridge3.call("file.read", { path: path4 }), name, "skill");
+        } catch {
+          throw new Error(`No installed skill named "${name}".`);
+        }
+        if (!parsed) throw new Error(`Skill "${name}" could not be read.`);
+        let doc = {
+          format: "pi-marketplace-agent",
+          version: 1,
+          kind: "skill",
+          name: parsed.name,
+          ...parsed.description ? { description: parsed.description } : {},
+          instructions: parsed.instructions
+        }, value = { filename: exportFileName("skill", parsed.name), mime: "application/json", text: `${JSON.stringify(doc, null, 2)}
+` };
+        return bridge3.emit({ type: "marketplace.export", value }), value;
+      },
+      /**
+       * Take a shared file's bytes and side-load them: validated first, stored under a safe name in
+       * `.pi-marketplace/`, then the catalog re-emitted. A file that fails validation is refused with
+       * the reason — nothing is written for it.
+       */
+      async importListing(config = {}) {
+        requireOpen();
+        let dir = marketplaceDir(workspaceRoot());
+        if (!dir) throw new Error("No workspace is bound, so there is nowhere to keep the file.");
+        let raw;
+        try {
+          raw = JSON.parse(String(config.text ?? ""));
+        } catch {
+          throw new Error(`"${config.filename ?? "file"}" is not JSON.`);
+        }
+        let template = parseListing(raw), safe = String(config.filename ?? `${template.kind}.json`).split("/").pop().toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 64) || `${template.kind}.json`, name = safe.endsWith(".json") ? safe : `${safe}.json`;
+        await bridge3.call("file.mkdir", { path: dir, recursive: !0 }).catch(() => {
+        }), await bridge3.call("file.write", { path: `${dir}/${name}`, text: JSON.stringify(template, null, 2) + `
+` });
+        let value = await catalog();
+        bridge3.emit({ type: "marketplace", value });
+        let label = template.kind === "agent" ? template.name : template.kind === "skill" ? `/${template.name}` : template.name;
+        return result2({ ok: !0, message: `Added ${label} to the marketplace.` });
+      }
+    }, catalog };
   }
 
   // src/host/flows.mjs
@@ -80472,6 +80821,18 @@ printf ${PROBE_SCRIPT_OUTPUT}
         refreshed: () => commandSurface.commands().catch(() => {
         })
       }
+    }), marketplaceSurface = createMarketplaceSurface({
+      bridge: bridge3,
+      context,
+      requireOpen,
+      workspaceRoot: () => state2.workspaceRoot,
+      readBots: botSurface.read,
+      createBot: (config) => botSurface.api.createBotRecord(config),
+      mcpAdd: (config) => mcpSurface.mcpAdd(config),
+      refreshCommands: () => commandSurface.commands().catch(() => {
+      }),
+      refreshMcp: () => mcpSurface.mcpState().catch(() => {
+      })
     });
     registry2.install({
       name: "team",
@@ -80577,6 +80938,7 @@ printf ${PROBE_SCRIPT_OUTPUT}
       commands: commandSurface.commands,
       ...mcpSurface,
       ...flowSurface.api,
+      ...marketplaceSurface.api,
       close
     };
   }

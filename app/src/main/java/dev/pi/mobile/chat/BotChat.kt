@@ -106,6 +106,7 @@ internal fun BotChatScreen(
   onCompactInstructions: (String) -> Unit,
   onCompact: () -> Unit,
   onResetContext: () -> Unit,
+  onShare: (BotRow) -> Unit = {},
 ) {
   var panel by remember(bot?.id) { mutableStateOf(false) }
   var teamOpen by remember { mutableStateOf(false) }
@@ -312,6 +313,10 @@ internal fun BotChatScreen(
         if (bot != null) {
           add(ChatAction("Edit job", "Change its name, role and instructions", PiIcons.attach) {
             onEdit(bot)
+            moreOpen = false
+          })
+          add(ChatAction("Share as template", "A file others can install", PiIcons.file) {
+            onShare(bot)
             moreOpen = false
           })
           add(ChatAction("Hide from team", "Keeps the chat and its folder", PiIcons.close) {

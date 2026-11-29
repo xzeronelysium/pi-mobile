@@ -4,6 +4,13 @@ Notable changes to Pi for Android are documented here. Entries are grouped by re
 
 ## Unreleased
 
+- Phone-first marketplace: a local catalog of installable teammates, skills and MCP presets —
+  bundled seed plus `<workspace>/.pi-marketplace/*.json` side-loads, with no downloads, no server
+  and no Computer Use. Installing copies the template (never conversations, memories, models or
+  files): an agent becomes a bot with its own folder and chat, a skill becomes a `.pi-skills/*.md`
+  file, an extension becomes a stored MCP server to connect in Settings → MCP. Share a bot or
+  skill as JSON through the share sheet; importing validates before anything is written, and one
+  bad file never blanks the rest.
 - Every provider is dynamically discovered now, not just Radius. Each static built-in catalog keeps
   its curated rows, and a per-provider refresh unions in whatever the account's list endpoint
   serves that the frozen catalog lacks (OpenAI-compatible `GET /models` with an origin fallback,

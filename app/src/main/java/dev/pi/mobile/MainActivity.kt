@@ -126,6 +126,14 @@ class MainActivity : ComponentActivity() {
     )
   }
 
+  /** The phone-first marketplace catalog, refreshed when the screen opens and on every frame. */
+  internal var marketplace by mutableStateOf(dev.pi.mobile.chat.MarketplaceState())
+
+  /** Picks one JSON template file to validate and side-load into the workspace catalog. */
+  internal val templatePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    if (uri != null) importMarketplaceFile(uri)
+  }
+
   /**
    * The general-file picker: any document type, picked through the system UI and staged into the
    * workspace. Registered before `onCreate` returns, as the activity-result API requires.
@@ -273,6 +281,10 @@ class MainActivity : ComponentActivity() {
                 screen = HomeScreen.Chat
               },
               onOpenSettings = { settings = SettingsUiReducer.openSheet(settings, PickerSheet.Index) },
+              onOpenMarketplace = {
+                requestMarketplace()
+                screen = HomeScreen.Marketplace
+              },
               onRestore = ::restoreBot,
             )
             noticeDialog?.let { message ->
@@ -349,6 +361,22 @@ class MainActivity : ComponentActivity() {
                 compactInstructions = ""
               },
               onResetContext = { runtime?.resetSession(null) },
+              onShare = { exportMarketplaceAgent(it.id) },
+            )
+          }
+          HomeScreen.Marketplace -> {
+            dev.pi.mobile.chat.MarketplaceScreen(
+              state = marketplace,
+              installedSkills = commands.skills,
+              mcp = mcp,
+              notice = noticeDialog,
+              onBack = { screen = HomeScreen.Home },
+              onTab = { tab -> marketplace = dev.pi.mobile.chat.MarketplaceReducer.selectTab(marketplace, tab) },
+              onSelect = { id -> marketplace = dev.pi.mobile.chat.MarketplaceReducer.select(marketplace, id) },
+              onInstall = { kind, id -> installMarketplaceListing(kind, id) },
+              onImport = { templatePicker.launch(arrayOf("application/json")) },
+              onShareSkill = { name -> exportMarketplaceSkill(name) },
+              onDismissNotice = { noticeDialog = null },
             )
           }
         }
@@ -375,6 +403,7 @@ class MainActivity : ComponentActivity() {
     onBackPressedDispatcher.addCallback(this) {
       when {
         screen == HomeScreen.Chat -> screen = HomeScreen.Home
+        screen == HomeScreen.Marketplace -> screen = HomeScreen.Home
         else -> finish()
       }
     }

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Marketplace share sheet: the one JSON export per share, under the cache. -->
+<paths>
+    <cache-path name="marketplace-share" path="marketplace-share/" />
+</paths>

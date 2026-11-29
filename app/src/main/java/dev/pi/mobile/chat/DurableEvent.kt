@@ -137,6 +137,18 @@ sealed class DurableEvent {
   /** The configured MCP servers and what each one is doing right now. */
   data class Mcp(val state: McpState) : DurableEvent()
 
+  /**
+   * The phone-first marketplace catalog: installable agent templates, skills and MCP presets from
+   * the bundled seed plus workspace side-loads, with per-file errors that never blank the rest.
+   */
+  data class Marketplace(val listings: MarketplaceListings) : DurableEvent()
+
+  /** An install or import round-trip finished: what happened, in the person's own words. */
+  data class MarketplaceResult(val ok: Boolean, val message: String) : DurableEvent()
+
+  /** A bot or skill exported as JSON for the share sheet. */
+  data class MarketplaceExport(val filename: String, val text: String) : DurableEvent()
+
   /** Session spend and the conversation's own usage, projected for the composer dock. */
   data class Usage(val usage: UsageState) : DurableEvent()
 
@@ -344,6 +356,13 @@ sealed class DurableEvent {
       // that owns its shape.
       "commands" -> Commands(CommandCatalogReducer.fromValue(json.optJSONObject("value")))
       "mcp" -> Mcp(McpUiReducer.fromValue(json.optJSONObject("value")))
+      "marketplace" -> Marketplace(MarketplaceReducer.parse(json.optJSONObject("value")))
+      "marketplace.result" -> json.optJSONObject("value")?.let { value ->
+        MarketplaceResult(ok = value.optBoolean("ok"), message = value.optString("message"))
+      }
+      "marketplace.export" -> json.optJSONObject("value")?.let { value ->
+        MarketplaceExport(filename = value.optString("filename"), text = value.optString("text"))
+      }
       "usage" -> Usage(UsageReducer.fromValue(json.optJSONObject("value")))
       "inbox" -> Inbox(InboxReducer.fromValue(json.optJSONObject("value")))
       "export" -> json.optJSONObject("value")?.let { Export(exportOf(it)) }

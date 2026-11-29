@@ -68,6 +68,8 @@ internal fun BotsHome(
   onOpenModels: () -> Unit,
   /** The bottom bar's Chat tab: resume the open conversation without a second tap. */
   onOpenChat: () -> Unit,
+  /** Open the phone-first marketplace: installable teammates, skills and extensions. */
+  onOpenMarketplace: () -> Unit,
   /** The bottom bar's Settings tab. */
   onOpenSettings: () -> Unit,
   /** Restore an archived teammate from MORE. */
@@ -124,6 +126,10 @@ internal fun BotsHome(
       actions = listOf(
         ChatAction("New bot", "A teammate with its own job and chat", PiIcons.plus) {
           onNewBot()
+          moreOpen = false
+        },
+        ChatAction("Marketplace", "Teammates, skills and extensions to install", PiIcons.folder) {
+          onOpenMarketplace()
           moreOpen = false
         },
         ChatAction("Model", "What new bots answer with", PiIcons.settings) {

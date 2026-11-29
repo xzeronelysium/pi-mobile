@@ -167,6 +167,12 @@ OpenBot-style autonomous capabilities are always active, not opt-in:
 - **Skill authoring always on** (`create_skill` / `revise_skill` + reads): any bot can save a
   reusable workflow to `<workspace>/.pi-skills/<name>.md` and revise it, exactly OpenBot's local
   skills — writes ride with the other file writes, reads are free.
+- **Phone-first marketplace** (`runtime/src/marketplace*.mjs` + `host/marketplace.mjs`): the local
+  catalog — bundled seed teammates and skills plus `<workspace>/.pi-marketplace/*.json`
+  side-loads — with install (agent → bot with folder and chat, skill → library file, extension →
+  stored MCP server, never connected or credentialed), share (bot or skill as JSON for the share
+  sheet) and import (validated before anything is written; one bad file never blanks the rest).
+  No downloads, no server, no Computer Use: everything installs on the phone itself.
 - **Autonomous teamwork always on** (`runtime/src/autonomy.mjs` + team tools): the `autonomy`
   section keeps the standing rules in front of the model on every turn — act within policy, keep
   memory, use skills automatically, manage yourself, grow the roster when needed, fan work out

@@ -182,6 +182,27 @@ class DurableRuntime(
   /** Drop a connection and its tools; the configuration stays. */
   fun mcpDisconnect(id: String) = host.evaluate(DurableRuntimeScripts.mcpDisconnect(id))
 
+  // ------------------------------------------------------------ marketplace
+  //
+  // The local catalog and what installing, sharing and importing mean on a phone with no server.
+  // Results arrive as events (`DurableEvent.Marketplace`, `MarketplaceResult`, `MarketplaceExport`),
+  // so nothing is returned here.
+
+  /** The catalog: bundled seed plus workspace side-loads. Arrives as a `marketplace` event. */
+  fun marketplace() = host.evaluate(DurableRuntimeScripts.marketplace())
+
+  /** Install one listing by the id the catalog row carries. */
+  fun marketplaceInstall(kind: String, id: String) = host.evaluate(DurableRuntimeScripts.marketplaceInstall(kind, id))
+
+  /** Share one installed bot as JSON for the share sheet. */
+  fun marketplaceExportAgent(botId: String) = host.evaluate(DurableRuntimeScripts.marketplaceExportAgent(botId))
+
+  /** Share one installed skill as JSON for the share sheet. */
+  fun marketplaceExportSkill(name: String) = host.evaluate(DurableRuntimeScripts.marketplaceExportSkill(name))
+
+  /** Validate shared bytes and side-load them into the workspace catalog. */
+  fun marketplaceImport(filename: String, text: String) = host.evaluate(DurableRuntimeScripts.marketplaceImport(filename, text))
+
   /** Answer the question card the run is blocked on: the text, or null to decline it. */
   fun answerHuman(requestId: String, text: String?) = host.answerHuman(requestId, text)
 

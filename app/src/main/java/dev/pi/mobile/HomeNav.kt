@@ -1,4 +1,4 @@
 package dev.pi.mobile
 
-/** The two places the app can be: the roster home, or a conversation. */
-enum class HomeScreen { Home, Chat }
+/** The three places the app can be: the roster home, a conversation, or the marketplace. */
+enum class HomeScreen { Home, Chat, Marketplace }

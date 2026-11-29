@@ -5,6 +5,7 @@ import dev.pi.mobile.backend.ConsoleRedaction
 import dev.pi.mobile.backend.WorkspaceIdentity
 import dev.pi.mobile.chat.ApprovalReducer
 import dev.pi.mobile.chat.HumanAskReducer
+import dev.pi.mobile.chat.MarketplaceReducer
 import dev.pi.mobile.chat.BotListReducer
 import dev.pi.mobile.chat.ChatEntry
 import dev.pi.mobile.chat.ComposerDraft
@@ -66,6 +67,9 @@ internal fun MainActivity.handle(event: DurableEvent) {
     // A failed send puts the exact text and chips back, but newer input wins.
     settlePendingSend(failed = true)
     noticeDialog = event.message.ifBlank { "Backend error" }
+    // A failed marketplace install or import never emits its result frame, so the screen would
+    // otherwise stay busy with a spinner that can never settle.
+    marketplace = MarketplaceReducer.clearBusy(marketplace)
     if (inFlight && ready) runtime?.history()
   }
   // The history drawer: the list the host keeps, the active conversation marked current.
@@ -85,6 +89,17 @@ internal fun MainActivity.handle(event: DurableEvent) {
   // these rows. Nothing here expands a skill — the host expands it into the invoking turn's prompt.
   is DurableEvent.Commands -> commands = event.catalog.copy(loading = false)
   is DurableEvent.Mcp -> mcp = event.state
+  // The marketplace catalog: seed plus side-loads. A refresh keeps the open tab and the open
+  // listing only when it still exists — a file edited out from under the reader closes its detail.
+  is DurableEvent.Marketplace -> marketplace = MarketplaceReducer.refresh(marketplace, event.listings)
+  // An install or import landed (or was refused with the reason): the roster, skills and servers
+  // already re-emitted beside it, so this is only the notice.
+  is DurableEvent.MarketplaceResult -> {
+    marketplace = MarketplaceReducer.clearBusy(marketplace)
+    noticeDialog = event.message.ifBlank { if (event.ok) "Installed." else "Not installed." }
+  }
+  // An export is bytes for the share sheet, never a file the app keeps.
+  is DurableEvent.MarketplaceExport -> shareMarketplaceExport(event.filename, event.text)
   is DurableEvent.Usage -> usage = event.usage
   is DurableEvent.Inbox -> inbox = event.inbox
   is DurableEvent.Export -> writeExport(event.export)

@@ -32,6 +32,13 @@ Pi Mobile is an actively developed Android client for Pi AI, built with Kotlin a
   on the send path, no `/skill` required; `list/read_local_skills` inspect it, `create/revise_skill`
   author it from inside a turn). Autonomous rules ride every turn: act within policy,
   keep memory, use skills, manage yourself, grow the roster when needed, work through the team, and ask the person only when blocked.
+- **Marketplace, phone-first** — installable teammates, skills and MCP presets from a local
+  catalog: a bundled seed plus `<workspace>/.pi-marketplace/*.json` side-loads, with no downloads,
+  no server and no Computer Use. Installing copies the template (never conversations, memories,
+  models or files): an agent becomes a bot with its own folder and chat, a skill becomes a
+  `.pi-skills/*.md` file, an extension becomes a stored MCP server to connect in Settings → MCP
+  (credentials are never in a template). Share a bot or skill as JSON through the share sheet;
+  importing validates before anything is written, and one bad file never blanks the rest.
 - **Home-first navigation** — the front door is a contact list, the shape dusk bot and OpenBot use.
   A bot is one job and one chat.
 - **Chat and sessions** — start conversations and revisit session history.

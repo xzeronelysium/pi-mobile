@@ -24,5 +24,17 @@
             </intent-filter>
         </activity>
 
+        <!-- Marketplace exports: one JSON file per share, served by URI so no world-readable file
+             is ever left behind. The cache dir is swept before every share. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/marketplace_paths" />
+        </provider>
+
     </application>
 </manifest>

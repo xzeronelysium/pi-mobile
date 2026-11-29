@@ -4,6 +4,14 @@ Notable changes to Pi for Android are documented here. Entries are grouped by re
 
 ## Unreleased
 
+- The team can schedule its own work. `schedule_job` saves a job that sends a prompt to a teammate
+  (the current bot by default) daily at a time or every N minutes; `list_jobs` shows what is
+  scheduled with its next and last run; `cancel_job` removes one by id or name. Jobs live in the
+  same app-level `jobs.json` the Jobs screen edits, so agent-created and hand-created work are one
+  list, and each scheduled turn still runs at the bot's own approval level. Scheduling is a write
+  in the approval policy: free at full and edits-not-shell, a card at ask-first. The tools ride
+  every request as their own section, and the autonomy rules now say when to schedule instead of
+  doing one-off work.
 - Always on, with jobs. A foreground service now owns the one durable runtime, so Pi keeps running
   with the screen off and comes back after a reboot; the Activity attaches to that same runtime
   instead of opening its own, and the service notification carries the next run and a Stop action.

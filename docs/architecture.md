@@ -95,6 +95,14 @@ posts it on the approvals channel with Allow once and Deny, and the gate's own t
 refuses an unanswered card. A question card gets a notification that opens the app; both are
 dismissed when the gate settles.
 
+The agent can schedule its own work (`runtime/src/jobs.mjs`): `schedule_job` resolves the bot from
+the conversation (or a named teammate), validates one schedule, and calls the `jobs.save` bridge op
+(`NativeRuntimeHost.dispatchIo`), which writes the same `jobs.json` and re-arms `JobAlarms`.
+`list_jobs` and `cancel_job` are the read and remove halves. The store is the same one the person's
+screen edits, so an agent-created job cannot take a different path or skip a check; the approval
+policy classifies scheduling as a write, which means `ask first` bots get a card and `full`/`auto`
+bots do not.
+
 ## The browser
 
 A bot drives a real browser: `runtime/src/browser-tool.mjs` (ten verbs) over `browser.*` bridge ops,

@@ -49,11 +49,12 @@ const READ_TOOLS = new Set([
   // own notes is a bot that guesses instead.
   'team_status',
   'recall_memory',
+  'list_jobs',
 ]);
 
 /** Calls that change files inside the bot's own reach. `auto` hands these over; `ask` does not. */
 /** Notes are the bot's own memory file, in its own folder: the same trust level as any file write. */
-const WRITE_TOOLS = new Set(['write', 'edit', 'remember', 'create_skill', 'revise_skill']);
+const WRITE_TOOLS = new Set(['write', 'edit', 'remember', 'create_skill', 'revise_skill', 'schedule_job', 'cancel_job']);
 
 /** Read-only views over the app-owned skill library: free at every level. */
 const SKILL_READ_TOOLS = new Set(['list_local_skills', 'read_local_skill']);
@@ -128,6 +129,9 @@ export function summarizeCall(name, args) {
       return cap(firstText('command') || 'a shell command');
     case 'run_script':
       return cap(firstText('script', 'path') || 'a script');
+    case 'schedule_job':
+    case 'cancel_job':
+      return cap(firstText('name', 'prompt') || 'a scheduled job');
     case 'read':
     case 'write':
     case 'edit':

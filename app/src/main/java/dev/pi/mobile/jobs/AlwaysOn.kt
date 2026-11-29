@@ -2,7 +2,6 @@ package dev.pi.mobile.jobs
 
 import android.content.Context
 import android.content.SharedPreferences
-import android.os.Build
 import android.os.PowerManager
 
 /**
@@ -28,7 +27,6 @@ object AlwaysOn {
 
   /** True when Android is free to put this app to sleep; the Jobs screen offers the exemption. */
   fun isBatteryExempt(context: Context): Boolean {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
     val power = context.getSystemService(PowerManager::class.java) ?: return true
     return power.isIgnoringBatteryOptimizations(context.packageName)
   }

@@ -95,6 +95,17 @@ class JobStoreTest {
   }
 
   @Test
+  fun deletingAJobThatIsNotThereReportsIt() {
+    assertFalse(JobStore(file).delete("missing"))
+  }
+
+  @Test
+  fun aWriteThatCannotLandReportsFailureInsteadOfPretending() {
+    val directoryAsFile = File(directory, "jobs-directory").apply { mkdirs() }
+    assertFalse(JobStore(directoryAsFile).upsert(job()))
+  }
+
+  @Test
   fun aCorruptFileIsSetAsideAndTheAppKeepsWorking() {
     file.writeText("{ this is not json")
     val store = JobStore(file)

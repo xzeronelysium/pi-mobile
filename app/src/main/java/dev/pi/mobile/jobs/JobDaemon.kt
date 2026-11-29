@@ -17,22 +17,21 @@ import org.json.JSONObject
 /**
  * Drives scheduled jobs through the one shared runtime.
  *
- * A job run is three steps and each one is awaited on a real event rather than a timer guess:
- * open the bot's own conversation (`Switched`), hand the model the prompt (`Submitted`), and wait
- * for the durable turn to settle (`Settled`). The runtime allows one turn at a time, so the daemon is
- * a queue of one runner — it never races a person, and it never starts a job while the app is on
- * screen, because a job that yanks the conversation the person is reading is not "working
- * automatically".
+ * A job run is three steps, each awaited on a real event rather than a timer guess: open the bot's
+ * own conversation (`Switched`), hand the model the prompt (`Submitted`), and wait for the durable
+ * turn to settle (`Settled`). The runtime allows one turn at a time, so the daemon is a queue of one
+ * runner — it never races a person, and it never starts a job while the app is on screen, because a
+ * job that yanks the conversation the person is reading is not "working automatically".
  *
  * The two guarantees that keep a phone honest:
  *
  * - a job that needs a tool the bot may not run alone posts an Allow/Deny card instead of jumping
  *   the gate, and an unanswered card is the gate's own ten-minute refusal;
- * - a job always restores the conversation the reader was in, when no screen is attached, so work
- *   done in the background does not leave the app somewhere the person did not go.
+ * - a job hands back the conversation the reader was in, when no screen is attached, so work done
+ *   in the background does not leave the app somewhere the person did not go.
  *
- * All state is main-thread. The runtime's frames arrive there, the service starts there, and ticks
- * are posted there.
+ * All state is main-thread: the runtime delivers there, the service starts there, and ticks are
+ * posted there.
  */
 class JobDaemon(
   context: Context,
@@ -56,7 +55,7 @@ class JobDaemon(
 
   private val ticker = object : Runnable {
     override fun run() {
-      tick("tick")
+      tick()
       main.postDelayed(this, TICK_MILLIS)
     }
   }
@@ -69,10 +68,9 @@ class JobDaemon(
     RuntimeOwner.observe(observer)
     markInterruptedRunsStopped()
     main.post(ticker)
-    // A runtime that was already up answered `ready` before this daemon existed; ask for the roster
-    // so a due job can resolve its bot instead of waiting for the next roster frame.
-    RuntimeOwner.current?.bots()
-    refresh()
+    // `observe` replays `ready` for a runtime that is already up, and the frame makes the daemon
+    // ask for the roster; nothing here needs to reach for the runtime before that.
+    refreshState()
   }
 
   /**
@@ -116,15 +114,14 @@ class JobDaemon(
 
   /** Re-read the clock after a job was saved, deleted or toggled. */
   fun refresh() {
-    refreshOngoing()
-    refreshAlarm()
+    refreshState()
   }
 
   /** The person asked for this job now; it may run even while the app is on screen. */
   fun runNow(jobId: String) {
     val job = store.find(jobId) ?: return
     // A manual run resets the "nothing left" latch, or a service started only for this run would
-    // stop the moment the run finished without waiting for the queue.
+    // stop the moment it finished without waiting for the queue.
     idleNotified = false
     queue.addFirst(Pending(job, manual = true))
     pump()
@@ -136,27 +133,22 @@ class JobDaemon(
    * The app being visible is the one condition that defers a due job. It waits, still due, and runs
    * the moment the person leaves — instead of switching the conversation under their finger.
    */
-  fun tick(trigger: String) {
-    refreshOngoing()
+  fun tick() {
+    val jobs = store.list()
+    refreshState(jobs)
     if (!AlwaysOn.isEnabled(context)) {
       JobAlarms.cancel(context)
       return
     }
     if (running != null || switching != null) return
     if (!RuntimeOwner.isReady) return
-    if (queue.isEmpty()) {
-      if (RuntimeOwner.uiVisible) {
-        refreshAlarm()
-        return
-      }
+    if (queue.isEmpty() && !RuntimeOwner.uiVisible) {
       val now = System.currentTimeMillis()
-      val due = store.list()
-        .filter { it.enabled && JobSchedule.isDue(it, now) }
+      jobs.filter { it.enabled && JobSchedule.isDue(it, now) }
         .sortedBy { it.nextDue(now) ?: Long.MAX_VALUE }
-      for (job in due) queue.addLast(Pending(job, manual = false))
+        .forEach { queue.addLast(Pending(it, manual = false)) }
     }
     pump()
-    refreshAlarm()
   }
 
   private fun pump() {
@@ -174,8 +166,9 @@ class JobDaemon(
       return
     }
     val runtime = RuntimeOwner.current ?: return
-    // The roster arrives as a frame; an empty one means "ask", not "this bot is gone".
-    if (botsById.isEmpty()) {
+    if (!rosterLoaded) {
+      // The roster says which model the turn runs on. Ask and wait for the frame; an empty roster
+      // is "not answered yet", never "this bot is gone".
       runtime.bots()
       return
     }
@@ -183,43 +176,36 @@ class JobDaemon(
     val bot = botsById[next.job.botId]
     if (bot == null) {
       fail(next.job, "The bot this job belongs to is no longer on the team.")
-      pump()
       return
     }
     // The bot's conversation may not exist in this workspace yet: `openBot` creates it and reports
     // the switch, which is the one signal that the next send cannot land in the wrong chat.
-    switching = Switching(next, bot, RuntimeOwner.activeConversationId, System.currentTimeMillis())
+    switching = Switching(next, bot, RuntimeOwner.activeConversationId)
     runtime.openBot(bot.id)
     scheduleWatchdog(SWITCH_TIMEOUT_MILLIS) {
       val wait = switching ?: return@scheduleWatchdog
       switching = null
       fail(wait.pending.job, "The bot's conversation did not open in time.")
-      pump()
     }
     notifyIdleReset()
   }
 
   private fun beginTurn(wait: Switching) {
-    val runtime = RuntimeOwner.current
-    if (runtime == null) {
-      fail(wait.pending.job, "The runtime stopped before the job could start.")
-      pump()
-      return
-    }
+    val runtime = RuntimeOwner.current ?: return fail(wait.pending.job, "The runtime stopped before the job could start.")
     val settings = settingsStore(context).restore()
     val provider = wait.bot.provider?.takeIf { it.isNotBlank() } ?: settings.selectedProvider
     val modelId = wait.bot.modelId?.takeIf { it.isNotBlank() } ?: settings.selectedModel
     if (provider.isBlank() || modelId.isBlank()) {
-      fail(wait.pending.job, "No model is set for ${wait.bot.name}.")
-      pump()
-      return
+      return fail(wait.pending.job, "No model is set for ${wait.bot.name}.")
     }
     val requestId = UUID.randomUUID().toString()
     val now = System.currentTimeMillis()
-    store.markRunning(wait.pending.job.id, now)
+    // Marked before the send: a process that dies mid-turn must not replay the same job in a loop.
+    if (store.markRunning(wait.pending.job.id, now) == null) {
+      return fail(wait.pending.job, "The job was removed before it started.")
+    }
     running = Running(
       job = wait.pending.job,
-      bot = wait.bot,
       requestId = requestId,
       startedAt = now,
       manual = wait.pending.manual,
@@ -237,7 +223,7 @@ class JobDaemon(
     scheduleWatchdog(RUN_TIMEOUT_MILLIS) {
       finish(JobStatus.FAILED, "The run did not settle in time.")
     }
-    refreshOngoing()
+    refreshState()
   }
 
   private fun finish(status: String, note: String) {
@@ -247,25 +233,30 @@ class JobDaemon(
     releaseWakeLock()
     val now = System.currentTimeMillis()
     val updated = store.recordRun(run.job.id, status, note, now, now - run.startedAt)
-    JobNotifications.result(context, updated ?: run.job, status, note)
+    // A manual run is on screen by definition: its result is the transcript the person is reading,
+    // so a notification would only repeat it.
+    if (updated != null && !run.manual) {
+      JobNotifications.result(context, updated, status, note)
+    }
     // The job borrowed the runtime's single conversation. With nobody watching, hand it back so the
     // next launch resumes where the person actually was.
     val previous = run.previousConversation
-    if (!run.manual && !RuntimeOwner.hasScreen && previous != null && previous != RuntimeOwner.activeConversationId) {
+    if (!run.manual && !RuntimeOwner.hasScreen && previous != null &&
+      previous != RuntimeOwner.activeConversationId
+    ) {
       RuntimeOwner.current?.openSession(previous.toString())
     }
-    refreshOngoing()
-    refreshAlarm()
+    refreshState()
     pump()
   }
 
   private fun fail(job: PiJob, note: String) {
     val now = System.currentTimeMillis()
     val updated = store.recordRun(job.id, JobStatus.FAILED, note, now, 0L)
-    JobNotifications.result(context, updated ?: job, JobStatus.FAILED, note)
+    if (updated != null) JobNotifications.result(context, updated, JobStatus.FAILED, note)
     Log.println(Log.WARN, ConsoleRedaction.TAG, "jobs.fail id=${job.id} ${note.take(160)}")
-    refreshOngoing()
-    refreshAlarm()
+    refreshState()
+    pump()
   }
 
   private fun onEvent(event: DurableEvent) {
@@ -320,31 +311,34 @@ class JobDaemon(
     }
   }
 
-  private fun refreshAlarm() {
-    if (!AlwaysOn.isEnabled(context)) {
-      JobAlarms.cancel(context)
-      return
-    }
-    JobAlarms.schedule(context, JobAlarms.nextDue(context))
+  /** Recompute the ongoing line and the next wake-up from one read of the job list. */
+  private fun refreshState(jobs: List<PiJob> = store.list()) {
+    refreshOngoing(jobs)
+    refreshAlarm(jobs)
   }
 
-  private fun refreshOngoing() {
-    val text = summary()
+  private fun refreshOngoing(jobs: List<PiJob> = store.list()) {
+    val text = ongoingText(jobs)
     if (text == lastOngoingText) return
     lastOngoingText = text
     onOngoing(text)
   }
 
+  private fun refreshAlarm(jobs: List<PiJob> = store.list()) {
+    if (!AlwaysOn.isEnabled(context)) {
+      JobAlarms.cancel(context)
+      return
+    }
+    JobAlarms.schedule(context, JobAlarms.nextDue(jobs))
+  }
+
   /** The one line under the ongoing notification's title. */
-  private fun summary(): String {
+  private fun ongoingText(jobs: List<PiJob>): String {
     running?.let { return "Running · ${it.job.name}" }
     switching?.let { return "Starting · ${it.pending.job.name}" }
-    val jobs = store.list().filter { it.enabled && it.isRunnable }
-    if (jobs.isEmpty()) return "On · no jobs scheduled"
-    val now = System.currentTimeMillis()
-    val next = jobs.mapNotNull { it.nextDue(now) }.minOrNull()
-    val suffix = if (next == null) "no next run" else "next ${JobSchedule.nextLabel(next, now)}"
-    return "On · ${jobs.size} job${if (jobs.size == 1) "" else "s"} · $suffix"
+    // The notification only exists while the service is up; "On" is the truthful prefix even if
+    // always-on is off and this service is only alive for a manual run.
+    return JobsSummary.line(jobs, alwaysOn = true)
   }
 
   private fun notifyIdle() {
@@ -392,12 +386,10 @@ class JobDaemon(
     val pending: Pending,
     val bot: BotRow,
     val previousConversation: Long?,
-    val startedAt: Long,
   )
 
   private class Running(
     val job: PiJob,
-    val bot: BotRow,
     val requestId: String,
     val startedAt: Long,
     val manual: Boolean,
@@ -408,7 +400,6 @@ class JobDaemon(
   }
 
   companion object {
-    private const val OWNER = "jobs"
     private const val TICK_MILLIS = 30_000L
     private const val TURN_BUSY_RETRY_MILLIS = 5_000L
     private const val SWITCH_TIMEOUT_MILLIS = 30_000L

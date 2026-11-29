@@ -74,7 +74,7 @@ object JobNotifications {
         Notification.Action.Builder(
           Icon.createWithResource(context, R.drawable.ic_pi_notification),
           "Stop",
-          serviceAction(context, PiService.ACTION_STOP, requestCode = 8103),
+          serviceAction(context, PiService.ACTION_STOP, requestCode = 8104),
         ).build(),
       )
       .build()
@@ -90,7 +90,6 @@ object JobNotifications {
       JobStatus.DONE -> "${job.name} · done"
       JobStatus.FAILED -> "${job.name} · failed"
       JobStatus.STOPPED -> "${job.name} · stopped"
-      JobStatus.NEEDS_YOU -> "${job.name} · needs you"
       else -> job.name
     }
     val text = note.takeIf { it.isNotBlank() }
@@ -123,7 +122,6 @@ object JobNotifications {
       requestCode = approvalRequestCode(card.requestId, true),
       requestId = card.requestId,
       approved = true,
-      jobId = jobName,
     )
     val deny = serviceAction(
       context,
@@ -131,7 +129,6 @@ object JobNotifications {
       requestCode = approvalRequestCode(card.requestId, false),
       requestId = card.requestId,
       approved = false,
-      jobId = jobName,
     )
     val builder = base(context, CHANNEL_APPROVALS)
       .setSmallIcon(R.drawable.ic_pi_notification)
@@ -139,7 +136,6 @@ object JobNotifications {
       .setContentText(text)
       .setStyle(Notification.BigTextStyle().bigText("${card.title}\n\n$text\n\nIt is paused until you answer; unanswered after 10 minutes is a no."))
       .setAutoCancel(false)
-      .setOngoing(false)
       .setCategory(Notification.CATEGORY_REMINDER)
       .setContentIntent(openApp(context, openJobs = false))
       .addAction(
@@ -165,7 +161,7 @@ object JobNotifications {
     post(
       context,
       needsYouId(card.requestId),
-      base(context, CHANNEL_JOBS)
+      base(context, CHANNEL_APPROVALS)
         .setSmallIcon(R.drawable.ic_pi_notification)
         .setContentTitle("${jobName.takeIf { it.isNotBlank() } ?: "A job"} asks")
         .setContentText(text)
@@ -222,12 +218,12 @@ object JobNotifications {
     requestCode: Int,
     requestId: String? = null,
     approved: Boolean = false,
-    jobId: String? = null,
   ): PendingIntent {
     val intent = Intent(context, PiService::class.java).setAction(action)
-    if (requestId != null) intent.putExtra(PiService.EXTRA_REQUEST_ID, requestId)
-    if (requestId != null) intent.putExtra(PiService.EXTRA_APPROVED, approved)
-    if (jobId != null) intent.putExtra(PiService.EXTRA_JOB_NAME, jobId)
+    if (requestId != null) {
+      intent.putExtra(PiService.EXTRA_REQUEST_ID, requestId)
+      intent.putExtra(PiService.EXTRA_APPROVED, approved)
+    }
     return PendingIntent.getService(
       context,
       requestCode,

@@ -78564,7 +78564,7 @@ ${line}
 
   // src/jobs.mjs
   init_buffer();
-  var JOB_EXTENSION_NAME = "jobs", SCHEDULE_JOB_TOOL_NAME = "schedule_job", LIST_JOBS_TOOL_NAME = "list_jobs", CANCEL_JOB_TOOL_NAME = "cancel_job", MIN_JOB_INTERVAL_MINUTES = 5, text2 = (value) => ({ content: [{ type: "text", text: value }] }), errorText3 = (error) => text2(error instanceof Error ? error.message : String(error));
+  var JOB_EXTENSION_NAME = "jobs", SCHEDULE_JOB_TOOL_NAME = "schedule_job", LIST_JOBS_TOOL_NAME = "list_jobs", CANCEL_JOB_TOOL_NAME = "cancel_job", MIN_JOB_INTERVAL_MINUTES = 15, text2 = (value) => ({ content: [{ type: "text", text: value }] }), errorText3 = (error) => text2(error instanceof Error ? error.message : String(error));
   function parseJobTime(value) {
     let match2 = /^(\d{1,2}):(\d{2})$/.exec(String(value ?? "").trim());
     if (!match2) return null;
@@ -78597,13 +78597,6 @@ ${line}
     return {
       error: names2.length > 0 ? `No teammate named "${wanted}". Available: ${names2.join(", ")}.` : `No teammate named "${wanted}", and the roster is empty.`
     };
-  }
-  function scheduleLabel({ atHour, atMinute, everyMinutes }) {
-    if (Number(everyMinutes) > 0) {
-      let minutes = Number(everyMinutes);
-      return minutes % 60 === 0 ? `every ${minutes / 60}h` : `every ${minutes} min`;
-    }
-    return `daily at ${String(atHour).padStart(2, "0")}:${String(atMinute).padStart(2, "0")}`;
   }
   function jobLine(job, botName) {
     let parts2 = [
@@ -78658,7 +78651,7 @@ ${line}
               ...enabled === void 0 ? {} : { enabled: enabled !== !1 }
             }), who = target.bot.name ?? target.bot.id, running = saved?.alwaysOn === !1 ? " Always-on is off, so it will not run until the person turns it on in Jobs." : "";
             return text2(
-              `${jobId ? "Updated" : "Scheduled"} "${saved?.name ?? jobName}" for ${who} \u2014 ${saved?.schedule ?? scheduleLabel(schedule)}, ${saved?.nextRun ? `next ${saved.nextRun}` : "no next run"} (job ${saved?.id ?? "saved"}). It runs with the app closed, as ${who}, at ${who}'s approval level.${running}`
+              `${jobId ? "Updated" : "Scheduled"} "${saved?.name ?? jobName}" for ${who} \u2014 ${saved?.schedule ?? "on a schedule"}, ${saved?.nextRun ? `next ${saved.nextRun}` : "no next run"} (job ${saved?.id ?? "saved"}). It runs with the app closed, as ${who}, at ${who}'s approval level.${running}`
             );
           } catch (error) {
             return errorText3(error);

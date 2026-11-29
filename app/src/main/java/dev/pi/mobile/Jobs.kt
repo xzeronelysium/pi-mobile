@@ -1,24 +1,19 @@
 package dev.pi.mobile
 
 import android.Manifest
-import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
-import androidx.lifecycle.lifecycleScope
 import dev.pi.mobile.chat.JobDialogReducer
 import dev.pi.mobile.jobs.AlwaysOn
-import dev.pi.mobile.jobs.JobAlarms
 import dev.pi.mobile.jobs.JobSchedule
 import dev.pi.mobile.jobs.JobStore
+import dev.pi.mobile.jobs.JobsSummary
 import dev.pi.mobile.jobs.PiJob
 import dev.pi.mobile.service.PiService
 import java.util.Calendar
-import java.util.TimeZone
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 // ---------------------------------------------------------------------------
 // Jobs: the app half of scheduled work
@@ -32,19 +27,9 @@ import kotlinx.coroutines.launch
  * with nobody watching.
  */
 internal fun MainActivity.refreshJobs() {
-  jobs = JobStore.forApp(this).list().sortedBy { it.nextDue(System.currentTimeMillis()) ?: Long.MAX_VALUE }
+  jobs = JobsSummary.ordered(JobStore.forApp(this).list())
   alwaysOn = AlwaysOn.isEnabled(this)
   batteryExempt = AlwaysOn.isBatteryExempt(this)
-}
-
-/** The one line under the home masthead: how many jobs, and when the next one is. */
-internal fun MainActivity.jobsLine(): String {
-  val now = System.currentTimeMillis()
-  val enabled = jobs.filter { it.enabled }
-  val next = enabled.mapNotNull { it.nextDue(now) }.minOrNull()
-  val count = if (enabled.size == 1) "1 job" else "${enabled.size} jobs"
-  val schedule = if (enabled.isEmpty()) "no jobs scheduled" else "$count · next ${JobSchedule.nextLabel(next, now)}"
-  return if (alwaysOn) "On · $schedule" else "Off · $schedule"
 }
 
 internal fun MainActivity.openJobs() {
@@ -76,45 +61,51 @@ internal fun MainActivity.closeJobDialog() {
 /** Write the draft and wake the service, so the clock and the notification agree with the file. */
 internal fun MainActivity.saveJob() {
   val job = JobDialogReducer.toJob(jobDialog) ?: return
-  JobStore.forApp(this).upsert(job)
+  if (!JobStore.forApp(this).upsert(job)) {
+    noticeDialog = "Could not save this job."
+    return
+  }
   jobDialog = JobDialogReducer.close()
   refreshJobs()
   PiService.refresh(this)
 }
 
 internal fun MainActivity.deleteJob(job: PiJob) {
-  JobStore.forApp(this).delete(job.id)
+  if (!JobStore.forApp(this).delete(job.id)) {
+    noticeDialog = "Could not delete this job."
+    return
+  }
   jobDialog = JobDialogReducer.close()
   refreshJobs()
   PiService.refresh(this)
 }
 
+/** Pause or resume a job without opening the editor. */
 internal fun MainActivity.toggleJob(job: PiJob, enabled: Boolean) {
-  JobStore.forApp(this).upsert(job.copy(enabled = enabled))
+  if (!JobStore.forApp(this).upsert(job.copy(enabled = enabled))) {
+    noticeDialog = "Could not change this job."
+    return
+  }
   refreshJobs()
   PiService.refresh(this)
 }
 
 /**
  * "Run now" is the one run allowed to take the runtime while the screen is on. It goes through the
- * same daemon as a scheduled run, so the outcome notification and the transcript row are the same;
- * the list refreshes in a moment, once the service has marked the job running.
+ * same daemon as a scheduled run, so the transcript row and the outcome are the same; the Jobs
+ * screen re-reads the record when the run is submitted, not on a guessed delay.
  */
 internal fun MainActivity.runJobNow(job: PiJob) {
   jobDialog = JobDialogReducer.close()
   PiService.runJob(this, job.id)
-  lifecycleScope.launch {
-    delay(1_500)
-    refreshJobs()
-  }
 }
 
 /**
  * The always-on switch.
  *
  * Turning it on starts the foreground service immediately — the runtime is kept, and the next alarm
- * exists before the person leaves the screen. Turning it off tells the service to stop (it records
- * an interrupted run rather than pretending it finished) and cancels the alarm.
+ * exists before the person leaves the screen. Turning it off tells the service to stop; it records
+ * an interrupted run rather than pretending it finished, and the service cancels the alarm.
  */
 internal fun MainActivity.setAlwaysOn(enabled: Boolean) {
   alwaysOn = enabled
@@ -124,7 +115,6 @@ internal fun MainActivity.setAlwaysOn(enabled: Boolean) {
     requestNotificationPermission()
   } else {
     PiService.stop(this)
-    JobAlarms.cancel(this)
   }
   refreshJobs()
 }
@@ -142,15 +132,9 @@ internal fun MainActivity.requestNotificationPermission() {
  */
 internal fun MainActivity.requestBatteryExemption() {
   val uri = Uri.fromParts("package", packageName, null)
-  val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-    Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, uri)
-  } else {
-    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, uri)
-  }
+  val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, uri)
   try {
     startActivity(intent)
-  } catch (error: ActivityNotFoundException) {
-    noticeDialog = "This device has no battery-optimization page."
   } catch (error: Exception) {
     noticeDialog = "Could not open battery settings (${error.javaClass.simpleName})."
   }
@@ -161,9 +145,10 @@ internal fun MainActivity.requestBatteryExemption() {
  * "Daily" means the next one, not an immediate catch-up.
  */
 private fun nextRoundHour(): String {
-  val calendar = Calendar.getInstance(TimeZone.getDefault())
-  calendar.add(Calendar.HOUR_OF_DAY, 1)
-  calendar.set(Calendar.MINUTE, 0)
+  val calendar = Calendar.getInstance().apply {
+    add(Calendar.HOUR_OF_DAY, 1)
+    set(Calendar.MINUTE, 0)
+  }
   return JobSchedule.clock(
     calendar.get(Calendar.HOUR_OF_DAY),
     calendar.get(Calendar.MINUTE),

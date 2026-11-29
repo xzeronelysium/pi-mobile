@@ -14,7 +14,6 @@ import {
   parseJobTime,
   resolveJobBot,
   resolveJobSchedule,
-  scheduleLabel,
 } from '../src/jobs.mjs';
 import { isAllowed, toolKind } from '../src/approval.mjs';
 
@@ -93,9 +92,9 @@ test('the job belongs to the current bot unless another teammate is named', () =
   assert.equal(resolveJobBot(BOTS, { bot: 'Nova', conversationId: 12 }).bot.id, 'bot_a');
   assert.ok(resolveJobBot(BOTS, { bot: 'Rivet', conversationId: 11 }).error.includes('Echo'));
   assert.ok(resolveJobBot(BOTS, { conversationId: 999 }).error.includes('belongs to a teammate'));
-  assert.equal(scheduleLabel({ everyMinutes: 0, atHour: 7, atMinute: 5 }), 'daily at 07:05');
-  assert.equal(scheduleLabel({ everyMinutes: 120 }), 'every 2h');
-  assert.equal(scheduleLabel({ everyMinutes: 90 }), 'every 90 min');
+  // The floor mirrors `JobSchedule.MIN_INTERVAL_MINUTES` on the Kotlin side; drift here would let
+  // the tool accept a schedule the host then refuses.
+  assert.equal(MIN_JOB_INTERVAL_MINUTES, 15);
 });
 
 test('schedule_job saves a daily job for the bot whose chat this is', async () => {
@@ -153,7 +152,7 @@ test('an update keeps the job\'s owner and paused state unless the model changes
   });
   const saved = calls.find(entry => entry.op === 'jobs.save');
   assert.equal(saved.args.id, 'job_1');
-  // No `bot` was given, so it stays Echo's... no: job_1 belongs to Nova, and the update keeps that.
+  // No `bot` was given, so the update keeps the job's existing owner (Nova), not the asker.
   assert.equal(saved.args.botId, 'bot_a');
   assert.equal(Object.hasOwn(saved.args, 'enabled'), false);
   assert.ok(reply.startsWith('Updated "Morning brief"'));

@@ -2,8 +2,6 @@ package dev.pi.mobile.chat
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,36 +13,26 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import dev.pi.mobile.PiIcons
 import dev.pi.mobile.jobs.JobSchedule
 import dev.pi.mobile.jobs.JobStatus
 import dev.pi.mobile.jobs.PiJob
 import dev.pi.mobile.theme.PiAccent
 import dev.pi.mobile.theme.PiBackground
-import dev.pi.mobile.theme.PiDialog
-import dev.pi.mobile.theme.PiError
 import dev.pi.mobile.theme.PiForeground
 import dev.pi.mobile.theme.PiGeometry
 import dev.pi.mobile.theme.PiLabel
@@ -69,7 +57,6 @@ internal fun JobsScreen(
   bots: List<BotRow>,
   alwaysOn: Boolean,
   batteryExempt: Boolean,
-  runningJobId: String?,
   onBack: () -> Unit,
   onNewJob: () -> Unit,
   onEditJob: (PiJob) -> Unit,
@@ -116,7 +103,7 @@ internal fun JobsScreen(
           JobRow(
             job = job,
             botName = bots.firstOrNull { it.id == job.botId }?.name.orEmpty(),
-            running = job.id == runningJobId,
+            running = job.lastStatus == JobStatus.RUNNING,
             onOpen = { onEditJob(job) },
             onToggle = { onToggleJob(job, !job.enabled) },
           )
@@ -253,14 +240,18 @@ private fun JobRow(
       )
       Text(statusLine(job, running), style = PiType.Micro, color = if (running) PiAccent else PiMuted, maxLines = 1)
     }
-    Text(
-      if (job.enabled) "ON" else "OFF",
-      style = PiType.Label,
-      color = if (job.enabled) PiAccent else PiMuted,
+    Box(
       modifier = Modifier
-        .clickable(role = Role.Switch, onClick = onToggle)
-        .padding(horizontal = PiSpace.x2, vertical = PiSpace.x2),
-    )
+        .size(PiSpace.Touch)
+        .clickable(role = Role.Switch, onClick = onToggle),
+      contentAlignment = Alignment.Center,
+    ) {
+      Text(
+        if (job.enabled) "ON" else "OFF",
+        style = PiType.Label,
+        color = if (job.enabled) PiAccent else PiMuted,
+      )
+    }
   }
   PiRule(Modifier.padding(start = PiSpace.Screen))
 }
@@ -307,139 +298,6 @@ internal fun JobsBand(line: String, onClick: () -> Unit) {
         modifier = Modifier.size(PiGeometry.IconSm),
       )
     }
-    PiRule()
-  }
-}
-
-/** The editor. One dialog for create and edit, like a bot's. */
-@Composable
-internal fun JobDialog(
-  state: JobDialogState,
-  bots: List<BotRow>,
-  onName: (String) -> Unit,
-  onPrompt: (String) -> Unit,
-  onBot: (String) -> Unit,
-  onKind: (JobKind) -> Unit,
-  onEvery: (String) -> Unit,
-  onTime: (String) -> Unit,
-  onEnabled: (Boolean) -> Unit,
-  onSave: () -> Unit,
-  onRun: () -> Unit,
-  onDelete: () -> Unit,
-  onDismiss: () -> Unit,
-) {
-  val draft = state.draft ?: return
-  val error = JobDialogReducer.scheduleError(state)
-  PiDialog(
-    onDismissRequest = onDismiss,
-    title = JobDialogReducer.title(state),
-    text = {
-      Column(
-        Modifier
-          .heightIn(max = PiSpace.SheetMax)
-          .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(PiSpace.x2),
-      ) {
-        JobField("Name", draft.name, singleLine = true, onValueChange = onName)
-        JobField("What to say to the bot", draft.prompt, singleLine = false, onValueChange = onPrompt)
-        PiRule()
-        Text("Who runs it", style = PiType.Meta, color = PiSecondary)
-        Row(
-          Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        ) {
-          for (bot in bots) {
-            Text(
-              bot.name,
-              style = PiType.UiSmall,
-              color = if (draft.botId == bot.id) PiAccent else PiSecondary,
-              modifier = Modifier
-                .clickable { onBot(bot.id) }
-                .padding(end = PiSpace.x4, top = PiSpace.x1, bottom = PiSpace.x1),
-            )
-          }
-          if (bots.isEmpty()) {
-            Text("Create a bot first.", style = PiType.Meta, color = PiError)
-          }
-        }
-        PiRule()
-        Text("When", style = PiType.Meta, color = PiSecondary)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-          for (kind in JobKind.entries) {
-            Text(
-              if (kind == JobKind.Daily) "Daily" else "Every",
-              style = PiType.UiSmall,
-              color = if (draft.kind == kind) PiAccent else PiSecondary,
-              modifier = Modifier
-                .clickable { onKind(kind) }
-                .padding(end = PiSpace.x4, top = PiSpace.x1, bottom = PiSpace.x1),
-            )
-          }
-        }
-        if (draft.kind == JobKind.Daily) {
-          JobField("Time · 24-hour HH:mm", draft.timeText, singleLine = true, onValueChange = onTime)
-        } else {
-          JobField("Minutes between runs", draft.everyText, singleLine = true, onValueChange = onEvery)
-        }
-        if (error != null) {
-          Text(error, style = PiType.Meta, color = PiError)
-        } else {
-          Text(JobDialogReducer.preview(state), style = PiType.Meta, color = PiSecondary)
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-          Text(
-            if (draft.enabled) "Enabled" else "Paused",
-            style = PiType.UiSmall,
-            color = if (draft.enabled) PiAccent else PiMuted,
-            modifier = Modifier
-              .clickable(role = Role.Switch) { onEnabled(!draft.enabled) }
-              .padding(end = PiSpace.x4, top = PiSpace.x1, bottom = PiSpace.x1),
-          )
-        }
-      }
-    },
-    confirmButton = {
-      Row {
-        if (draft.isEditing) {
-          TextButton(onClick = onRun) { Text("Run now", color = PiAccent) }
-        }
-        TextButton(enabled = JobDialogReducer.canSave(state), onClick = onSave) {
-          Text("Save", color = PiForeground)
-        }
-      }
-    },
-    dismissButton = {
-      Row {
-        if (draft.isEditing) {
-          TextButton(onClick = onDelete) { Text("Delete", color = PiError) }
-        }
-        TextButton(onClick = onDismiss) { Text("Cancel", color = PiSecondary) }
-      }
-    },
-  )
-}
-
-@Composable
-private fun JobField(
-  label: String,
-  value: String,
-  singleLine: Boolean,
-  onValueChange: (String) -> Unit,
-) {
-  Column(Modifier.fillMaxWidth()) {
-    Text(label, style = PiType.Meta, color = PiSecondary)
-    BasicTextField(
-      value = value,
-      onValueChange = onValueChange,
-      singleLine = singleLine,
-      textStyle = PiType.BodySmall.copy(color = PiForeground),
-      cursorBrush = SolidColor(PiAccent),
-      modifier = Modifier
-        .fillMaxWidth()
-        .heightIn(min = if (singleLine) 0.dp else 64.dp)
-        .padding(vertical = PiSpace.x1),
-    )
     PiRule()
   }
 }

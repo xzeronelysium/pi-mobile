@@ -147,10 +147,6 @@ object JobDialogReducer {
 
   fun title(state: JobDialogState): String = if (state.draft?.isEditing == true) "Edit job" else "New job"
 
-  /** The sentence under the dialog's title: what a job actually is. */
-  fun hint(state: JobDialogState): String =
-    "A job sends the prompt to this bot on schedule, with its own instructions, memory and approval level."
-
   /** A one-line preview of what will be saved, so the schedule is never a guess. */
   fun preview(state: JobDialogState): String {
     val draft = state.draft ?: return ""

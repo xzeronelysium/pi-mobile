@@ -4,6 +4,15 @@ Notable changes to Pi for Android are documented here. Entries are grouped by re
 
 ## Unreleased
 
+- Refactored the always-on and jobs layer for a smaller, single-source surface. The runtime has one
+  construction path and its ready/busy state is derived instead of mirrored; the activity, the
+  service and the daemon share one job file through a store whose read-modify-write is serialized
+  and whose writes report failure; the service has one start helper and one teardown path, with the
+  API-24 dead branch and an unused runtime flag gone. The job editor is its own file beside the bot
+  editor and both use one shared text field; the interval floor the agent's tools enforce now
+  matches the host (15 minutes); jobs summary wording lives in one pure helper used by the home,
+  the notification and the tests; and `nextLabel` names the day for intervals that are days away
+  instead of always saying "tomorrow".
 - The team can schedule its own work. `schedule_job` saves a job that sends a prompt to a teammate
   (the current bot by default) daily at a time or every N minutes; `list_jobs` shows what is
   scheduled with its next and last run; `cancel_job` removes one by id or name. Jobs live in the

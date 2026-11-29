@@ -1,14 +1,8 @@
 package dev.pi.mobile
 
-import android.Manifest
-import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.provider.DocumentsContract
-import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.addCallback
 import androidx.activity.compose.setContent
@@ -16,7 +10,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
 import dev.pi.mobile.backend.CapabilityProbe
@@ -66,6 +59,7 @@ import dev.pi.mobile.chat.UsageState
 import dev.pi.mobile.chat.activeSessionStore
 import dev.pi.mobile.chat.settingsStore
 import dev.pi.mobile.jobs.AlwaysOn
+import dev.pi.mobile.jobs.JobsSummary
 import dev.pi.mobile.jobs.PiJob
 import dev.pi.mobile.service.PiService
 import dev.pi.mobile.theme.PiAITheme
@@ -313,7 +307,7 @@ class MainActivity : ComponentActivity() {
               hidden = hiddenBots,
               ready = ready,
               workspaceLabel = workspaceLabel(workspace),
-              jobsLine = if (jobs.isNotEmpty() || alwaysOn) jobsLine() else null,
+              jobsLine = if (jobs.isNotEmpty() || alwaysOn) JobsSummary.line(jobs, alwaysOn) else null,
               onOpenJobs = ::openJobs,
               onOpenBot = { if (openBot(it)) screen = HomeScreen.Chat },
               onNewBot = { newBot() },
@@ -410,7 +404,6 @@ class MainActivity : ComponentActivity() {
               bots = roster.rows,
               alwaysOn = alwaysOn,
               batteryExempt = batteryExempt,
-              runningJobId = jobs.firstOrNull { it.lastStatus == "running" }?.id,
               onBack = { screen = HomeScreen.Home },
               onNewJob = ::newJob,
               onEditJob = ::editJob,
@@ -457,10 +450,10 @@ class MainActivity : ComponentActivity() {
       }
     }
     startRuntime()
-    refreshJobs()
     // Always-on is the default arrangement: bring the service up with the first screen so the
-    // runtime that is already opening is the one the service keeps, not a second one later.
-    if (alwaysOn) {
+    // runtime that is already opening is the one the service keeps, not a second one later. The
+    // first `onStart` fills the jobs state before anything is drawn.
+    if (AlwaysOn.isEnabled(this)) {
       PiService.start(this)
       requestNotificationPermission()
     }
@@ -513,7 +506,6 @@ class MainActivity : ComponentActivity() {
     // A restart clears staged files against the workspace being left; installing the new
     // resolution first would make that cleanup look in the wrong directory.
     if (changed && runtime != null) startRuntime() else workspace = resolved
-    refreshJobs()
   }
 
   override fun onDestroy() {
@@ -561,7 +553,6 @@ class MainActivity : ComponentActivity() {
     }
     val next = RuntimeOwner.open(this, resolved.root, resume, this, listener)
     runtime = next
-    busy = RuntimeOwner.turnActive
     // Prove what this app's own process can do — which exec routes work for a file it wrote, and which
     // PATH binaries its uid may actually run — from inside its own SELinux domain, then drop the
     // report in the bound workspace for the agent to read. Off the main thread, fire-and-forget; one

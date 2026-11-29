@@ -1,5 +1,6 @@
 package dev.pi.mobile
 
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import dev.pi.mobile.chat.BotListReducer
@@ -17,17 +18,18 @@ import dev.pi.mobile.chat.TemplatesSheet
 // The settings sheets behind the composer's chevron
 // ---------------------------------------------------------------------------
 
-/** The word on a sheet's back row: the sheet it returns to, not a settings index it never came from. */
-internal fun sheetBackLabel(sheet: PickerSheet): String = when (sheet) {
-  PickerSheet.Index -> "Settings"
-  PickerSheet.Workspace -> "Workspace & resources"
-  PickerSheet.Model -> "Model"
-  PickerSheet.Effort -> "Thinking effort"
-  PickerSheet.Connect -> "Connect"
-  PickerSheet.Operations -> "Operations"
-  PickerSheet.Templates -> "Templates"
-  PickerSheet.Extensions -> "Extensions"
-  PickerSheet.Mcp -> "MCP"
+/** The string resource for a sheet's back row: the sheet it returns to, not an index it never came from. */
+@StringRes
+internal fun sheetBackLabel(sheet: PickerSheet): Int = when (sheet) {
+  PickerSheet.Index -> R.string.settings
+  PickerSheet.Workspace -> R.string.workspace_resources
+  PickerSheet.Model -> R.string.model
+  PickerSheet.Effort -> R.string.thinking_effort
+  PickerSheet.Connect -> R.string.connect
+  PickerSheet.Operations -> R.string.operations
+  PickerSheet.Templates -> R.string.templates
+  PickerSheet.Extensions -> R.string.extensions
+  PickerSheet.Mcp -> R.string.mcp
 }
 
 /**

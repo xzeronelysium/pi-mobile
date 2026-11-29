@@ -30,6 +30,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -47,6 +49,7 @@ import dev.pi.mobile.theme.PiAccent
 import dev.pi.mobile.theme.PiError
 import dev.pi.mobile.theme.PiForeground
 import dev.pi.mobile.theme.PiGeometry
+import dev.pi.mobile.theme.PiHairline
 import dev.pi.mobile.theme.PiIconButton
 import dev.pi.mobile.theme.PiLabel
 import dev.pi.mobile.theme.PiMuted
@@ -56,6 +59,8 @@ import dev.pi.mobile.theme.PiSpace
 import dev.pi.mobile.theme.PiSurface
 import dev.pi.mobile.theme.PiType
 import kotlinx.coroutines.flow.distinctUntilChanged
+import androidx.compose.ui.res.stringResource
+import dev.pi.mobile.R
 
 /**
  * The transcript canvas: consecutive agent work folds into one dim line that opens on tap, the
@@ -71,7 +76,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 private const val NEAR_BOTTOM_THRESHOLD_PX = 48
 
 /** The composer's bottom reserve before it has been measured (its own height plus air). */
-private val BOTTOM_PAD_FALLBACK = 140.dp
+private val BOTTOM_PAD_FALLBACK = PiSpace.x16 + PiSpace.x8 + PiSpace.x6
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -98,8 +103,8 @@ internal fun Transcript(
   var autoScrollInFlight by remember { mutableStateOf(false) }
   // Content follow deferred while the IME animates; drained when source == target (no lost follow).
   var pendingContentFollow by remember { mutableStateOf(false) }
-  var lastContentFollowEpoch by remember { mutableStateOf(-1L) }
-  var lastContentFollowSize by remember { mutableStateOf(-1) }
+  var lastContentFollowEpoch by remember { mutableLongStateOf(-1L) }
+  var lastContentFollowSize by remember { mutableIntStateOf(-1) }
   val listBottomPadDp = with(density) {
     ComposerSendMotionPolicy.lazyListBottomPaddingPx(bottomOverlayHeightPx).toDp()
   }
@@ -251,7 +256,7 @@ internal fun TranscriptEntry(
   is ChatEntry.Assistant -> Column(Modifier.fillMaxWidth()) {
     if (entry.markdown.isNotBlank()) {
       if (showRole) {
-        PiLabel("Pi", color = PiAccent)
+        PiLabel(stringResource(R.string.role_pi), color = PiAccent)
         Spacer(Modifier.height(PiSpace.x1))
       }
       MarkdownContent(entry.markdown)
@@ -291,7 +296,7 @@ internal fun WorkGroup(
       verticalAlignment = Alignment.CenterVertically,
     ) {
       FoldChevron(expanded, PiAccent)
-      PiLabel("Activity", color = PiMuted)
+      PiLabel(stringResource(R.string.activity), color = PiMuted)
       Spacer(Modifier.width(PiSpace.x2))
       Text(
         label,
@@ -299,9 +304,9 @@ internal fun WorkGroup(
         color = if (failed) PiError else PiAccent,
       )
       if (failed) {
-        Text(" · error", style = PiType.Meta, color = PiError)
+        Text(stringResource(R.string.work_error), style = PiType.Meta, color = PiError)
       } else if (running) {
-        Text(" · running", style = PiType.Meta, color = PiAccent)
+        Text(stringResource(R.string.work_running), style = PiType.Meta, color = PiAccent)
       }
       if (preview.isNotBlank()) {
         Text(
@@ -351,7 +356,7 @@ internal fun UserMessageBubble(
     if (presentation.skills.isEmpty()) ComposerSkillUiPolicy.skillBadge(entry.text, skills) else null
   }
   Column(Modifier.fillMaxWidth()) {
-    if (showRole) PiLabel("You", color = PiSecondary)
+    if (showRole) PiLabel(stringResource(R.string.role_you), color = PiSecondary)
     Spacer(Modifier.height(if (showRole) PiSpace.x1 else 0.dp))
     Row(
       Modifier
@@ -359,7 +364,7 @@ internal fun UserMessageBubble(
         .height(IntrinsicSize.Min)
         .background(PiSurface),
     ) {
-      Box(Modifier.width(PiSpace.RailWidth).fillMaxHeight().background(PiAccent))
+      Box(Modifier.width(PiSpace.RailWidth).fillMaxHeight().background(PiHairline))
       Column(
         Modifier
           .weight(1f)
@@ -374,7 +379,7 @@ internal fun UserMessageBubble(
         badge?.let { SkillBadgeLine(it.invocation) }
         presentation.skills.forEach { skill ->
           Text(
-            "[skill] ${skill.name}",
+            stringResource(R.string.skill_badge, skill.name),
             style = PiType.Meta,
             color = PiSecondary,
             maxLines = 1,
@@ -388,7 +393,7 @@ internal fun UserMessageBubble(
         if (body.isNotBlank()) {
           Text(
             body,
-            style = PiType.Body,
+            style = PiType.Prose,
             color = PiForeground,
             modifier = Modifier.fillMaxWidth(),
           )
@@ -413,7 +418,7 @@ internal fun TranscriptFileCard(file: AttachedFileRef, onOpen: () -> Unit) {
     verticalAlignment = Alignment.CenterVertically,
   ) {
     Text(
-      "[file] ${file.name}",
+      stringResource(R.string.file_card, file.name),
       style = PiType.BodySmall,
       color = PiForeground,
       maxLines = 1,
@@ -421,7 +426,7 @@ internal fun TranscriptFileCard(file: AttachedFileRef, onOpen: () -> Unit) {
       modifier = Modifier.weight(1f),
     )
     Text(
-      fileMetaLine(file),
+      fileMetaLine(file, stringResource(R.string.path_only)),
       style = PiType.Meta,
       color = PiSecondary,
       maxLines = 1,
@@ -431,7 +436,8 @@ internal fun TranscriptFileCard(file: AttachedFileRef, onOpen: () -> Unit) {
   }
 }
 
-internal fun fileMetaLine(file: AttachedFileRef): String = buildString {
+/** Pure data formatting; the localised suffix is resolved by the composable caller. */
+internal fun fileMetaLine(file: AttachedFileRef, pathOnly: String): String = buildString {
   append(
     when (file.kind) {
       "image" -> "image"
@@ -441,7 +447,7 @@ internal fun fileMetaLine(file: AttachedFileRef): String = buildString {
     },
   )
   file.mimeType?.let { append(" · ").append(it) }
-  if (!file.inlined) append(" · path only")
+  if (!file.inlined) append(pathOnly)
 }
 
 @Composable
@@ -472,16 +478,16 @@ internal fun ToolCard(tool: ChatEntry.Tool, onToggle: () -> Unit) {
           Modifier.fillMaxWidth().padding(start = PiSpace.x6, bottom = PiSpace.x2),
           verticalArrangement = Arrangement.spacedBy(PiSpace.x1),
         ) {
-          PiLabel("Arguments", color = PiSecondary)
+          PiLabel(stringResource(R.string.arguments), color = PiSecondary)
           Text(
-            tool.arguments.ifBlank { "(none)" },
+            tool.arguments.ifBlank { stringResource(R.string.none_value) },
             style = PiType.BodySmall,
             color = PiForeground,
           )
           if (tool.output.isNotEmpty() || tool.status == ChatEntry.ToolStatus.Ok || tool.status == ChatEntry.ToolStatus.Error) {
-            PiLabel("Output", color = PiSecondary, modifier = Modifier.padding(top = PiSpace.x2))
+            PiLabel(stringResource(R.string.output), color = PiSecondary, modifier = Modifier.padding(top = PiSpace.x2))
             Text(
-              tool.output.ifBlank { "(empty)" },
+              tool.output.ifBlank { stringResource(R.string.empty_value) },
               style = PiType.BodySmall,
               color = if (tool.status == ChatEntry.ToolStatus.Error) PiError else PiForeground,
             )
@@ -502,16 +508,16 @@ internal fun AttachmentChip(att: PendingAttachment, onRemove: () -> Unit) {
   }
   Row(verticalAlignment = Alignment.CenterVertically) {
     Text(
-      "[$kindLabel] ${att.displayName}",
+      stringResource(R.string.attachment_chip, kindLabel, att.displayName),
       style = PiType.Meta,
       color = PiForeground,
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,
-      modifier = Modifier.widthIn(max = 180.dp),
+      modifier = Modifier.widthIn(max = PiSpace.ChipMax),
     )
     PiIconButton(
       onClick = onRemove,
-      contentDescription = "Remove ${att.displayName}",
+      contentDescription = stringResource(R.string.remove_attachment, att.displayName),
       glyph = painterResource(PiIcons.close),
       tint = PiSecondary,
       target = PiSpace.Touch,
@@ -525,7 +531,7 @@ internal fun AttachmentChip(att: PendingAttachment, onRemove: () -> Unit) {
 internal fun AttachControl(enabled: Boolean, onAttach: () -> Unit) {
   PiIconButton(
     onClick = onAttach,
-    contentDescription = "Attach a file",
+    contentDescription = stringResource(R.string.attach_file),
     glyph = painterResource(PiIcons.attach),
     enabled = enabled,
     tint = PiSecondary,

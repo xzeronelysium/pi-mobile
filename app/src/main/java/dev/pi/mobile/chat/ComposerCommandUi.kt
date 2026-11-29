@@ -23,15 +23,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import dev.pi.mobile.FlatField
 import dev.pi.mobile.theme.PiError
 import dev.pi.mobile.theme.PiForeground
 import dev.pi.mobile.theme.PiGeometry
+import dev.pi.mobile.theme.PiEmptyState
+import dev.pi.mobile.theme.PiInlineError
 import dev.pi.mobile.theme.PiRule
 import dev.pi.mobile.theme.PiSecondary
 import dev.pi.mobile.theme.PiSpace
 import dev.pi.mobile.theme.PiType
+import androidx.compose.ui.res.stringResource
+import dev.pi.mobile.R
 
 /**
  * The command surfaces: the composer's skills-only autocomplete, and the sheets behind the
@@ -51,16 +54,17 @@ internal fun TemplatesSheet(
   onQuery: (String) -> Unit,
   onInsert: (CommandRow) -> Unit,
 ) {
+  val insertLabel = stringResource(R.string.insert)
   SheetSection(
-    title = "Templates",
-    note = "Insert a prompt template into the composer. Send runs it as a model turn.",
+    title = stringResource(R.string.templates),
+    note = stringResource(R.string.templates_note),
     query = query,
     onQuery = onQuery,
-    placeholder = "Filter templates",
-    empty = "No templates discovered yet. Templates are markdown files under .pi-templates/ in the workspace.",
+    placeholder = stringResource(R.string.filter_templates),
+    empty = stringResource(R.string.no_templates),
     rows = rows,
     rowDetail = { ComposerSkillUiPolicy.oneLineDescription(it) },
-    trailing = { "insert" },
+    trailing = { insertLabel },
     onRow = onInsert,
   )
 }
@@ -78,8 +82,8 @@ internal fun ExtensionsSheet(
   var selected by remember { mutableStateOf<CommandRow?>(null) }
   var arguments by remember { mutableStateOf("") }
   Column(Modifier.fillMaxSize().padding(horizontal = PiSpace.Screen)) {
-    SectionTitle("Extensions")
-    SectionNote("App commands. They run locally, without a model call and without credentials.")
+    SectionTitle(stringResource(R.string.extensions))
+    SectionNote(stringResource(R.string.extensions_note))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
       Text(
         "${rows.size} command${if (rows.size == 1) "" else "s"} · searchable by name or description",
@@ -87,10 +91,17 @@ internal fun ExtensionsSheet(
         style = PiType.Micro,
       )
     }
-    FlatField(query, onQuery, placeholder = "Search extensions")
+    FlatField(query, onQuery, placeholder = stringResource(R.string.search_extensions))
     notice?.let { SectionNote(it) }
     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
-      if (rows.isEmpty()) SectionNote("No app commands discovered yet.")
+      if (rows.isEmpty()) {
+        PiEmptyState(
+          headline = stringResource(R.string.no_commands_headline),
+          detail = stringResource(R.string.no_commands),
+          compact = true,
+          modifier = Modifier.padding(vertical = PiSpace.x4),
+        )
+      }
       for (row in rows) {
         val isSelected = selected?.name == row.name
         Column(
@@ -122,7 +133,7 @@ internal fun ExtensionsSheet(
       Spacer(Modifier.height(PiSpace.x1))
     }
     selected?.let { row ->
-      FlatField(arguments, { arguments = it }, placeholder = row.argumentHint.ifBlank { "Arguments (optional)" })
+      FlatField(arguments, { arguments = it }, placeholder = row.argumentHint.ifBlank { stringResource(R.string.arguments_optional) })
       Text(
         ResourceCatalogUi.extensionDraft(row, arguments),
         color = PiSecondary,
@@ -131,7 +142,7 @@ internal fun ExtensionsSheet(
         overflow = TextOverflow.Ellipsis,
       )
       Text(
-        if (busy) "busy" else "run",
+        if (busy) stringResource(R.string.busy) else stringResource(R.string.run),
         color = if (busy) PiSecondary else PiForeground,
         style = PiType.Meta,
         modifier = Modifier
@@ -161,13 +172,13 @@ internal fun McpSheet(
   onRefresh: () -> Unit,
 ) {
   Column(Modifier.fillMaxSize().padding(horizontal = PiSpace.Screen)) {
-    SectionTitle("MCP servers")
+    SectionTitle(stringResource(R.string.mcp_servers))
     Text(
       McpUiReducer.summary(state),
       color = PiSecondary,
       style = PiType.Micro,
     )
-    SectionNote("Only the network transport is available on this build. A server is connected when you connect it, not when it is saved.")
+    SectionNote(stringResource(R.string.mcp_note))
     for (error in state.errors) SectionNote(error, error = true)
     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
       for (server in state.servers) {
@@ -180,46 +191,62 @@ internal fun McpSheet(
           }
           Column {
             if (McpUiReducer.canConnect(state, server, busy)) {
-              Text("connect", color = PiForeground, style = PiType.Micro, modifier = Modifier.clickable { onConnect(server.id) }.padding(horizontal = PiSpace.x1, vertical = PiSpace.x1))
+              Text(stringResource(R.string.connect_lower), color = PiForeground, style = PiType.Micro, modifier = Modifier.clickable { onConnect(server.id) }.padding(horizontal = PiSpace.x1, vertical = PiSpace.x1))
             }
             if (McpUiReducer.canDisconnect(busy, server)) {
-              Text("disconnect", color = PiForeground, style = PiType.Micro, modifier = Modifier.clickable { onDisconnect(server.id) }.padding(horizontal = PiSpace.x1, vertical = PiSpace.x1))
+              Text(stringResource(R.string.disconnect), color = PiForeground, style = PiType.Micro, modifier = Modifier.clickable { onDisconnect(server.id) }.padding(horizontal = PiSpace.x1, vertical = PiSpace.x1))
             }
             if (!busy) {
-              Text("remove", color = PiError, style = PiType.Micro, modifier = Modifier.clickable { onRemove(server.id) }.padding(horizontal = PiSpace.x1, vertical = PiSpace.x1))
+              Text(stringResource(R.string.remove), color = PiError, style = PiType.Micro, modifier = Modifier.clickable { onRemove(server.id) }.padding(horizontal = PiSpace.x1, vertical = PiSpace.x1))
             }
           }
         }
         PiRule()
       }
-      if (state.servers.isEmpty()) SectionNote("Nothing configured yet.")
+      if (state.servers.isEmpty()) {
+        PiEmptyState(
+          headline = stringResource(R.string.no_servers),
+          detail = stringResource(R.string.nothing_configured),
+          compact = true,
+          modifier = Modifier.padding(vertical = PiSpace.x4),
+        )
+      }
       Spacer(Modifier.height(PiSpace.x2))
     }
-    FlatField(state.draftName, onDraftName, placeholder = "Server name (e.g. Files)")
+    FlatField(state.draftName, onDraftName, placeholder = stringResource(R.string.server_name))
     FlatField(state.draftUrl, onDraftUrl, placeholder = "https://host/path/mcp")
     McpUiReducer.addError(state)?.let { SectionNote(it, error = true) }
     Row(horizontalArrangement = Arrangement.spacedBy(PiSpace.x4)) {
       Text(
-        "save server",
+        stringResource(R.string.save_server),
         color = if (McpUiReducer.addError(state) == null && !busy) PiForeground else PiSecondary,
         style = PiType.Meta,
         modifier = Modifier
           .clickable(enabled = McpUiReducer.addError(state) == null && !busy) { onAdd() }
           .padding(vertical = PiSpace.x2),
       )
-      Text("refresh", color = PiSecondary, style = PiType.Meta, modifier = Modifier.clickable(enabled = !busy) { onRefresh() }.padding(vertical = PiSpace.x2))
+      Text(stringResource(R.string.refresh_lower), color = PiSecondary, style = PiType.Meta, modifier = Modifier.clickable(enabled = !busy) { onRefresh() }.padding(vertical = PiSpace.x2))
     }
-    SectionTitle("Tools offered to the agent")
-    FlatField(query, onQuery, placeholder = "Search tools")
+    SectionTitle(stringResource(R.string.tools_offered))
+    FlatField(query, onQuery, placeholder = stringResource(R.string.search_tools))
     val rows = McpUiReducer.toolRows(state, query)
     if (rows.isEmpty()) {
-      SectionNote(if (state.servers.any { it.state == McpConnectionState.Connected }) "No tool matches that search." else "Connect a server to see the tools it publishes.")
+      PiEmptyState(
+        headline = stringResource(R.string.no_tools),
+        detail = if (state.servers.any { it.state == McpConnectionState.Connected }) {
+          stringResource(R.string.no_tool_match)
+        } else {
+          stringResource(R.string.connect_for_tools)
+        },
+        compact = true,
+        modifier = Modifier.padding(vertical = PiSpace.x2),
+      )
     }
-    Column(Modifier.fillMaxWidth().heightIn(max = 180.dp).verticalScroll(rememberScrollState())) {
+    Column(Modifier.fillMaxWidth().heightIn(max = PiSpace.SheetMax).verticalScroll(rememberScrollState())) {
       for ((server, tool) in rows) {
         Column(Modifier.fillMaxWidth().padding(vertical = PiSpace.Hairline)) {
           Text(tool.name, color = PiForeground, style = PiType.Micro, maxLines = 1, overflow = TextOverflow.Ellipsis)
-          Text("${server.name} · ${tool.tool}", color = PiSecondary, style = PiType.Micro)
+          Text(stringResource(R.string.tool_row, server.name, tool.tool), color = PiSecondary, style = PiType.Micro)
           if (tool.description.isNotBlank()) {
             Text(tool.description, color = PiSecondary, style = PiType.Micro, maxLines = 2, overflow = TextOverflow.Ellipsis)
           }
@@ -256,7 +283,14 @@ private fun SheetSection(
       style = PiType.Micro,
     )
     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
-      if (rows.isEmpty()) SectionNote(empty)
+      if (rows.isEmpty()) {
+        PiEmptyState(
+          headline = stringResource(R.string.nothing_here),
+          detail = empty,
+          compact = true,
+          modifier = Modifier.padding(vertical = PiSpace.x4),
+        )
+      }
       for (row in rows) {
         Row(
           Modifier
@@ -300,19 +334,23 @@ private fun SectionTitle(text: String) {
 
 @Composable
 private fun SectionNote(text: String, error: Boolean = false) {
-  Text(
-    text,
-    color = if (error) PiError else PiSecondary,
-    style = PiType.Micro,
-    modifier = Modifier.fillMaxWidth().padding(vertical = PiGeometry.Rule),
-  )
+  if (error) {
+    PiInlineError(text, modifier = Modifier.padding(vertical = PiGeometry.Rule))
+  } else {
+    Text(
+      text,
+      color = PiSecondary,
+      style = PiType.Micro,
+      modifier = Modifier.fillMaxWidth().padding(vertical = PiGeometry.Rule),
+    )
+  }
 }
 
 /** The transcript's skill badge line: the invocation, never the expansion. */
 @Composable
 internal fun SkillBadgeLine(invocation: String) {
   Text(
-    "[skill] $invocation",
+    stringResource(R.string.skill_badge, invocation),
     color = PiSecondary,
     style = PiType.Micro,
     fontWeight = FontWeight.Normal,

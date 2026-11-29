@@ -1,5 +1,6 @@
 package dev.pi.mobile
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
@@ -34,6 +36,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -52,8 +55,11 @@ import dev.pi.mobile.theme.PiMuted
 import dev.pi.mobile.theme.PiRule
 import dev.pi.mobile.theme.PiScrim
 import dev.pi.mobile.theme.PiSecondary
+import dev.pi.mobile.theme.PiSheetHandle
 import dev.pi.mobile.theme.PiSpace
 import dev.pi.mobile.theme.PiType
+import dev.pi.mobile.theme.piPressable
+import androidx.compose.ui.res.stringResource
 
 // The chrome's colours are the tokens in `theme/Color.kt`, imported above; nothing here declares
 // one. There is no raised panel token: the sheets and the dialogs are all [PiBackground] with a
@@ -81,7 +87,7 @@ internal fun workspaceLabel(workspace: WorkspaceBinding.Resolved?): String =
 internal fun FlatSheet(
   onDismissRequest: () -> Unit,
   onBack: (() -> Unit)? = null,
-  backLabel: String? = null,
+  @StringRes backLabel: Int? = null,
   heightFraction: Float = 0.55f,
   content: @Composable () -> Unit,
 ) {
@@ -93,22 +99,27 @@ internal fun FlatSheet(
     shape = RectangleShape,
     tonalElevation = 0.dp,
     scrimColor = PiScrim,
-    dragHandle = { PiRule() },
+    dragHandle = { PiSheetHandle(Modifier.padding(vertical = PiSpace.x2)) },
   ) {
-    Column(
-      Modifier
-        .fillMaxWidth()
-        .height(LocalConfiguration.current.screenHeightDp.dp * heightFraction),
-    ) {
-      if (onBack != null) SheetBackRow(onBack, label = backLabel ?: "Back")
-      Box(Modifier.weight(1f).fillMaxWidth()) { content() }
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+      Column(
+        Modifier
+          .fillMaxWidth()
+          .widthIn(max = PiSpace.ContentMax)
+          .height(LocalConfiguration.current.screenHeightDp.dp * heightFraction),
+      ) {
+        if (onBack != null) {
+          SheetBackRow(onBack, label = if (backLabel != null) stringResource(backLabel) else stringResource(R.string.back))
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) { content() }
+      }
     }
   }
 }
 
 /** The named back a sheet owes the one it was opened from. */
 @Composable
-internal fun SheetBackRow(onBack: () -> Unit, label: String = "Back") {
+internal fun SheetBackRow(onBack: () -> Unit, label: String = stringResource(R.string.back)) {
   Row(
     Modifier
       .fillMaxWidth()
@@ -149,7 +160,7 @@ internal fun SheetTitle(text: String, trailing: (@Composable () -> Unit)? = null
     Modifier.fillMaxWidth().padding(top = PiSpace.x2, bottom = PiSpace.x2),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    Text(text, style = PiType.Title, color = PiForeground, modifier = Modifier.weight(1f))
+    PiLabel(text, color = PiSecondary, modifier = Modifier.weight(1f))
     trailing?.invoke()
   }
   PiRule()
@@ -180,7 +191,7 @@ internal fun FlatField(value: String, onValueChange: (String) -> Unit, modifier:
       Column(Modifier.fillMaxWidth()) {
         Box(Modifier.fillMaxWidth().padding(vertical = PiSpace.x1)) {
           if (value.isEmpty() && placeholder.isNotEmpty()) {
-            Text(placeholder, style = PiType.Meta, color = PiSecondary)
+            Text(placeholder, style = PiType.Meta, color = PiMuted)
           }
           inner()
         }
@@ -197,7 +208,7 @@ internal fun PopupChoice(label: String, selected: Boolean, color: Color = PiMute
     Modifier
       .fillMaxWidth()
       .heightIn(min = PiSpace.Touch)
-      .clickable(enabled = enabled, onClick = onClick)
+      .piPressable(onClick = onClick, role = Role.RadioButton, enabled = enabled)
       .padding(end = PiSpace.Screen),
     verticalAlignment = Alignment.CenterVertically,
   ) {
@@ -230,7 +241,7 @@ internal fun ActionRow(
     modifier
       .fillMaxWidth()
       .heightIn(min = PiSpace.Touch)
-      .clickable(enabled = enabled, onClick = onClick),
+      .piPressable(onClick = onClick, enabled = enabled),
     contentAlignment = Alignment.CenterStart,
   ) {
     Text(label, style = PiType.Ui, color = if (enabled) color else PiMuted)
@@ -247,10 +258,12 @@ internal fun ActionRow(
  */
 @Composable
 internal fun PiLogo(modifier: Modifier = Modifier) {
+  // The pi-bot mark is monochrome by construction; the masthead tints it with the UI's own ink so
+  // it cannot introduce colours outside theme/Color.kt. The launcher renders it in accent gold.
   Icon(
     painter = painterResource(PiIcons.logo),
-    contentDescription = "pi",
-    tint = Color.Unspecified,
+    contentDescription = "pi-bot",
+    tint = PiForeground,
     modifier = modifier,
   )
 }

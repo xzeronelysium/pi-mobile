@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -38,9 +37,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import dev.pi.mobile.backend.WorkspaceBinding
 import dev.pi.mobile.chat.ChatModelOption
 import dev.pi.mobile.chat.DurableEvent
@@ -51,16 +48,21 @@ import dev.pi.mobile.chat.SettingsUiReducer
 import dev.pi.mobile.chat.SettingsUiState
 import dev.pi.mobile.chat.SignInSessionState
 import dev.pi.mobile.theme.PiAccent
+import dev.pi.mobile.theme.PiEmptyState
 import dev.pi.mobile.theme.PiError
 import dev.pi.mobile.theme.PiForeground
 import dev.pi.mobile.theme.PiGeometry
 import dev.pi.mobile.theme.PiHairline
 import dev.pi.mobile.theme.PiIconButton
+import dev.pi.mobile.theme.PiInlineError
+import dev.pi.mobile.theme.PiLiveRule
 import dev.pi.mobile.theme.PiMuted
 import dev.pi.mobile.theme.PiRule
 import dev.pi.mobile.theme.PiSecondary
 import dev.pi.mobile.theme.PiSpace
 import dev.pi.mobile.theme.PiType
+import dev.pi.mobile.theme.piPressable
+import androidx.compose.ui.res.stringResource
 
 // ---------------------------------------------------------------------------
 // The settings sheets themselves
@@ -84,11 +86,11 @@ internal fun SettingsIndexSheet(
 ) {
   SheetBody {
     SheetTitle(
-      "Settings",
+      stringResource(R.string.settings),
       trailing = {
         PiIconButton(
           onClick = onDismiss,
-          contentDescription = "Close settings",
+          contentDescription = stringResource(R.string.close_settings),
           glyph = painterResource(PiIcons.close),
           tint = PiSecondary,
           target = PiSpace.Touch,
@@ -96,15 +98,15 @@ internal fun SettingsIndexSheet(
         )
       },
     )
-    SettingsIndexRow("Model", modelName.ifBlank { "No model" }, onModel)
-    SettingsIndexRow("Thinking effort", effort, onEffort)
-    SettingsIndexRow("Workspace & resources", workspaceLabel, onWorkspace)
+    SettingsIndexRow(stringResource(R.string.model), modelName.ifBlank { stringResource(R.string.no_model) }, onModel)
+    SettingsIndexRow(stringResource(R.string.thinking_effort), effort, onEffort)
+    SettingsIndexRow(stringResource(R.string.workspace_resources), workspaceLabel, onWorkspace)
     Spacer(Modifier.height(PiSpace.x6))
     Row(verticalAlignment = Alignment.CenterVertically) {
       Box(Modifier.size(PiGeometry.DotSm).background(if (runtimeReady) PiAccent else PiSecondary))
       Spacer(Modifier.width(PiSpace.x2))
       Text(
-        if (runtimeReady) "Runtime ready · this session" else "Starting runtime…",
+        if (runtimeReady) stringResource(R.string.runtime_ready) else stringResource(R.string.starting_runtime_short),
         style = PiType.Meta,
         color = PiSecondary,
       )
@@ -118,7 +120,7 @@ private fun SettingsIndexRow(title: String, value: String, onClick: () -> Unit) 
     Modifier
       .fillMaxWidth()
       .heightIn(min = PiSpace.Header)
-      .clickable(onClick = onClick)
+      .piPressable(onClick = onClick)
       .padding(vertical = PiSpace.x2),
     verticalAlignment = Alignment.CenterVertically,
   ) {
@@ -138,7 +140,7 @@ private fun SettingsIndexRow(title: String, value: String, onClick: () -> Unit) 
       contentDescription = null,
       tint = PiMuted,
       // The base glyph points up; +90° opens to the right, into the detail.
-      modifier = Modifier.size(PiGeometry.IconMd).rotate(90f),
+      modifier = Modifier.size(PiGeometry.IconSm).rotate(90f),
     )
   }
   PiRule()
@@ -160,7 +162,7 @@ internal fun WorkspaceSheet(
   onDismiss: () -> Unit,
 ) {
   SheetBody {
-    SheetTitle("Workspace & resources")
+    SheetTitle(stringResource(R.string.workspace_resources))
     Text(
       workspaceLabel(workspace),
       style = PiType.Ui,
@@ -174,10 +176,10 @@ internal fun WorkspaceSheet(
       color = PiSecondary,
       maxLines = 2,
       overflow = TextOverflow.Ellipsis,
-      modifier = Modifier.padding(top = 2.dp, bottom = PiSpace.x2),
+      modifier = Modifier.padding(top = PiGeometry.Rule, bottom = PiSpace.x2),
     )
-    PopupChoice("App private", workspace?.kind == WorkspaceBinding.Kind.APP_PRIVATE) { onWorkspaceDefault(); onDismiss() }
-    PopupChoice("App external", workspace?.kind == WorkspaceBinding.Kind.APP_EXTERNAL) { onWorkspaceExternal(); onDismiss() }
+    PopupChoice(stringResource(R.string.app_private), workspace?.kind == WorkspaceBinding.Kind.APP_PRIVATE) { onWorkspaceDefault(); onDismiss() }
+    PopupChoice(stringResource(R.string.app_external), workspace?.kind == WorkspaceBinding.Kind.APP_EXTERNAL) { onWorkspaceExternal(); onDismiss() }
     // The folder picker is a real SAF tree: binding it is what makes the picked directory the cwd
     // the agent's tools actually run in. Primary storage only resolves to a real path once All
     // files access is granted; otherwise the binding is an app-private mirror and says so.
@@ -185,27 +187,27 @@ internal fun WorkspaceSheet(
       when (workspace?.kind) {
         WorkspaceBinding.Kind.CUSTOM -> "Folder · ${workspace.label}"
         WorkspaceBinding.Kind.SAF_MIRROR -> "Folder mirror · ${workspace.label}"
-        else -> "Choose folder…"
+        else -> stringResource(R.string.choose_folder)
       },
       workspace?.kind == WorkspaceBinding.Kind.CUSTOM || workspace?.kind == WorkspaceBinding.Kind.SAF_MIRROR,
     ) { onWorkspacePickFolder(); onDismiss() }
     if (!allFilesAccess) {
-      PopupChoice("Enable all files access…", false) { onRequestAllFilesAccess(); onDismiss() }
+      PopupChoice(stringResource(R.string.enable_all_files), false) { onRequestAllFilesAccess(); onDismiss() }
     } else {
-      Text("All files access on", style = PiType.Meta, color = PiSecondary, modifier = Modifier.padding(top = PiSpace.x1))
+      Text(stringResource(R.string.all_files_on), style = PiType.Meta, color = PiSecondary, modifier = Modifier.padding(top = PiSpace.x1))
     }
-    SectionLabel("Resources", top = PiSpace.x3)
+    SectionLabel(stringResource(R.string.resources), top = PiSpace.x3)
     // The command and server surfaces the composer's chevron menu deliberately does not hold. Each
     // is its own sheet rather than a list inside this one, and each is one tap from here.
-    PopupChoice("Reload models", false) { onRefresh(); onDismiss() }
-    PopupChoice("Templates…", false) { onOpenTemplates() }
-    PopupChoice("Extensions…", false) { onOpenExtensions() }
-    PopupChoice("MCP servers…", false) { onOpenMcp() }
-    SectionLabel("Testing", top = PiSpace.x3)
+    PopupChoice(stringResource(R.string.reload_models), false) { onRefresh(); onDismiss() }
+    PopupChoice(stringResource(R.string.templates_ellipsis), false) { onOpenTemplates() }
+    PopupChoice(stringResource(R.string.extensions_ellipsis), false) { onOpenExtensions() }
+    PopupChoice(stringResource(R.string.mcp_ellipsis), false) { onOpenMcp() }
+    SectionLabel(stringResource(R.string.testing), top = PiSpace.x3)
     // Images and classification are one-shot operations rather than chat: they live one tap
     // behind the Workspace sheet instead of crowding the Model and Connect sheets, and they never
     // become a fourth entry in the chevron menu.
-    PopupChoice("Images & classifier…", false) { onOpenOperations() }
+    PopupChoice(stringResource(R.string.images_classifier), false) { onOpenOperations() }
   }
 }
 
@@ -241,11 +243,11 @@ internal fun ModelSheet(
   LaunchedEffect(query, editingProvider) { listState.scrollToItem(0) }
   Column(Modifier.fillMaxSize().imePadding().padding(horizontal = PiSpace.Screen)) {
     SheetTitle(
-      "Model",
+      stringResource(R.string.model),
       trailing = {
         PiIconButton(
           onClick = onConnect,
-          contentDescription = "Connect a provider",
+          contentDescription = stringResource(R.string.connect_provider),
           glyph = painterResource(PiIcons.plus),
           tint = PiForeground,
           target = PiSpace.Touch,
@@ -253,21 +255,21 @@ internal fun ModelSheet(
         )
       },
     )
-    FlatField(query, onQuery, placeholder = "Search models")
+    FlatField(query, onQuery, placeholder = stringResource(R.string.search_models))
     LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth()) {
       if (groups.isEmpty()) {
         item(key = "empty") {
-          Text(
-            "Models appear automatically once a provider is signed in or a key is added.",
-            style = PiType.Meta,
-            color = PiSecondary,
-            modifier = Modifier.padding(vertical = PiSpace.x2),
+          PiEmptyState(
+            headline = stringResource(R.string.no_models),
+            detail = stringResource(R.string.no_models_detail),
+            actionLabel = stringResource(R.string.connect_provider),
+            onAction = onConnect,
+            modifier = Modifier.padding(vertical = PiSpace.x4),
           )
-          ActionRow("Connect a provider", onClick = onConnect)
         }
       } else if (matching.isEmpty()) {
         item(key = "no-results") {
-          Text("No model matches that search.", style = PiType.Meta, color = PiSecondary)
+          Text(stringResource(R.string.no_model_match), style = PiType.Meta, color = PiSecondary)
         }
       }
       for (group in matching) {
@@ -282,18 +284,18 @@ internal fun ModelSheet(
                 .padding(horizontal = PiSpace.x2),
               contentAlignment = Alignment.Center,
             ) {
-              Text(if (editing) "Done" else "Edit", color = PiSecondary, style = PiType.UiSmall)
+              Text(if (editing) stringResource(R.string.done) else stringResource(R.string.edit), color = PiSecondary, style = PiType.UiSmall)
             }
           }
           PiRule()
           if (editing) {
-            Text("Checked models stay in this list", style = PiType.Meta, color = PiSecondary)
+            Text(stringResource(R.string.checked_models), style = PiType.Meta, color = PiSecondary)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(PiSpace.x3)) {
-              ActionRow("hide all", modifier = Modifier.weight(1f)) { onHideAll(group.provider) }
-              ActionRow("show all", modifier = Modifier.weight(1f)) { onShowAll(group.provider) }
+              ActionRow(stringResource(R.string.hide_all), modifier = Modifier.weight(1f)) { onHideAll(group.provider) }
+              ActionRow(stringResource(R.string.show_all), modifier = Modifier.weight(1f)) { onShowAll(group.provider) }
             }
           } else if (group.visible.isEmpty()) {
-            Text("All models hidden", style = PiType.Meta, color = PiSecondary)
+            Text(stringResource(R.string.all_hidden), style = PiType.Meta, color = PiSecondary)
           }
         }
         val rows = if (editing) group.models else group.visible
@@ -319,7 +321,7 @@ private fun ModelChoice(option: ChatModelOption, selected: Boolean, onClick: () 
       .fillMaxWidth()
       .heightIn(min = PiSpace.Touch)
       .semantics { this.selected = selected }
-      .clickable(role = Role.RadioButton, onClick = onClick)
+      .piPressable(onClick = onClick, role = Role.RadioButton)
       .padding(end = PiSpace.x1),
     verticalAlignment = Alignment.CenterVertically,
   ) {
@@ -349,10 +351,14 @@ private fun ModelChoice(option: ChatModelOption, selected: Boolean, onClick: () 
 /** A checklist row: a filled box means "keep in this list", never the selection checkmark. */
 @Composable
 private fun ModelVisibilityRow(option: ChatModelOption, shown: Boolean, onToggle: () -> Unit) {
+  val hideLabel = stringResource(R.string.hide_from_picker)
+  val showLabel = stringResource(R.string.show_in_picker)
+  val shownState = stringResource(R.string.shown_in_picker)
+  val hiddenState = stringResource(R.string.hidden_in_picker)
   Row(
     Modifier.fillMaxWidth().heightIn(min = PiSpace.Row)
-      .clickable(role = Role.Checkbox, onClickLabel = if (shown) "Hide from picker" else "Show in picker", onClick = onToggle)
-      .semantics { stateDescription = if (shown) "Shown in picker" else "Hidden from picker" }
+      .clickable(role = Role.Checkbox, onClickLabel = if (shown) hideLabel else showLabel, onClick = onToggle)
+      .semantics { stateDescription = if (shown) shownState else hiddenState }
       .padding(vertical = PiSpace.Hairline),
     verticalAlignment = Alignment.CenterVertically,
   ) {
@@ -385,13 +391,13 @@ private fun ModelVisibilityRow(option: ChatModelOption, shown: Boolean, onToggle
 @Composable
 internal fun EffortSheet(selected: ChatModelOption?, effort: String, onEffort: (String) -> Unit) {
   SheetBody {
-    SheetTitle("Thinking effort")
+    SheetTitle(stringResource(R.string.thinking_effort))
     for (level in ModelCatalogReducer.effortsFor(selected)) {
       PopupChoice(level, level == effort) { onEffort(level) }
     }
     if (selected != null && selected.thinkingLevels.isEmpty()) {
       Text(
-        "This model publishes no level map; the provider clamps the request.",
+        stringResource(R.string.no_level_map),
         style = PiType.Meta,
         color = PiSecondary,
         modifier = Modifier.padding(top = PiSpace.x2),
@@ -428,7 +434,7 @@ internal fun ConnectSheet(
   }
   // A prompt can arrive after a provider was chosen far down the list. Bring it into view.
   SheetBody(scrollResetKey = state.loginGeneration to state.signIn?.prompt?.requestId) {
-    SheetTitle("Connect")
+    SheetTitle(stringResource(R.string.connect))
     state.signIn?.let { session ->
       key(state.loginGeneration) {
         SignInSteps(
@@ -441,18 +447,18 @@ internal fun ConnectSheet(
       }
       HorizontalDivider(color = PiHairline, modifier = Modifier.padding(vertical = PiSpace.x1))
     }
-    SectionLabel("Providers", top = PiSpace.x1)
-    FlatField(state.connectQuery, onQuery, placeholder = "Search providers")
+    SectionLabel(stringResource(R.string.providers), top = PiSpace.x1)
+    FlatField(state.connectQuery, onQuery, placeholder = stringResource(R.string.search_providers))
     if (providerChoices.isEmpty()) {
-      Text("The provider catalog is still loading.", color = PiSecondary, style = PiType.Micro)
+      Text(stringResource(R.string.catalog_loading), color = PiSecondary, style = PiType.Micro)
     } else if (groups.isEmpty()) {
-      Text("No provider matches that search.", color = PiSecondary, style = PiType.Micro)
+      Text(stringResource(R.string.no_provider_match), color = PiSecondary, style = PiType.Micro)
     }
     for (group in groups) {
       SectionLabel(group.title, top = PiSpace.x2)
       for (row in group.rows) {
         key(row.provider, row.authType) {
-          PopupChoice(row.label + if (row.configured) " · connected" else "", row.configured, enabled = state.signIn == null) {
+          PopupChoice(row.label + if (row.configured) stringResource(R.string.connected_suffix) else "", row.configured, enabled = state.signIn == null) {
             onSignIn(row.provider, row.authType)
           }
         }
@@ -460,7 +466,7 @@ internal fun ConnectSheet(
     }
     val stored = authRows.filter { it.configured }
     if (stored.isNotEmpty()) {
-      SectionLabel("Stored sign-ins", top = PiSpace.x3)
+      SectionLabel(stringResource(R.string.stored_signins), top = PiSpace.x3)
       for (row in stored) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
           Column(Modifier.weight(1f)) {
@@ -471,11 +477,11 @@ internal fun ConnectSheet(
               color = PiSecondary,
             )
           }
-          ActionRow("log out", color = PiError, modifier = Modifier.width(80.dp)) { if (state.signIn == null) onLogout(row.provider) }
+          ActionRow(stringResource(R.string.log_out), color = PiError, modifier = Modifier.width(PiSpace.x8)) { if (state.signIn == null) onLogout(row.provider) }
         }
       }
     }
-    ActionRow("reload models") { onRefresh() }
+    ActionRow(stringResource(R.string.reload_models_lower)) { onRefresh() }
   }
 }
 
@@ -505,17 +511,15 @@ private fun SignInSteps(
   // A device-code sign-in is two numbered steps and a spinner, as the approved sign-in screen had
   // it — the code is what the user types into the provider's page, so it is the largest text here.
   session.deviceCode?.let { (code, uri) ->
-    SectionLabel("Device code sign-in", top = PiSpace.x2)
-    Text("1. Open $uri in any browser", color = PiForeground, style = PiType.Meta)
-    Text("2. Enter code:  $code", color = PiForeground, style = PiType.BodySmall, fontWeight = FontWeight.Bold)
+    SectionLabel(stringResource(R.string.device_code), top = PiSpace.x2)
+    Text(stringResource(R.string.device_step1, uri), color = PiForeground, style = PiType.Meta)
+    Text(stringResource(R.string.device_step2, code), color = PiForeground, style = PiType.BodyStrong)
     session.deviceCodeMinutes?.let {
-      Text("expires in $it min", color = PiSecondary, style = PiType.Micro)
+      Text(stringResource(R.string.expires_min, it), color = PiSecondary, style = PiType.Micro)
     }
     if (session.busy) {
-      Row(verticalAlignment = Alignment.CenterVertically) {
-        CircularProgressIndicator(Modifier.size(PiGeometry.IconSm), color = PiSecondary, strokeWidth = PiGeometry.Rule)
-        Text("  Waiting for approval…", color = PiSecondary, style = PiType.Micro)
-      }
+      PiLiveRule(live = true, modifier = Modifier.padding(top = PiSpace.x2))
+      Text(stringResource(R.string.waiting_approval), color = PiSecondary, style = PiType.Micro, modifier = Modifier.padding(top = PiSpace.x1))
     }
   }
   for (line in session.notices) {
@@ -523,10 +527,10 @@ private fun SignInSteps(
     if (line == session.deviceCodeNotice) continue
     Text(line, color = PiForeground, style = PiType.Micro, modifier = Modifier.padding(top = PiSpace.x1))
   }
-  session.openedUrl?.let { url -> ActionRow("open in browser") { onOpenUrl(url) } }
+  session.openedUrl?.let { url -> ActionRow(stringResource(R.string.open_in_browser)) { onOpenUrl(url) } }
   val prompt = session.prompt
   if (prompt != null) {
-    Text(prompt.message.ifBlank { "Sign-in step" }, color = PiForeground, style = PiType.Micro, modifier = Modifier.padding(top = PiSpace.x2))
+    Text(prompt.message.ifBlank { stringResource(R.string.signin_step) }, color = PiForeground, style = PiType.Micro, modifier = Modifier.padding(top = PiSpace.x2))
     when (prompt.type) {
       "select" -> {
         for (option in prompt.options) {
@@ -538,18 +542,18 @@ private fun SignInSteps(
       }
       else -> {
         FlatField(typed, { typed = it }, placeholder = prompt.placeholder ?: if (prompt.type == "secret") "secret" else "value", secret = prompt.type == "secret")
-        ActionRow("submit") { onAnswer(typed) }
+        ActionRow(stringResource(R.string.submit)) { onAnswer(typed) }
       }
     }
-    ActionRow("skip this step") { onDismissPrompt(prompt.requestId) }
+    ActionRow(stringResource(R.string.skip_step)) { onDismissPrompt(prompt.requestId) }
   } else if (session.busy) {
-    Text("waiting for the provider…", color = PiSecondary, style = PiType.Micro, modifier = Modifier.padding(top = PiSpace.x1))
+    Text(stringResource(R.string.waiting_provider), color = PiSecondary, style = PiType.Micro, modifier = Modifier.padding(top = PiSpace.x1))
   }
-  session.error?.let { Text(it, color = PiError, style = PiType.Micro, modifier = Modifier.padding(top = PiSpace.x1)) }
-  session.settled?.let { Text("signed in · $it", color = PiAccent, style = PiType.Micro, modifier = Modifier.padding(top = PiSpace.x1)) }
+  session.error?.let { PiInlineError(it, modifier = Modifier.padding(top = PiSpace.x1)) }
+  session.settled?.let { Text(stringResource(R.string.signed_in, it), color = PiAccent, style = PiType.Micro, modifier = Modifier.padding(top = PiSpace.x1)) }
   // Cancellable whenever the flow has not finished — including while a prompt is open.
-  if (session.busy || session.prompt != null) ActionRow("cancel sign-in", color = PiError, onClick = onCancel)
-  else ActionRow("Done", onClick = onCancel)
+  if (session.busy || session.prompt != null) ActionRow(stringResource(R.string.cancel_signin), color = PiError, onClick = onCancel)
+  else ActionRow(stringResource(R.string.done), onClick = onCancel)
 }
 
 // ---------------------------------------------------------------------------
@@ -577,28 +581,31 @@ internal fun OperationsSheet(
   onRunClassify: () -> Unit,
 ) {
   SheetBody {
-    SheetTitle("Operations")
+    SheetTitle(stringResource(R.string.operations))
     Text(
-      providerNote.ifBlank { "No provider selected; pick a chat model first." },
+      providerNote.ifBlank { stringResource(R.string.no_provider_selected) },
       color = PiSecondary,
       style = PiType.Micro,
     )
-    Row(Modifier.padding(top = PiSpace.x2), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Row(Modifier.padding(top = PiSpace.x2), horizontalArrangement = Arrangement.spacedBy(PiSpace.x2)) {
       for (option in listOf(ModelKind.Image, ModelKind.Classifier)) {
         Text(
-          if (option == kind) "[${option.label}]" else option.label,
+          if (option == kind) stringResource(R.string.bracketed, option.label) else option.label,
           color = if (option == kind) PiForeground else PiSecondary,
           style = PiType.Micro,
-          modifier = Modifier.clickable { onKind(option) }.padding(vertical = PiSpace.x1),
+          modifier = Modifier
+            .heightIn(min = PiSpace.Touch)
+            .piPressable(onClick = { onKind(option) })
+            .padding(vertical = PiSpace.x1),
         )
       }
     }
-    FlatField(query, onQuery, placeholder = "Search ${kind.label} models")
+    FlatField(query, onQuery, placeholder = stringResource(R.string.search_kind_models, kind.label))
     val matches = models.filter { ModelCatalogReducer.matches(it, query) }
-    Text("${matches.size} of ${models.size} ${kind.label} models", color = PiSecondary, style = PiType.Micro)
+    Text(stringResource(R.string.model_count, matches.size, models.size, kind.label), color = PiSecondary, style = PiType.Micro)
     if (models.isEmpty()) {
       Text(
-        "This provider exposes no ${kind.label} models in this build.",
+        stringResource(R.string.no_kind_models, kind.label),
         color = PiSecondary,
         style = PiType.Micro,
         modifier = Modifier.padding(top = PiSpace.x1),
@@ -609,13 +616,13 @@ internal fun OperationsSheet(
     }
     when (kind) {
       ModelKind.Image -> {
-        FlatField(imagePrompt, onImagePrompt, placeholder = "Image prompt")
-        ActionRow("run image generation") { onRunImages() }
+        FlatField(imagePrompt, onImagePrompt, placeholder = stringResource(R.string.image_prompt))
+        ActionRow(stringResource(R.string.run_images)) { onRunImages() }
       }
       else -> {
-        FlatField(classifyState, onClassifyState, placeholder = "state JSON")
-        FlatField(classifyQuestion, onClassifyQuestion, placeholder = "question")
-        ActionRow("run classification") { onRunClassify() }
+        FlatField(classifyState, onClassifyState, placeholder = stringResource(R.string.state_json))
+        FlatField(classifyQuestion, onClassifyQuestion, placeholder = stringResource(R.string.question))
+        ActionRow(stringResource(R.string.run_classify)) { onRunClassify() }
       }
     }
     result?.let { Text(it, color = PiForeground, style = PiType.Micro, modifier = Modifier.padding(top = PiSpace.x1)) }

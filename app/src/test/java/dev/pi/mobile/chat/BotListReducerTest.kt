@@ -1,5 +1,6 @@
 package dev.pi.mobile.chat
 
+import dev.pi.mobile.R
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -329,9 +330,9 @@ class HumanAskReducerTest {
     val waiting = BotRow(id = "e", name = "Echo", role = "inbox", activity = "waiting-on-you")
     val ordered = BotListReducer.attentionFirst(listOf(idle, working, waiting))
     assertEquals(listOf("e", "n", "q"), ordered.map { it.id })
-    assertEquals("Ask first", ApprovalMode.Ask.label)
-    assertEquals("Full access", ApprovalMode.Full.label)
-    assertEquals("Ask first", ApprovalMode.ofWire("nope").label)
+    assertEquals(R.string.approval_ask_first, ApprovalMode.Ask.labelRes)
+    assertEquals(R.string.approval_full, ApprovalMode.Full.labelRes)
+    assertEquals(R.string.approval_ask_first, ApprovalMode.ofWire("nope").labelRes)
   }
 
   @Test fun `the home summary counts the team and names who needs a person`() {

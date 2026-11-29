@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.HorizontalDivider
@@ -34,7 +33,9 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -72,9 +73,12 @@ import dev.pi.mobile.theme.PiForeground
 import dev.pi.mobile.theme.PiHairline
 import dev.pi.mobile.theme.PiMuted
 import dev.pi.mobile.theme.PiSecondary
+import dev.pi.mobile.theme.PiSpace
 import dev.pi.mobile.theme.PiType
 import dev.pi.mobile.theme.Sans
 import kotlinx.coroutines.delay
+import androidx.compose.ui.res.stringResource
+import dev.pi.mobile.R
 
 // The transcript's ink is the chrome's ink; no local greys. #737373 failed AA and made metadata
 // the loudest thing on the page.
@@ -142,9 +146,10 @@ private fun MarkdownBlock(block: MdBlock, muted: Boolean, compact: Boolean, dept
     is MdBlock.Paragraph -> MarkdownInlineText(
       block.inlines,
       color = if (muted) PiSecondary else PiForeground,
-      fontSize = if (muted) PiType.BodySmall.fontSize else PiType.Body.fontSize,
-      lineHeight = if (muted) PiType.BodySmall.lineHeight else PiType.Body.lineHeight,
+      fontSize = PiType.Prose.fontSize,
+      lineHeight = PiType.Prose.lineHeight,
       fontStyle = if (muted) FontStyle.Italic else null,
+      fontFamily = Sans,
     )
     is MdBlock.Quote -> Box(
       Modifier
@@ -230,15 +235,16 @@ private fun bulletFor(depth: Int): String = when (depth % 3) {
 
 @Composable
 private fun TaskCheckbox(done: Boolean) {
+  val taskLabel = stringResource(R.string.task)
   Box(
     Modifier
       .size(13.dp)
       .semantics(mergeDescendants = true) {
-        contentDescription = "Task"
+        contentDescription = taskLabel
         role = Role.Checkbox
         toggleableState = if (done) ToggleableState.On else ToggleableState.Off
       }
-      .border(1.dp, if (done) PiAccent else PiSecondary, RoundedCornerShape(2.dp)),
+      .border(PiSpace.Hairline, if (done) PiAccent else PiSecondary, RectangleShape),
     contentAlignment = Alignment.Center,
   ) {
     if (done) {
@@ -308,9 +314,9 @@ private fun MarkdownCodeBlock(block: MdBlock.CodeFence) {
   Column(
     Modifier
       .fillMaxWidth()
-      .clip(RoundedCornerShape(6.dp))
+      .clip(RectangleShape)
       .background(PiCodeSurface)
-      .border(1.dp, PiHairline, RoundedCornerShape(6.dp)),
+      .border(PiSpace.Hairline, PiHairline, RectangleShape),
   ) {
     DisableSelection {
       Row(
@@ -320,7 +326,7 @@ private fun MarkdownCodeBlock(block: MdBlock.CodeFence) {
         verticalAlignment = Alignment.CenterVertically,
       ) {
         Text(
-          block.language.ifBlank { "Code" },
+          block.language.ifBlank { stringResource(R.string.code) },
           style = PiType.Meta,
           color = PiSecondary,
           maxLines = 1,
@@ -331,8 +337,8 @@ private fun MarkdownCodeBlock(block: MdBlock.CodeFence) {
           Modifier
             .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
             .semantics { liveRegion = LiveRegionMode.Polite }
-            .clip(RoundedCornerShape(4.dp))
-            .clickable(role = Role.Button, onClickLabel = "Copy code") {
+            .clip(RectangleShape)
+            .clickable(role = Role.Button, onClickLabel = stringResource(R.string.copy_code)) {
               clipboard.setText(AnnotatedString(block.code))
               copied = true
             }
@@ -340,7 +346,7 @@ private fun MarkdownCodeBlock(block: MdBlock.CodeFence) {
           contentAlignment = Alignment.Center,
         ) {
           Text(
-            if (copied) "Copied" else "Copy",
+            if (copied) stringResource(R.string.copied) else stringResource(R.string.copy),
             style = PiType.Meta,
             color = if (copied) PiAccent else PiSecondary,
           )
@@ -371,7 +377,11 @@ private fun MarkdownCodeBlock(block: MdBlock.CodeFence) {
           contentAlignment = Alignment.CenterStart,
         ) {
           Text(
-            if (collapsed) "Show all ${lines.size} lines" else "Collapse",
+            if (collapsed) {
+              pluralStringResource(R.plurals.show_all_lines, lines.size, lines.size)
+            } else {
+              stringResource(R.string.collapse)
+            },
             style = PiType.Meta,
             color = PiAccent,
           )
@@ -415,7 +425,7 @@ private fun MarkdownTable(block: MdBlock.Table, muted: Boolean) {
         MarkdownTableRow(row, widths, block.alignments, header = false, muted = muted)
         if (index < block.rows.lastIndex) {
           HorizontalDivider(
-            color = PiHairline.copy(alpha = 0.5f),
+            color = PiHairline,
             modifier = Modifier.padding(vertical = 4.dp),
           )
         }
@@ -528,7 +538,7 @@ internal fun inlineAnnotated(
         is MdInline.Code -> withStyle(
           SpanStyle(fontFamily = Mono, color = PiForeground, background = PiCodeSurface),
         ) { append(node.value) }
-        is MdInline.Strong -> withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { emit(node.children) }
+        is MdInline.Strong -> withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { emit(node.children) }
         is MdInline.Emphasis -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { emit(node.children) }
         is MdInline.Strikethrough -> withStyle(SpanStyle(textDecoration = TextDecoration.LineThrough)) {
           emit(node.children)

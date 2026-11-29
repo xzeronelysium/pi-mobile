@@ -1,30 +1,34 @@
 package dev.pi.mobile.chat
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import dev.pi.mobile.theme.PiAccent
 import dev.pi.mobile.theme.PiError
 import dev.pi.mobile.theme.PiForeground
-import dev.pi.mobile.theme.PiLabel
 import dev.pi.mobile.theme.PiDialog
 import dev.pi.mobile.theme.PiRule
 import dev.pi.mobile.theme.PiSecondary
 import dev.pi.mobile.theme.PiSpace
 import dev.pi.mobile.theme.PiTextField
 import dev.pi.mobile.theme.PiType
+import dev.pi.mobile.theme.piPressable
+import androidx.compose.ui.res.stringResource
+import dev.pi.mobile.R
 
 /**
  * Create or edit one bot.
@@ -52,21 +56,30 @@ internal fun BotDialog(
     title = BotDialogReducer.title(state),
     text = {
       Column(verticalArrangement = Arrangement.spacedBy(PiSpace.x2)) {
-        PiTextField(label = "Name", value = draft.name, onValueChange = onName)
-        PiTextField(label = "What it does", value = draft.role, onValueChange = onRole)
-        PiTextField(label = "What it is told", value = draft.instructions, singleLine = false, onValueChange = onInstructions)
+        PiTextField(label = stringResource(R.string.name), value = draft.name, onValueChange = onName)
+        PiTextField(label = stringResource(R.string.what_it_does), value = draft.role, onValueChange = onRole)
+        PiTextField(label = stringResource(R.string.what_it_is_told), value = draft.instructions, singleLine = false, onValueChange = onInstructions)
         PiRule()
-        Text("What it may do alone", style = PiType.Meta, color = PiSecondary)
+        Text(stringResource(R.string.approval_question), style = PiType.Meta, color = PiSecondary)
         Row(verticalAlignment = Alignment.CenterVertically) {
           // The runtime's ladder, in the words the card uses: ask about everything that is not a read,
           // hand over reads and edits, or let it run as it always has.
+          val selectedState = stringResource(R.string.state_selected)
+          val notSelectedState = stringResource(R.string.state_not_selected)
           for (mode in ApprovalMode.entries) {
+            val selected = draft.approvalMode == mode
+            val modeLabel = stringResource(mode.labelRes)
             Text(
-              mode.label,
+              if (selected) stringResource(R.string.bracketed, modeLabel) else modeLabel,
               style = PiType.UiSmall,
-              color = if (draft.approvalMode == mode) PiAccent else PiSecondary,
+              color = if (selected) PiAccent else PiSecondary,
               modifier = Modifier
-                .clickable { onApproval(mode) }
+                .heightIn(min = PiSpace.Touch)
+                .semantics {
+                  this.selected = selected
+                  stateDescription = if (selected) selectedState else notSelectedState
+                }
+                .piPressable(onClick = { onApproval(mode) }, role = Role.RadioButton)
                 .padding(end = PiSpace.x4, top = PiSpace.x1, bottom = PiSpace.x1),
             )
           }
@@ -75,27 +88,36 @@ internal fun BotDialog(
         // The orchestrator: splits goals, fans work out with delegate_parallel/broadcast, synthesizes.
         Row(verticalAlignment = Alignment.CenterVertically) {
           Text(
-            if (draft.isChiefOfStaff) "★ Chief of Staff" else "Make Chief of Staff",
+            if (draft.isChiefOfStaff) stringResource(R.string.cos_on) else stringResource(R.string.make_cos),
             style = PiType.UiSmall,
             color = if (draft.isChiefOfStaff) PiAccent else PiSecondary,
             modifier = Modifier
-              .clickable { onChiefOfStaff(!draft.isChiefOfStaff) }
+              .heightIn(min = PiSpace.Touch)
+              .piPressable(onClick = { onChiefOfStaff(!draft.isChiefOfStaff) }, role = Role.Switch)
               .padding(end = PiSpace.x4, top = PiSpace.x1, bottom = PiSpace.x1),
           )
         }
         Text(
-          "The Chief of Staff orchestrates: it splits goals, fans pieces out to teammates, and synthesizes their answers. Memory and skills stay on for every bot.",
+          stringResource(R.string.cos_detail),
           style = PiType.Meta,
           color = PiSecondary,
         )
       }
     },
     confirmButton = {
-      TextButton(enabled = BotDialogReducer.canSave(state, busy), onClick = onSave) {
-        Text("Save", color = PiForeground)
+      TextButton(
+        enabled = BotDialogReducer.canSave(state, busy),
+        onClick = onSave,
+        modifier = Modifier.heightIn(min = PiSpace.Touch),
+      ) {
+        Text(stringResource(R.string.save), color = PiForeground)
       }
     },
-    dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = PiSecondary) } },
+    dismissButton = {
+      TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = PiSpace.Touch)) {
+        Text(stringResource(R.string.cancel), color = PiSecondary)
+      }
+    },
   )
 }
 
@@ -122,23 +144,28 @@ internal fun ApprovalDialog(
     title = card.title,
     text = {
       Column(verticalArrangement = Arrangement.spacedBy(PiSpace.x2)) {
-        StatusTag("PAUSED", PiError)
-        PiLabel("APPROVAL", color = PiSecondary)
+        StatusTag(stringResource(R.string.paused), PiError)
         Text(card.body, style = PiType.BodySmall, color = PiForeground)
         Text(
-          "The bot is paused until you answer. Ignoring this card refuses it when it times out.",
+          stringResource(R.string.approval_note),
           style = PiType.Meta,
           color = PiSecondary,
         )
       }
     },
     confirmButton = {
-      TextButton(onClick = onApprove) { Text("Allow once", color = PiForeground) }
+      TextButton(onClick = onApprove, modifier = Modifier.heightIn(min = PiSpace.Touch)) {
+        Text(stringResource(R.string.allow_once), color = PiForeground)
+      }
     },
     dismissButton = {
       Row {
-        TextButton(onClick = onDeny) { Text("Deny", color = PiError) }
-        TextButton(onClick = onAlways) { Text("Always allow", color = PiAccent) }
+        TextButton(onClick = onDeny, modifier = Modifier.heightIn(min = PiSpace.Touch)) {
+          Text(stringResource(R.string.deny), color = PiError)
+        }
+        TextButton(onClick = onAlways, modifier = Modifier.heightIn(min = PiSpace.Touch)) {
+          Text(stringResource(R.string.always_allow), color = PiSecondary)
+        }
       }
     },
   )
@@ -165,8 +192,7 @@ internal fun HumanAskDialog(
     title = HumanAskReducer.title(state),
     text = {
       Column(verticalArrangement = Arrangement.spacedBy(PiSpace.x2)) {
-        StatusTag("PAUSED", PiError)
-        PiLabel(if (card.botName.isBlank()) "QUESTION" else "QUESTION FROM ${card.botName.uppercase()}", color = PiSecondary)
+        StatusTag(stringResource(R.string.paused), PiError)
         if (card.question.isNotBlank()) {
           Text(card.question, style = PiType.BodySmall, color = PiForeground)
         }
@@ -177,7 +203,8 @@ internal fun HumanAskDialog(
             color = PiAccent,
             modifier = Modifier
               .fillMaxWidth()
-              .clickable { onAnswer(choice) }
+              .heightIn(min = PiSpace.Touch)
+              .piPressable(onClick = { onAnswer(choice) })
               .padding(vertical = PiSpace.x2),
           )
         }
@@ -192,19 +219,25 @@ internal fun HumanAskDialog(
         )
         PiRule()
         Text(
-          "The bot is paused until you answer. Ignoring this card declines it when it times out.",
+          stringResource(R.string.human_ask_note),
           style = PiType.Meta,
           color = PiSecondary,
         )
       }
     },
     confirmButton = {
-      TextButton(enabled = state.typed.isNotBlank(), onClick = { onAnswer(HumanAskReducer.answerText(state)) }) {
-        Text("Send", color = PiForeground)
+      TextButton(
+        enabled = state.typed.isNotBlank(),
+        onClick = { onAnswer(HumanAskReducer.answerText(state)) },
+        modifier = Modifier.heightIn(min = PiSpace.Touch),
+      ) {
+        Text(stringResource(R.string.send), color = PiForeground)
       }
     },
     dismissButton = {
-      TextButton(onClick = onDecline) { Text("Dismiss", color = PiError) }
+      TextButton(onClick = onDecline, modifier = Modifier.heightIn(min = PiSpace.Touch)) {
+        Text(stringResource(R.string.dismiss), color = PiError)
+      }
     },
   )
 }

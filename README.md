@@ -1,6 +1,7 @@
-# Pi for Android
+# pi-bot
 
-Pi Mobile is an actively developed Android client for Pi AI, built with Kotlin and Jetpack Compose. It runs Pi Durable in an app-owned WebView and delegates filesystem, shell, networking, and persistence work to Android-native adapters. The phone needs no separate Node.js installation or Linux userland.
+**pi-bot** (the Android client formerly called Pi Mobile) is an actively developed client for
+Pi AI, built with Kotlin and Jetpack Compose. It runs Pi Durable in an app-owned WebView and delegates filesystem, shell, networking, and persistence work to Android-native adapters. The phone needs no separate Node.js installation or Linux userland.
 
 > **[Get the latest APK](https://github.com/xzeronelysium/pi-mobile/releases/latest)** · [Architecture](docs/architecture.md) · [Browser](docs/browser.md) · [MCP](docs/mcp.md) · [Markdown](docs/markdown.md) · [Contributing](CONTRIBUTING.md) · [Support](SUPPORT.md) · MIT licensed
 
@@ -82,21 +83,30 @@ Runtime source lives in `runtime/src`; esbuild generates the JavaScript asset at
 
 ## Screenshots
 
-The overview uses real captures from the app running on a phone:
+Real captures from the current build (v1.2.0) running on a phone. The app opens on the team roster; a bot is one job and one chat. The visual rules live in `app/src/main/java/dev/pi/mobile/theme/` and are enforced by `./gradlew :app:checkDesign`.
 
 <p align="center">
-  <img src="docs/images/overview.jpg" alt="Pi Mobile chat, sessions, and settings screens" width="900">
+  <img src="docs/images/overview.jpg" alt="pi-bot: team roster, a bot's chat, and the settings sheet" width="900">
 </p>
 
 <details>
-  <summary>More screens: model setup and provider sign-in</summary>
+  <summary>Every screen</summary>
   <p align="center">
-    <img src="docs/images/model-setup.png" alt="Model setup screen" width="320">
-    <img src="docs/images/provider-connect.png" alt="Provider connection options" width="320">
+    <img src="docs/images/home.png" alt="Team roster" width="240">
+    <img src="docs/images/chat-home.png" alt="A bot's chat, empty" width="240">
+    <img src="docs/images/sessions.png" alt="Team MORE sheet" width="240">
+  </p>
+  <p align="center">
+    <img src="docs/images/jobs.png" alt="Scheduled jobs" width="240">
+    <img src="docs/images/settings.png" alt="Settings sheet" width="240">
+    <img src="docs/images/model-setup.png" alt="Model picker" width="240">
+  </p>
+  <p align="center">
+    <img src="docs/images/provider-connect.png" alt="Provider sign-in" width="240">
   </p>
 </details>
 
-The screenshots show an empty demo conversation and no provider credentials. Status-bar details were cropped from the images.
+Status-bar details were cropped from the composite. The individual captures show a demo bot and no provider credentials.
 
 ## Download
 

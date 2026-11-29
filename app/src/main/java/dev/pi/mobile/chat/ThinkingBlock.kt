@@ -22,6 +22,8 @@ import dev.pi.mobile.theme.PiLabel
 import dev.pi.mobile.theme.PiMuted
 import dev.pi.mobile.theme.PiSpace
 import dev.pi.mobile.theme.PiType
+import androidx.compose.ui.res.stringResource
+import dev.pi.mobile.R
 
 // Thinking is supporting text, not a second transcript: readable at 5.7:1, never a hairline grey.
 private val ThinkSecondary = PiMuted
@@ -43,7 +45,7 @@ fun ThinkingBlock(text: String, modifier: Modifier = Modifier, initiallyExpanded
       verticalAlignment = Alignment.CenterVertically,
     ) {
       FoldChevron(expanded, ThinkSecondary)
-      PiLabel("Thinking", color = ThinkSecondary)
+      PiLabel(stringResource(R.string.thinking), color = ThinkSecondary)
       if (!expanded) {
         Text(
           text.replace('\n', ' ').trim(),

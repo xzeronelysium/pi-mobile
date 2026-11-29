@@ -730,7 +730,8 @@ class NativeRuntimeHost(
       everyMinutes = args.optInt("everyMinutes", 0),
       atHour = args.optInt("atHour", -1),
       atMinute = args.optInt("atMinute", 0),
-      enabled = args.optBoolean("enabled", true),
+      // An update without the field keeps what the person set; a new job starts enabled.
+      enabled = if (args.has("enabled")) args.optBoolean("enabled", true) else existing?.enabled ?: true,
       createdAt = existing?.createdAt?.takeIf { it > 0 } ?: now,
       lastRunAt = existing?.lastRunAt ?: 0L,
       lastStatus = existing?.lastStatus.orEmpty(),

@@ -147,12 +147,21 @@ export function createJobTools({ call, readBots }) {
         const schedule = resolveJobSchedule({ at, every_minutes: everyMinutes });
         if (schedule.error) return text(schedule.error);
 
-        let target;
-        if (bot === undefined || bot === null || String(bot).trim() === '') {
-          target = await self(api.conversationId);
-        } else {
-          target = resolveJobBot(botsOf(await readBots()), { bot, conversationId: api.conversationId });
+        const bots = botsOf(await readBots());
+        // An update keeps what the person set: its owner and its paused state. Only the fields the
+        // model actually gives change — the same rule the Jobs screen's editor follows.
+        let existing = null;
+        if (jobId) {
+          const listed = await call('jobs.list').catch(() => null);
+          existing = (Array.isArray(listed?.jobs) ? listed.jobs : []).find(job => job.id === String(jobId)) ?? null;
+          if (!existing) return text(`No job with id ${jobId}. List them with list_jobs to find an existing one.`);
         }
+        const named = bot === undefined || bot === null || String(bot).trim() === ''
+          ? (existing?.botId ?? '')
+          : String(bot).trim();
+        const target = named
+          ? resolveJobBot(bots, { bot: named, conversationId: api.conversationId })
+          : await self(api.conversationId);
         if (target.error) return text(target.error);
 
         try {
@@ -164,7 +173,7 @@ export function createJobTools({ call, readBots }) {
             atHour: schedule.atHour,
             atMinute: schedule.atMinute,
             everyMinutes: schedule.everyMinutes,
-            enabled: enabled !== false,
+            ...(enabled === undefined ? {} : { enabled: enabled !== false }),
           });
           const who = target.bot.name ?? target.bot.id;
           const running = saved?.alwaysOn === false

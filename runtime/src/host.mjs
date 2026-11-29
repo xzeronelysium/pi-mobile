@@ -46,6 +46,7 @@ import { createCommandSurface } from './host/commands.mjs';
 import { createBotSurface } from './host/bots.mjs';
 import { createApprovalGate } from './host/approvals.mjs';
 import { createTeamSurface } from './host/team.mjs';
+import { createJobsExtension } from './jobs.mjs';
 import { APPROVAL_EXTENSION_NAME } from './approval.mjs';
 import { createMcpSurface } from './host/mcp.mjs';
 
@@ -269,6 +270,14 @@ export function createPiNative(bridge, options = {}) {
     name: 'team',
     tools: teamSurface.tools,
     sections: [teamSurface.section],
+  }));
+
+  // Scheduled work the team can own: a job is a prompt on a clock, run by the app's always-on
+  // service through the bot's own conversation. The tools live beside the team's because they use
+  // the same roster to decide whose job it is; the jobs module owns the wording and validation.
+  registry.install(createJobsExtension({
+    call: bridge.call,
+    readBots: async () => (await botSurface.read()).bots,
   }));
 
   // Automatic skill selection, always active: the app-owned skill catalog rides every request as

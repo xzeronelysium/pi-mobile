@@ -13,6 +13,12 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import dev.pi.mobile.chat.DurableRuntimeScripts
+import dev.pi.mobile.jobs.AlwaysOn
+import dev.pi.mobile.jobs.JobAlarms
+import dev.pi.mobile.jobs.JobSchedule
+import dev.pi.mobile.jobs.JobStatus
+import dev.pi.mobile.jobs.JobStore
+import dev.pi.mobile.jobs.PiJob
 import java.io.Closeable
 import java.io.File
 import java.net.BindException
@@ -72,6 +78,8 @@ class NativeRuntimeHost(
    * runtime so a created bot records a path that is already allowed.
    */
   private val botsRoot = File(context.filesDir, "bots").apply { mkdirs() }
+  /** The app-level scheduled jobs the agent creates and the Jobs screen edits (`jobs.*`). */
+  private val jobStore = JobStore.forApp(context)
   /**
    * The one app-private temp dir: the router's file root for it, the `TMPDIR` every shell call is
    * given, and the directory [NativeFileSystem]'s `file.tempDir`/`file.tempFile` mint into.
@@ -680,8 +688,91 @@ class NativeRuntimeHost(
     // reads, so a corrupt file is a reported failure there rather than a parsed-here guess.
     "bots.read" -> JSONObject().put("bots", readBots())
     "bots.write" -> { writeBots(args.optJSONArray("bots")); null }
+    // Scheduled jobs, app-side for the same reason as the roster: a job must survive a workspace
+    // change, and the always-on service reads this same file. The agent's tools validate above the
+    // bridge; this is the store's own contract, so a malformed record is refused here too.
+    "jobs.list" -> JSONObject()
+      .put("alwaysOn", AlwaysOn.isEnabled(context))
+      .put("jobs", JSONArray().apply {
+        val now = System.currentTimeMillis()
+        jobStore.list()
+          .sortedBy { it.nextDue(now) ?: Long.MAX_VALUE }
+          .forEach { put(jobRow(it)) }
+      })
+    "jobs.save" -> saveJob(args)
+    "jobs.remove" -> {
+      val id = args.optString("id").trim()
+      if (id.isEmpty()) throw NativeFailure("invalid", "Job id required")
+      jobStore.delete(id)
+      refreshJobClock()
+      JSONObject().put("removed", id)
+    }
     else -> if (operation.startsWith("file.")) dispatchFile(operation, args)
     else error("Unsupported native operation: $operation")
+  }
+
+  /**
+   * Write one agent-created job and return the row the tool reports.
+   *
+   * The id is preserved on an update, and the run history with it: changing a schedule must not
+   * look like a new job to the person or lose the only record of what already ran. Validation is
+   * the same predicate the Jobs screen saves against, so the two paths cannot disagree.
+   */
+  private fun saveJob(args: JSONObject): JSONObject {
+    val requestedId = args.optString("id").trim()
+    val existing = requestedId.takeIf { it.isNotEmpty() }?.let { jobStore.find(it) }
+    val now = System.currentTimeMillis()
+    val job = PiJob(
+      id = existing?.id ?: requestedId.takeIf { it.isNotEmpty() } ?: java.util.UUID.randomUUID().toString(),
+      name = args.optString("name").trim(),
+      botId = args.optString("botId").trim(),
+      prompt = args.optString("prompt").trim(),
+      everyMinutes = args.optInt("everyMinutes", 0),
+      atHour = args.optInt("atHour", -1),
+      atMinute = args.optInt("atMinute", 0),
+      enabled = args.optBoolean("enabled", true),
+      createdAt = existing?.createdAt?.takeIf { it > 0 } ?: now,
+      lastRunAt = existing?.lastRunAt ?: 0L,
+      lastStatus = existing?.lastStatus.orEmpty(),
+      lastNote = existing?.lastNote.orEmpty(),
+      lastDurationMs = existing?.lastDurationMs ?: 0L,
+      runs = existing?.runs.orEmpty(),
+    )
+    if (!job.isRunnable) {
+      throw NativeFailure(
+        "invalid",
+        "A job needs a name, a prompt, a teammate and exactly one schedule (daily at a time, or every ${JobSchedule.MIN_INTERVAL_MINUTES}+ minutes).",
+      )
+    }
+    jobStore.upsert(job)
+    refreshJobClock()
+    return jobRow(job)
+  }
+
+  /** One job as the agent's tools read it: the schedule in words, and the next/last run. */
+  private fun jobRow(job: PiJob): JSONObject {
+    val now = System.currentTimeMillis()
+    val next = job.nextDue(now)
+    return JSONObject()
+      .put("id", job.id)
+      .put("name", job.name)
+      .put("botId", job.botId)
+      .put("schedule", JobSchedule.describe(job))
+      .put("enabled", job.enabled)
+      .put("nextRun", JobSchedule.nextLabel(next, now))
+      .put("nextRunAt", next ?: JSONObject.NULL)
+      .put("lastRun", if (job.lastRunAt > 0) JobSchedule.timeOf(job.lastRunAt) else "")
+      .put("lastStatus", JobStatus.label(job.lastStatus))
+      .put("alwaysOn", AlwaysOn.isEnabled(context))
+  }
+
+  /** Re-arm the service's clock after a job changes. Always-on off means no next run to wake for. */
+  private fun refreshJobClock() {
+    if (!AlwaysOn.isEnabled(context)) {
+      JobAlarms.cancel(context)
+      return
+    }
+    JobAlarms.schedule(context, JobAlarms.nextDue(context))
   }
 
   /** The persisted server list: `{id, name, url}` records only, exactly what the runtime sent. */

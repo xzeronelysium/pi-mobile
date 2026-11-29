@@ -19,7 +19,7 @@ export const LIST_JOBS_TOOL_NAME = 'list_jobs';
 export const CANCEL_JOB_TOOL_NAME = 'cancel_job';
 
 /** Mirrors `JobSchedule.MIN_INTERVAL_MINUTES`, which is the host's real floor. */
-export const MIN_JOB_INTERVAL_MINUTES = 5;
+export const MIN_JOB_INTERVAL_MINUTES = 15;
 
 const text = value => ({ content: [{ type: 'text', text: value }] });
 
@@ -82,16 +82,6 @@ export function resolveJobBot(bots, { bot, conversationId } = {}) {
       ? `No teammate named "${wanted}". Available: ${names.join(', ')}.`
       : `No teammate named "${wanted}", and the roster is empty.`,
   };
-}
-
-/** The one-line schedule a tool result repeats back, in the app's own words. */
-export function scheduleLabel({ atHour, atMinute, everyMinutes }) {
-  if (Number(everyMinutes) > 0) {
-    const minutes = Number(everyMinutes);
-    if (minutes % 60 === 0) return `every ${minutes / 60}h`;
-    return `every ${minutes} min`;
-  }
-  return `daily at ${String(atHour).padStart(2, '0')}:${String(atMinute).padStart(2, '0')}`;
 }
 
 function jobLine(job, botName) {
@@ -181,7 +171,7 @@ export function createJobTools({ call, readBots }) {
             : '';
           return text(
             `${jobId ? 'Updated' : 'Scheduled'} "${saved?.name ?? jobName}" for ${who} — `
-            + `${saved?.schedule ?? scheduleLabel(schedule)}, ${saved?.nextRun ? `next ${saved.nextRun}` : 'no next run'} `
+            + `${saved?.schedule ?? 'on a schedule'}, ${saved?.nextRun ? `next ${saved.nextRun}` : 'no next run'} `
             + `(job ${saved?.id ?? 'saved'}). It runs with the app closed, as ${who}, at ${who}'s approval level.${running}`,
           );
         } catch (error) {

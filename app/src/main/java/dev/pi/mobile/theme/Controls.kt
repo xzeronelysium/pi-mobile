@@ -4,9 +4,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -15,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -84,6 +89,38 @@ fun PiDialog(
     confirmButton = confirmButton,
     dismissButton = dismissButton,
   )
+}
+
+/**
+ * The app's one text field: a label, a line of text and a rule.
+ *
+ * Every dialog field is this control, so the bot editor and the job editor cannot drift into two
+ * different input styles. `singleLine` decides whether the field is a sentence (with room to grow)
+ * or one line.
+ */
+@Composable
+fun PiTextField(
+  label: String,
+  value: String,
+  onValueChange: (String) -> Unit,
+  modifier: Modifier = Modifier,
+  singleLine: Boolean = true,
+) {
+  Column(modifier.fillMaxWidth()) {
+    Text(label, style = PiType.Meta, color = PiSecondary)
+    BasicTextField(
+      value = value,
+      onValueChange = onValueChange,
+      singleLine = singleLine,
+      textStyle = PiType.BodySmall.copy(color = PiForeground),
+      cursorBrush = SolidColor(PiAccent),
+      modifier = Modifier
+        .fillMaxWidth()
+        .heightIn(min = if (singleLine) 0.dp else 64.dp)
+        .padding(vertical = PiSpace.x1),
+    )
+    PiRule()
+  }
 }
 
 /** An uppercase micro-label: the smallest text in the chrome, and never a sentence. */

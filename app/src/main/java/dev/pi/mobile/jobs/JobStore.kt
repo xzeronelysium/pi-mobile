@@ -3,6 +3,7 @@ package dev.pi.mobile.jobs
 import android.content.Context
 import android.util.Log
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -14,8 +15,9 @@ import org.json.JSONObject
  * morning. The file is tiny, so the whole list is read and replaced; writes go through a temp file
  * and a rename, so a process killed mid-write leaves the previous list rather than half of one.
  *
- * The store is the single writer's contract, not a database: the service is the only writer while it
- * runs, the screen writes only when the person saves a job, and both do it on the main thread.
+ * Every read-modify-write is serialized here, because writers arrive from more than one thread: the
+ * screen saves on the main thread, the job daemon records runs on the main thread, and the runtime's
+ * bridge saves an agent-created job on its IO worker. The store is the only writer of the file.
  */
 class JobStore(
   private val file: File,
@@ -28,28 +30,24 @@ class JobStore(
 
   fun find(id: String): PiJob? = list().firstOrNull { it.id == id }
 
-  fun save(jobs: List<PiJob>): Boolean = synchronized(lock) { write(jobs) }
-
-  /** Insert or replace one job by id. Returns the stored list. */
-  fun upsert(job: PiJob): List<PiJob> = synchronized(lock) {
+  /** Insert or replace one job by id. False when the file could not be written. */
+  fun upsert(job: PiJob): Boolean = synchronized(lock) {
     val current = read().toMutableList()
     val index = current.indexOfFirst { it.id == job.id }
     if (index >= 0) current[index] = job else current.add(job)
-    val sorted = current.sortedWith(compareBy({ it.name.lowercase() }, { it.createdAt }))
-    write(sorted)
-    sorted
+    write(current)
   }
 
-  fun delete(id: String): List<PiJob> = synchronized(lock) {
-    val next = read().filterNot { it.id == id }
-    write(next)
-    next
+  /** Remove one job. False when it did not exist or the file could not be written. */
+  fun delete(id: String): Boolean = synchronized(lock) {
+    val current = read()
+    if (current.none { it.id == id }) return false
+    write(current.filterNot { it.id == id })
   }
 
   /**
-   * Record one finished attempt. `nextRunAt` is not stored here — it is derived from the schedule —
-   * but the run is what moves an interval forward, so this is also what keeps a failed job from
-   * retrying in a tight loop.
+   * Record one finished attempt. The run is what moves an interval forward, so this is also what
+   * keeps a failed job from retrying in a tight loop.
    */
   fun recordRun(
     id: String,
@@ -57,22 +55,18 @@ class JobStore(
     note: String,
     at: Long,
     durationMs: Long,
-  ): PiJob? = synchronized(lock) {
-    val current = read().toMutableList()
-    val index = current.indexOfFirst { it.id == id }
-    if (index < 0) return null
-    val updated = current[index].withRun(status, note, at, durationMs)
-    current[index] = updated
-    write(current)
-    updated
-  }
+  ): PiJob? = update(id) { job -> job.withRun(status, note, at, durationMs) }
 
   /** Mark a job as running before its turn is sent, so a crash cannot re-run it immediately. */
-  fun markRunning(id: String, at: Long): PiJob? = synchronized(lock) {
+  fun markRunning(id: String, at: Long): PiJob? = update(id) { job ->
+    job.copy(lastRunAt = at, lastStatus = JobStatus.RUNNING, lastNote = "")
+  }
+
+  private fun update(id: String, transform: (PiJob) -> PiJob): PiJob? = synchronized(lock) {
     val current = read().toMutableList()
     val index = current.indexOfFirst { it.id == id }
     if (index < 0) return null
-    val updated = current[index].copy(lastRunAt = at, lastStatus = JobStatus.RUNNING, lastNote = "")
+    val updated = transform(current[index])
     current[index] = updated
     write(current)
     updated
@@ -86,8 +80,7 @@ class JobStore(
     }
     if (text.isBlank()) return emptyList()
     return runCatching {
-      val root = JSONObject(text)
-      val array = root.optJSONArray("jobs") ?: JSONArray()
+      val array = JSONObject(text).optJSONArray(KEY_JOBS) ?: JSONArray()
       buildList {
         for (index in 0 until array.length()) {
           array.optJSONObject(index)?.let { row -> jobFromJson(row)?.let(::add) }
@@ -103,10 +96,11 @@ class JobStore(
 
   private fun write(jobs: List<PiJob>): Boolean = runCatching {
     file.parentFile?.mkdirs()
-    val root = JSONObject().put("jobs", JSONArray().apply { jobs.forEach { put(it.toJson()) } })
+    val root = JSONObject().put(KEY_JOBS, JSONArray().apply { jobs.forEach { put(it.toJson()) } })
     val temp = File(file.parentFile, file.name + ".tmp")
     temp.writeText(root.toString())
-    // Rename is the commit: readers never see a partial document.
+    // Rename is the commit: readers never see a partial document. A device that cannot rename in
+    // place (some emulated storage) gets the same bytes written directly.
     if (!temp.renameTo(file)) {
       file.writeText(root.toString())
       temp.delete()
@@ -120,11 +114,22 @@ class JobStore(
   companion object {
     private const val TAG = "PiJobs"
     private const val FILE_NAME = "jobs.json"
+    private const val KEY_JOBS = "jobs"
 
-    /** The one store for this app. */
-    fun forApp(context: Context): JobStore =
-      JobStore(File(context.applicationContext.filesDir, FILE_NAME)) { line ->
-        Log.println(Log.WARN, TAG, line)
+    /**
+     * The one store for this app's job file.
+     *
+     * It is shared rather than rebuilt per call because [lock] is what serializes writers: the
+     * screen, the daemon and the runtime's bridge can otherwise hold separate instances and race
+     * each other's read-modify-write.
+     */
+    private val appStores = ConcurrentHashMap<String, JobStore>()
+
+    fun forApp(context: Context): JobStore {
+      val file = File(context.applicationContext.filesDir, FILE_NAME)
+      return appStores.computeIfAbsent(file.absolutePath) {
+        JobStore(file) { line -> Log.println(Log.WARN, TAG, line) }
       }
+    }
   }
 }

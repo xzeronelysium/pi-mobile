@@ -34,8 +34,8 @@ Pi Mobile is an actively developed Android client for Pi AI, built with Kotlin a
   may not use alone becomes an Allow/Deny notification instead of a silent escalation. The switch
   lives on the Jobs screen, which is also where you add, pause, edit and run one now. The team can
   schedule itself too: `schedule_job`, `list_jobs` and `cancel_job` let a bot put its own recurring
-  work on the clock, and an agent-created job lands in the same Jobs screen with the same approval
-  level on every run.
+  work on the clock, and an agent-created job lands in the same Jobs screen. Scheduling is a write
+  in the approval policy; each scheduled run then uses that bot's own level.
 - **Memory and skills, always on** — every bot keeps persistent memory (`NOTES.md` dated lines via
   `remember` plus `MEMORY.md` standing facts, both read back every turn and searchable with
   `recall_memory`) and the app-owned skill catalog selects itself (listed every turn, auto-expanded

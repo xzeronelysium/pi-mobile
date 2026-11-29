@@ -14,6 +14,7 @@ test('the autonomous rules name memory, skills, teamwork and asking last', () =>
   assert.ok(AUTONOMY_RULES.includes('Skills select themselves'));
   assert.ok(AUTONOMY_RULES.toLowerCase().includes('delegate'));
   assert.ok(AUTONOMY_RULES.includes('Ask the person only when blocked'));
+  assert.ok(AUTONOMY_RULES.includes('schedule_job'));
 });
 
 test('the autonomy section renders for bot chats and ordinary sessions alike', async () => {

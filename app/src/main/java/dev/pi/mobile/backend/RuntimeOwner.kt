@@ -3,6 +3,7 @@ package dev.pi.mobile.backend
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import dev.pi.mobile.chat.DurableEvent
 import java.io.File
 
@@ -21,7 +22,7 @@ import java.io.File
  * conversation) is read live by the job daemon and replayed to a screen that attaches late, so both
  * surfaces always agree about what the runtime is doing.
  *
- * Owned on the main thread, like the WebView it wraps.
+ * The host delivers every frame on the main thread, so every entry point here is main-thread only.
  */
 object RuntimeOwner {
   private val main = Handler(Looper.getMainLooper())
@@ -43,22 +44,17 @@ object RuntimeOwner {
 
   /** Dispatched to a screen that attaches after the runtime is already up. */
   private var readyEvent: DurableEvent.Ready? = null
+
+  /** The submission in flight, if any: the runtime refuses a second send while this is set. */
+  private var activeRequestId: String? = null
+
   /**
-   * The cards a run is blocked on, if any. A screen that attaches late — the app opened from an
-   * approval notification, say — must see the card the runtime is already waiting on, or the run
-   * looks stuck with nothing to answer.
+   * The cards a run is blocked on. A screen that attaches late — the app opened from an approval
+   * notification, say — must see the card the runtime is already waiting on, or the run looks stuck
+   * with nothing to answer.
    */
   private var pendingApproval: DurableEvent.ApprovalAsk? = null
   private var pendingHuman: DurableEvent.HumanAsk? = null
-
-  @Volatile
-  var isReady: Boolean = false
-    private set
-
-  /** True from `submitted` until `settled`/`failure`: the runtime refuses a second send. */
-  @Volatile
-  var turnActive: Boolean = false
-    private set
 
   /** The conversation the runtime is reading; what a job restores after it borrows the runtime. */
   @Volatile
@@ -77,14 +73,17 @@ object RuntimeOwner {
   val current: DurableRuntime?
     get() = runtime
 
+  /** True once the current runtime has opened its harness and can answer calls. */
+  val isReady: Boolean
+    get() = readyEvent != null
+
+  /** True while a turn is in flight, whoever started it. */
+  val turnActive: Boolean
+    get() = activeRequestId != null
+
   /** True when a screen is attached, whether or not it is visible. */
   val hasScreen: Boolean
     get() = clients.isNotEmpty()
-
-  /** The state above, under the names the job daemon and the service read. */
-  val isUiVisible: Boolean get() = uiVisible
-  val isTurnActive: Boolean get() = turnActive
-  val currentConversationId: Long? get() = activeConversationId
 
   /**
    * Ensure a runtime exists for [root], creating it when there is none (or when the workspace
@@ -104,25 +103,13 @@ object RuntimeOwner {
     clients[client] = listener
     val current = runtime
     if (current != null && sameWorkspace(workspace, root)) {
-      // The runtime already answered `ready` before this screen existed. Replay the frame that
-      // makes it request history, catalogs and the roster, rather than leaving it blank.
       replay(client, listener)
       return current
     }
-    val previous = current
-    val gen = ++generation
-    resetTransient()
-    val next = DurableRuntime(context, root, resume) { event ->
-      // Bridge frames arrive on the main thread already; posting keeps that contract local and
-      // lets this function be called from anywhere.
-      main.post { if (gen == generation) dispatch(event) }
-    }
-    runtime = next
-    workspace = root
-    next.start()
+    val next = create(context, root, resume)
     // Closing after the new one starts keeps its database lock from overlapping the old one longer
     // than the teardown itself needs.
-    previous?.close()
+    current?.close()
     return next
   }
 
@@ -130,26 +117,9 @@ object RuntimeOwner {
   fun ensure(context: Context, root: File, resume: Long?): DurableRuntime {
     runtime?.let { current -> if (sameWorkspace(workspace, root)) return current }
     val previous = runtime
-    val gen = ++generation
-    resetTransient()
-    val next = DurableRuntime(context, root, resume) { event ->
-      main.post { if (gen == generation) dispatch(event) }
-    }
-    runtime = next
-    workspace = root
-    next.start()
+    val next = create(context, root, resume)
     previous?.close()
     return next
-  }
-
-  /** Deliver the state a late listener missed: the ready frame, then any card still held. */
-  private fun replay(client: Any, listener: (DurableEvent) -> Unit) {
-    main.post {
-      if (clients[client] !== listener) return@post
-      readyEvent?.let(listener)
-      pendingApproval?.let(listener)
-      pendingHuman?.let(listener)
-    }
   }
 
   fun detach(client: Any) {
@@ -162,7 +132,9 @@ object RuntimeOwner {
   /** Attach a process-wide observer (the job daemon), replaying `ready` if the runtime is already up. */
   fun observe(observer: (DurableEvent) -> Unit) {
     observers.add(observer)
-    readyEvent?.let { event -> main.post { if (observers.contains(observer)) observer(event) } }
+    readyEvent?.let { event ->
+      main.post { if (observers.contains(observer)) observer(event) }
+    }
   }
 
   fun unobserve(observer: (DurableEvent) -> Unit) {
@@ -177,31 +149,60 @@ object RuntimeOwner {
   fun close() {
     generation++
     clients.clear()
-    resetTransient()
+    reset()
     runtime?.close()
     runtime = null
     workspace = null
   }
 
-  private fun resetTransient() {
-    isReady = false
-    turnActive = false
-    activeConversationId = null
+  /** One runtime, one generation, one workspace: the only place a [DurableRuntime] is constructed. */
+  private fun create(context: Context, root: File, resume: Long?): DurableRuntime {
+    val gen = ++generation
+    reset()
+    val app = context.applicationContext
+    val next = DurableRuntime(app, root, resume) { event ->
+      // The host's bridge posts every frame to the main thread already; the generation check is
+      // what keeps a frame from a runtime this process has replaced out of the current surface.
+      if (gen == generation) dispatch(event)
+    }
+    runtime = next
+    workspace = root
+    next.start()
+    return next
+  }
+
+  /** Deliver the state a late listener missed: the ready frame, then any card still held. */
+  private fun replay(client: Any, listener: (DurableEvent) -> Unit) {
+    main.post {
+      if (clients[client] !== listener) return@post
+      readyEvent?.let(listener)
+      pendingApproval?.let(listener)
+      pendingHuman?.let(listener)
+    }
+  }
+
+  private fun reset() {
     readyEvent = null
+    activeRequestId = null
     pendingApproval = null
     pendingHuman = null
+    activeConversationId = null
   }
 
   private fun dispatch(event: DurableEvent) {
     when (event) {
       is DurableEvent.Ready -> {
-        isReady = true
         readyEvent = event
         event.conversationId?.let { activeConversationId = it }
       }
       is DurableEvent.Switched -> event.id.toLongOrNull()?.let { activeConversationId = it }
-      is DurableEvent.Submitted -> turnActive = true
-      is DurableEvent.Settled, is DurableEvent.Failure -> turnActive = false
+      is DurableEvent.Submitted -> activeRequestId = event.requestId
+      is DurableEvent.Settled ->
+        if (event.requestId == activeRequestId) activeRequestId = null
+      // A failed send never settles; clearing here is what keeps the composer usable after the
+      // provider refused the call. Other failures (catalog, MCP) leave a live turn alone.
+      is DurableEvent.Failure ->
+        if (event.operation == null || event.operation == "send") activeRequestId = null
       is DurableEvent.ApprovalAsk -> pendingApproval = event
       is DurableEvent.ApprovalSettled ->
         if (pendingApproval?.state?.card?.requestId == event.requestId) pendingApproval = null
@@ -211,10 +212,23 @@ object RuntimeOwner {
       else -> Unit
     }
     for (listener in clients.values.toList()) {
-      runCatching { listener(event) }
+      deliver(listener, event)
     }
     for (observer in observers.toList()) {
-      runCatching { observer(event) }
+      deliver(observer, event)
+    }
+  }
+
+  /** One bad reader must not starve the others, and it must not fail silently either. */
+  private fun deliver(listener: (DurableEvent) -> Unit, event: DurableEvent) {
+    try {
+      listener(event)
+    } catch (error: Exception) {
+      Log.println(
+        Log.WARN,
+        ConsoleRedaction.TAG,
+        "runtime.owner ${event.javaClass.simpleName} failed ${error.javaClass.simpleName}: ${error.message}",
+      )
     }
   }
 

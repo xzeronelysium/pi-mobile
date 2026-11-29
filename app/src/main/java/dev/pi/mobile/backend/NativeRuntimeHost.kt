@@ -688,9 +688,19 @@ class NativeRuntimeHost(
     // reads, so a corrupt file is a reported failure there rather than a parsed-here guess.
     "bots.read" -> JSONObject().put("bots", readBots())
     "bots.write" -> { writeBots(args.optJSONArray("bots")); null }
-    // Scheduled jobs, app-side for the same reason as the roster: a job must survive a workspace
-    // change, and the always-on service reads this same file. The agent's tools validate above the
-    // bridge; this is the store's own contract, so a malformed record is refused here too.
+    else -> when {
+      operation.startsWith("jobs.") -> dispatchJobs(operation, args)
+      operation.startsWith("file.") -> dispatchFile(operation, args)
+      else -> error("Unsupported native operation: $operation")
+    }
+  }
+
+  /**
+   * Scheduled jobs, app-side for the same reason as the roster: a job must survive a workspace
+   * change, and the always-on service reads this same file. The agent's tools validate above the
+   * bridge; this is the store's own contract, so a malformed record is refused here too.
+   */
+  private fun dispatchJobs(operation: String, args: JSONObject): Any? = when (operation) {
     "jobs.list" -> JSONObject()
       .put("alwaysOn", AlwaysOn.isEnabled(context))
       .put("jobs", JSONArray().apply {
@@ -707,8 +717,7 @@ class NativeRuntimeHost(
       refreshJobClock()
       JSONObject().put("removed", id)
     }
-    else -> if (operation.startsWith("file.")) dispatchFile(operation, args)
-    else error("Unsupported native operation: $operation")
+    else -> error("Unsupported job operation: $operation")
   }
 
   /**
@@ -745,7 +754,7 @@ class NativeRuntimeHost(
         "A job needs a name, a prompt, a teammate and exactly one schedule (daily at a time, or every ${JobSchedule.MIN_INTERVAL_MINUTES}+ minutes).",
       )
     }
-    jobStore.upsert(job)
+    if (!jobStore.upsert(job)) throw NativeFailure("write_failed", "Could not save the job.")
     refreshJobClock()
     return jobRow(job)
   }

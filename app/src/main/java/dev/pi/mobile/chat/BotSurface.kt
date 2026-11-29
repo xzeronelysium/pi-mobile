@@ -5,8 +5,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -23,6 +23,7 @@ import dev.pi.mobile.theme.PiDialog
 import dev.pi.mobile.theme.PiRule
 import dev.pi.mobile.theme.PiSecondary
 import dev.pi.mobile.theme.PiSpace
+import dev.pi.mobile.theme.PiTextField
 import dev.pi.mobile.theme.PiType
 
 /**
@@ -51,9 +52,9 @@ internal fun BotDialog(
     title = BotDialogReducer.title(state),
     text = {
       Column(verticalArrangement = Arrangement.spacedBy(PiSpace.x2)) {
-        BotField("Name", draft.name, singleLine = true, onValueChange = onName)
-        BotField("What it does", draft.role, singleLine = true, onValueChange = onRole)
-        BotField("What it is told", draft.instructions, singleLine = false, onValueChange = onInstructions)
+        PiTextField(label = "Name", value = draft.name, onValueChange = onName)
+        PiTextField(label = "What it does", value = draft.role, onValueChange = onRole)
+        PiTextField(label = "What it is told", value = draft.instructions, singleLine = false, onValueChange = onInstructions)
         PiRule()
         Text("What it may do alone", style = PiType.Meta, color = PiSecondary)
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -96,28 +97,6 @@ internal fun BotDialog(
     },
     dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = PiSecondary) } },
   )
-}
-
-/** One labelled field of the dialog; a rule instead of a box, like the rest of the app. */
-@Composable
-private fun BotField(
-  label: String,
-  value: String,
-  singleLine: Boolean,
-  onValueChange: (String) -> Unit,
-) {
-  Column(Modifier.fillMaxWidth()) {
-    Text(label, style = PiType.Meta, color = PiSecondary)
-    BasicTextField(
-      value = value,
-      onValueChange = onValueChange,
-      singleLine = singleLine,
-      textStyle = PiType.BodySmall.copy(color = PiForeground),
-      cursorBrush = SolidColor(PiAccent),
-      modifier = Modifier.fillMaxWidth().padding(vertical = PiSpace.x1),
-    )
-    PiRule()
-  }
 }
 
 /**

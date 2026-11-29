@@ -52,7 +52,12 @@ internal fun MainActivity.handle(event: DurableEvent) {
   // The frame carries the rows the UI renders, so it merges them by id instead of re-requesting
   // the whole transcript. `history()` stays the reconciliation read on settle/switch/error.
   is DurableEvent.Message -> mergeMessage(event)
-  is DurableEvent.Submitted -> busy = true
+  is DurableEvent.Submitted -> {
+    busy = true
+    // The daemon marks the job running in the same turn; the Jobs screen shows that state now
+    // instead of waiting for a timer.
+    if (screen == HomeScreen.Jobs) refreshJobs()
+  }
   is DurableEvent.Settled -> {
     busy = false
     // A manual job run finishes in the service, which owns the record; re-read it so the Jobs
@@ -69,6 +74,7 @@ internal fun MainActivity.handle(event: DurableEvent) {
     // the whole-history read is the reconciliation path, so the transcript never drifts for good.
     val inFlight = busy
     busy = false
+    if (screen == HomeScreen.Jobs) refreshJobs()
     // A failed send puts the exact text and chips back, but newer input wins.
     settlePendingSend(failed = true)
     noticeDialog = event.message.ifBlank { "Backend error" }

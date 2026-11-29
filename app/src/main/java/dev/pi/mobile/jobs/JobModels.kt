@@ -78,14 +78,12 @@ object JobStatus {
   const val RUNNING = "running"
   const val DONE = "done"
   const val FAILED = "failed"
-  const val NEEDS_YOU = "needs-you"
   const val STOPPED = "stopped"
 
   fun label(status: String): String = when (status) {
     RUNNING -> "Running"
     DONE -> "Done"
     FAILED -> "Failed"
-    NEEDS_YOU -> "Needs you"
     STOPPED -> "Stopped"
     else -> "Never run"
   }
@@ -164,16 +162,46 @@ object JobSchedule {
 
   fun clock(hour: Int, minute: Int): String = String.format(Locale.US, "%02d:%02d", hour, minute)
 
-  /** The next run as a wall-clock time: `07:00`, or `tomorrow 07:00` when it is not today. */
+  /**
+   * The next run in the shortest honest form: `07:00` today, `tomorrow 07:00`, `Mon 07:00` within
+   * the week, or `12 Mar 07:00` further out. Interval jobs can be days away, so "tomorrow" must not
+   * be assumed.
+   */
   fun nextLabel(next: Long?, now: Long, zone: TimeZone = TimeZone.getDefault()): String {
     next ?: return "no next run"
-    val formatter = SimpleDateFormat("HH:mm", Locale.US).apply { timeZone = zone }
-    val nextText = formatter.format(Date(next))
-    val today = Calendar.getInstance(zone).apply { timeInMillis = now }
-    val day = Calendar.getInstance(zone).apply { timeInMillis = next }
-    val sameDay = today.get(Calendar.YEAR) == day.get(Calendar.YEAR) &&
-      today.get(Calendar.DAY_OF_YEAR) == day.get(Calendar.DAY_OF_YEAR)
-    return if (sameDay) nextText else "tomorrow $nextText"
+    val days = dayGap(now, next, zone)
+    val pattern = when {
+      days == 0L -> "HH:mm"
+      days == 1L -> "'tomorrow' HH:mm"
+      days < 7L -> "EEE HH:mm"
+      else -> "d MMM HH:mm"
+    }
+    return SimpleDateFormat(pattern, Locale.US).apply { timeZone = zone }.format(Date(next))
+  }
+
+  /** Whole calendar days from [from] to [to], DST-safe: a 23-hour day still counts as one. */
+  private fun dayGap(from: Long, to: Long, zone: TimeZone): Long {
+    if (to <= from) return 0L
+    val day = Calendar.getInstance(zone).apply {
+      timeInMillis = from
+      set(Calendar.HOUR_OF_DAY, 0)
+      set(Calendar.MINUTE, 0)
+      set(Calendar.SECOND, 0)
+      set(Calendar.MILLISECOND, 0)
+    }
+    val target = Calendar.getInstance(zone).apply {
+      timeInMillis = to
+      set(Calendar.HOUR_OF_DAY, 0)
+      set(Calendar.MINUTE, 0)
+      set(Calendar.SECOND, 0)
+      set(Calendar.MILLISECOND, 0)
+    }
+    var days = 0L
+    while (day.before(target)) {
+      day.add(Calendar.DAY_OF_MONTH, 1)
+      days++
+    }
+    return days
   }
 
   /** `07:00` for a finished run, `—` when there is none. */
@@ -182,12 +210,16 @@ object JobSchedule {
     return SimpleDateFormat("HH:mm", Locale.US).apply { timeZone = zone }.format(Date(at))
   }
 
-  /** `12s`, `4m`, `1h 10m`: how long the last attempt took. */
+  /** `12s`, `4m`, `1h`, `1h 10m`: how long the last attempt took. */
   fun duration(ms: Long): String = when {
     ms <= 0 -> ""
-    ms < 60_000 -> "${ms / 1000}s"
+    ms < 60_000 -> "${(ms / 1000).coerceAtLeast(1)}s"
     ms < 3_600_000 -> "${ms / 60_000}m"
-    else -> "${ms / 3_600_000}h ${(ms % 3_600_000) / 60_000}m"
+    else -> {
+      val hours = ms / 3_600_000
+      val minutes = (ms % 3_600_000) / 60_000
+      if (minutes == 0L) "${hours}h" else "${hours}h ${minutes}m"
+    }
   }
 }
 

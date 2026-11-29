@@ -4,8 +4,11 @@ The app is a Kotlin/Compose shell around @earendil-works/pi-durable, which runs 
 application-owned WebView. Files, processes and storage are provided by Kotlin adapters
 (AndroidExecutionEnv): the shell is Android's own /system/bin/sh.
 
-No Node.js binary, Linux userland or other prebuilt executables are bundled. The only shipped
-JavaScript is the bundle built from `runtime/` (runtime/src -> app/src/main/assets/native-runtime).
+No Node.js binary or full Linux userland is bundled. The only shipped JavaScript is the bundle
+built from `runtime/` (runtime/src -> app/src/main/assets/native-runtime). The arm64 build
+additionally ships four unmodified ELF files — the Lightpanda headless browser and the glibc
+loader/libraries it needs — as executable native libraries, plus a small ptrace shim; see the
+third-party licences below.
 
 Third-party licences:
 
@@ -18,3 +21,16 @@ Third-party licences:
 
   AndroidX / Jetpack Compose
       Apache License 2.0 — https://developer.android.com/jetpack
+
+  Lightpanda 1.0.6 (arm64 binary `liblightpanda.so`, unmodified)
+      GNU Affero General Public License v3.0 — https://github.com/lightpanda-io/browser
+      The full licence text is shipped in the APK at assets/licenses/Lightpanda-AGPL-3.0.txt.
+      The corresponding source is the 1.0.6 release:
+      https://github.com/lightpanda-io/browser/tree/1.0.6
+
+  GNU C Library, Debian trixie arm64 libc6 2.41 (loader, libc.so.6, libm.so.6, unmodified)
+      LGPL-2.1-or-later — https://sourceware.org/glibc/
+      Debian source package: https://packages.debian.org/source/trixie/glibc
+
+These executables are separate programs started as child processes, not linked into the app's own
+code; the app itself remains MIT licensed. Their licence obligations apply to those binaries.

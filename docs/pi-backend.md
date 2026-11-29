@@ -1,3 +1,8 @@
+> **Status: superseded.** The app's embedded Pi Durable runtime is now its one backend (see
+> [architecture.md](architecture.md)); the Termux relay described below was removed. This document
+> is kept as a record of a design that was considered, not as a plan to execute. The standalone
+> `relay/` sources remain in the tree for reference; nothing in the app builds or launches them.
+
 # Running the real Pi as the backend
 
 This is the plan for replacing the app's embedded runtime with Pi itself, running on the phone under

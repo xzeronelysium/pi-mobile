@@ -172,7 +172,16 @@ export async function connectServer(server, options = {}) {
  * Configuration lives app-side (the host's own store, through the bridge), never in the conversation
  * database and never as a workspace file the agent would see.
  */
-export function createMcpManager({ call, emit, registry, report = () => {}, connect = connectServer }) {
+export function createMcpManager({ call, emit, registry, report = () => {}, connect = connectServer, fetch: transportFetch }) {
+  /**
+   * The connector this manager uses. The runtime hands in its bridge-backed fetch (the Kotlin HTTP
+   * client) so an MCP server is reached from the app's own socket: the WebView's fetch would send an
+   * `Origin` the server never allowlists, and no self-hosted MCP server ships CORS headers to answer
+   * it. A host with no native transport keeps the ambient fetch.
+   */
+  const connectTo = transportFetch === undefined
+    ? connect
+    : (server, options) => connect(server, { ...options, fetch: transportFetch });
   let servers = [];
   let loaded = false;
   const errors = [];
@@ -286,7 +295,7 @@ export function createMcpManager({ call, emit, registry, report = () => {}, conn
       if (!server) throw new Error(`Unknown MCP server: ${config?.id}`);
       if (live.has(server.id)) return publish();
       try {
-        const connected = await connect(server, { clientName: 'pi-mobile', clientVersion: '1.1.0' });
+        const connected = await connectTo(server, { clientName: 'pi-mobile', clientVersion: '1.1.0' });
         live.set(server.id, {
           client: connected.client,
           transport: connected.transport,

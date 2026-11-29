@@ -55,6 +55,26 @@ The roster, the create/edit dialog and the "which bot is open" mark are Kotlin s
 is current is derived from the session surface (`SessionList.currentId`), never from the record: a bot
 does not know whether it is on screen.
 
+## The browser
+
+A bot drives a real browser: `runtime/src/browser-tool.mjs` (ten verbs) over `browser.*` bridge ops,
+onto `backend/NativeBrowserHost.kt` — one headless WebView of its own, with no `AndroidNative`
+bridge, no file/content access, http(s) navigations only, and one page reused across calls. The
+engine is the device's own Chromium. A second, bundled engine — Lightpanda 1.0.6 for arm64 — is
+driven as native tools by `backend/NativeLightpanda.kt`: a ptrace shim turns Android's fatal
+`SIGSYS` seccomp traps into `-ENOSYS`, and `NativeBrowserProxy.kt` supplies DNS through a loopback
+tunnel. Verbs, limits, licences and the security posture are in [browser.md](browser.md).
+
+## MCP
+
+MCP servers are Streamable HTTP endpoints, reached from the **app's own socket**: the manager
+(`runtime/src/mcp.mjs`) is handed the same bridge-backed fetch the provider calls use
+(`runtime/src/fetch.mjs`), so a server never has to answer the runtime page's `https://pi.local`
+origin with CORS headers. Configuration is app-side (`mcp.servers` / `mcp.save`), one extension per
+server, tools named `mcp__<server>__<tool>`. `https` is required because Android refuses cleartext
+for this app; a TLS tunnel or reverse proxy in front of a plaintext server is the normal setup. The
+recipe for a Lightpanda browser server, and its limits, are in [mcp.md](mcp.md).
+
 ## Approvals
 
 `approvalMode` is one of `full` (the default: every tool live, which is what this app did before the
@@ -105,7 +125,7 @@ delegate to whom. Delegation is already safe to leave open because a delegation 
 delegator's turn and the delegatee's policy; a room is a shared transcript and needs turn-taking
 rules this layer does not have yet.
 
-## The front door and the computer
+## The front door
 
 The front door is the contact list. A row is a bot. Opening it shows that bot's chat: the name and
 the job in the header, the transcript, and a message field. The model and the approval level live on
@@ -117,21 +137,15 @@ thinking effort, templates, extensions, MCP).
 a turn is in flight is a follow-up, so it waits rather than steering the turn. Bots that are waiting
 on a person are listed first. Creating a bot opens its conversation in the same call.
 
-The Termux Pi is the computer row under the list. It autoconnects on launch and resume — adopt a
-listening relay, or start one; one attempt per launch, and Stop stands. `sendToPi` speaks Pi's RPC
-(`prompt`, with `streamingBehavior: followUp` while a run is in flight) and `PiChatReducer` folds the
-record stream into rows: `message_start` echoes the person's prompt, `text_delta` accumulates the
-streaming assistant row, `tool_execution_*` carries the tools Pi ran, and `agent_settled` ends the
-turn. The model in that chat comes from Pi's own `get_state`. Dialogs Pi asks for (`select`,
-`confirm`, `input`, `editor`) render as a card and go back as `extension_ui_response` with `value`,
-`confirmed`, or `cancelled`. A Stop is remembered for the launch, so resume does not start the relay
-again.
+The embedded runtime is the app's **one backend** — there is no second Pi process to connect to.
+The earlier Termux relay design is kept only as a historical document
+([pi-backend.md](pi-backend.md)); it is not part of the app. Background execution — a bot's run
+continuing with the screen off — is not implemented. Bot-to-bot messaging and delegation are the
+team tools above.
 
-Running each bot on its own Termux Pi is planned and specified separately: see
-[pi-backend.md](pi-backend.md). Background execution — a bot's run continuing with the screen off —
-is not implemented. Bot-to-bot messaging and delegation are the team tools above.
-
-No Node.js executable, Linux userland, or packaged shell is shipped. Commands use Android's `/system/bin/sh` (mksh). Command availability and permissions therefore vary by device and app/workspace configuration.
+No Node.js executable or packaged shell is shipped; the arm64 build bundles only the glibc loader
+and libraries its headless browser needs. Commands use Android's `/system/bin/sh` (mksh). Command
+availability and permissions therefore vary by device and app/workspace configuration.
 
 ## Runtime development
 

@@ -8,8 +8,9 @@ import org.json.JSONObject
  *
  * Every field is what the host actually reported. A server that failed keeps its own reason and
  * reports no tools — a server is never shown as connected because it was configured. A server
- * whose URL is plain `http` carries that fact, because the page the runtime runs on only permits
- * `https:` connections.
+ * whose URL is plain `http` carries that fact: the request leaves from the app's own socket
+ * (Kotlin's HTTP client, not the WebView's), and Android still refuses cleartext, so such a server
+ * fails before anything of its own is read.
  */
 enum class McpConnectionState(val wire: String, val label: String) {
   Connected("connected", "connected"),
@@ -57,8 +58,8 @@ data class McpState(
 }
 
 object McpUiReducer {
-  /** Transport notes the sheets show; the page's CSP is `connect-src https:`. */
-  const val PLAINTEXT_NOTE = "http:// servers are refused by this page's CSP unless the Kotlin transport carries them"
+  /** Transport notes the sheets show; Android refuses cleartext whatever the request's origin. */
+  const val PLAINTEXT_NOTE = "http:// is blocked by Android's cleartext policy — give the server https (a TLS tunnel or reverse proxy is enough)"
 
   fun fromValue(value: JSONObject?): McpState {
     if (value == null) return McpState()

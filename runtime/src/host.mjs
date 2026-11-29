@@ -25,6 +25,8 @@ import { createCredentialStore } from './credentials.mjs';
 import { createModelsStore } from './models-store.mjs';
 import { createBridgeFetch, withBridgeFetch } from './fetch.mjs';
 import { createFetchTools } from './fetch-tool.mjs';
+import { createBrowserTools } from './browser-tool.mjs';
+import { createLightpandaTools } from './lightpanda-tool.mjs';
 import { createAndroidShellTools } from './shell-tool.mjs';
 import { createJsTools } from './js-tools.mjs';
 import { createPyTools } from './py-tools.mjs';
@@ -106,6 +108,15 @@ export function createPiNative(bridge, options = {}) {
   // client the provider calls use, so fetching is portable and involves no ambient fetch and no
   // CORS. `workspaceRoot` is read per call: the tool is installed before `init()` knows it.
   registry.install(createFetchTools({ transport, call: bridge.call, workspaceRoot: () => state.workspaceRoot }));
+  // Browser engine one: a page it can open, read, click and photograph, driven by the app's own
+  // headless WebView (`backend/NativeBrowserHost.kt`). Its verbs mirror Lightpanda's, so the same
+  // instructions work for the bundled engine installed just below. `workspaceRoot` is read per call
+  // for the screenshot default path.
+  registry.install(createBrowserTools({ call: bridge.call, workspaceRoot: () => state.workspaceRoot }));
+  // The bundled headless engine, behind the same bridge: one PandaScript per call, no MCP server.
+  // On a device/ABI without the arm64 binary `web_status` says so, and the WebView tools above
+  // remain the default browser.
+  registry.install(createLightpandaTools({ call: bridge.call }));
   // The autonomous JS package path: search npm/cdnjs, resolve an exact browser ESM package, and run
   // it in the Kotlin-side sandbox (no app bridge). The registry is the source; there is no
   // hand-curated catalog. `workspaceRoot` is read per call for the same reason as the fetch tool's.
@@ -169,6 +180,11 @@ export function createPiNative(bridge, options = {}) {
     call: bridge.call,
     emit: bridge.emit,
     registry,
+    // Reach MCP servers from the app's own socket (`fetch.mjs`), not the WebView's. The page's
+    // origin is `https://pi.local`; a server that does not answer that Origin with CORS headers
+    // would be refused before `initialize` — which is most self-hosted servers, Lightpanda's
+    // included. The transport also gives every MCP call the same timeouts and byte limits.
+    fetch: transport,
     report: error => bridge.emit({ type: 'error', operation: 'mcp', message: message(error) }),
   });
   const mcpSurface = createMcpSurface({ bridge, mcp });

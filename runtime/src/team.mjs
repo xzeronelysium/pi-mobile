@@ -24,7 +24,7 @@
 import { defineTool, section } from '@earendil-works/pi-durable';
 import { botForConversation } from './approval.mjs';
 import { memoryPath } from './memory.mjs';
-import { BOT_LIMITS } from './bots.mjs';
+import { BOT_LIMITS, readRegistry } from './bots.mjs';
 import { COMMAND_DIRS, discoverCommands, parseCommandDocument } from './commands.mjs';
 
 /** A bot that orchestrates the team rather than only doing its own job. */
@@ -145,7 +145,9 @@ export async function lastAnswer(conversation, context, { scan = 10 } = {}) {
  */
 export function teamSection({ readBots, readNotes, readMemory }) {
   return section('team', async input => {
-    const bots = await readBots();
+    // `readBots` may hand the stored registry document or the list; the section only ever wants the
+    // list, and a shape it cannot read must not cost a bot its identity.
+    const bots = readRegistry(await readBots()).bots;
     const bot = botForConversation(bots, input.conversationId);
     if (!bot) return undefined;
 
@@ -217,7 +219,7 @@ export function teamSection({ readBots, readNotes, readMemory }) {
  * while `create_skill` / `revise_skill` write that library (a file write, so `auto` allows it).
  */
 export function createTeamTools({ harnessOf, readBots, askHuman, rememberNote, emitStatus, manageBots, skillFiles }) {
-  const self = async conversationId => botForConversation(await readBots(), conversationId);
+  const self = async conversationId => botForConversation(readRegistry(await readBots()).bots, conversationId);
   const noManager = tool => `${tool} is not available in this host: the roster is read-only here.`;
 
   const SKILL_NAME_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/;
@@ -318,7 +320,7 @@ export function createTeamTools({ harnessOf, readBots, askHuman, rememberNote, e
       },
       execute: async ({ bot, question }, api, context) => {
         const who = await self(api.conversationId);
-        const { bot: peer, error } = findTeammate(await readBots(), bot, who?.id);
+        const { bot: peer, error } = findTeammate(readRegistry(await readBots()).bots, bot, who?.id);
         if (!peer) return { content: [{ type: 'text', text: error }] };
         const { answer, settled } = await runPeerTurn({ peer, prompt: messagePrompt(who, question), context, kind: 'message' });
         return { content: [{ type: 'text', text: answer || `(the teammate's turn ${settled.status} without an answer)` }] };
@@ -341,7 +343,7 @@ export function createTeamTools({ harnessOf, readBots, askHuman, rememberNote, e
       },
       execute: async ({ bot, brief }, api, context) => {
         const who = await self(api.conversationId);
-        const { bot: peer, error } = findTeammate(await readBots(), bot, who?.id);
+        const { bot: peer, error } = findTeammate(readRegistry(await readBots()).bots, bot, who?.id);
         if (!peer) return { content: [{ type: 'text', text: error }] };
         if (!briefIsStandalone(brief)) return { content: [{ type: 'text', text: thinBriefReason(brief) }] };
         const { answer, settled } = await runPeerTurn({ peer, prompt: delegationPrompt(who, brief), context, kind: 'delegate' });
@@ -434,7 +436,7 @@ export function createTeamTools({ harnessOf, readBots, askHuman, rememberNote, e
       },
       execute: async ({ delegations }, api, context) => {
         const who = await self(api.conversationId);
-        const bots = await readBots();
+        const bots = readRegistry(await readBots()).bots;
         if (!Array.isArray(delegations) || delegations.length < 2) {
           return { content: [{ type: 'text', text: 'Give two to four handoffs, each with a teammate name and a self-contained brief.' }] };
         }
@@ -469,7 +471,7 @@ export function createTeamTools({ harnessOf, readBots, askHuman, rememberNote, e
       },
       execute: async ({ message }, api, context) => {
         const who = await self(api.conversationId);
-        const bots = await readBots();
+        const bots = readRegistry(await readBots()).bots;
         const peers = (Array.isArray(bots) ? bots : []).filter(bot => bot.id !== who?.id);
         if (peers.length === 0) return { content: [{ type: 'text', text: 'You have no teammates to broadcast to.' }] };
         if (!String(message ?? '').trim()) return { content: [{ type: 'text', text: 'Give the message every teammate should read.' }] };
@@ -492,7 +494,7 @@ export function createTeamTools({ harnessOf, readBots, askHuman, rememberNote, e
       },
       execute: async (_, api) => {
         const who = await self(api.conversationId);
-        const bots = await readBots();
+        const bots = readRegistry(await readBots()).bots;
         const others = (Array.isArray(bots) ? bots : []).filter(bot => bot.id !== who?.id);
         if (others.length === 0) return { content: [{ type: 'text', text: 'You have no teammates. Do not invent any.' }] };
         const lines = others.map(bot => `- ${bot.name}${bot.role ? ` — ${bot.role}` : ''}${isChiefOfStaff(bot) ? ' (Chief of Staff)' : ''}`);

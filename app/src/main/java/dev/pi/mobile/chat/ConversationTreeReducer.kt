@@ -1,8 +1,8 @@
 package dev.pi.mobile.chat
 
+import java.util.ArrayDeque
 import org.json.JSONArray
 import org.json.JSONObject
-import java.util.ArrayDeque
 
 /**
  * One node of the conversation tree as the flattened view renders it.
@@ -17,7 +17,7 @@ data class TreeNodeRow(
   val depth: Int = 0,
   val title: String = "",
   val current: Boolean = false,
-  /** True when this node is an ancestor of the current conversation: the path the drawer brightens. */
+  /** True when this node is an ancestor of the current conversation. */
   val onPath: Boolean = false,
 )
 

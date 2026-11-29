@@ -39,7 +39,7 @@ object ConsoleRedaction {
 
     /** The single logcat line for one console message: level, source position, redacted text. */
     fun format(level: String, source: String, line: Int, message: String): String {
-        val where = if (source.isNullOrBlank()) "pi.local" else source
+        val where = if (source.isBlank()) "pi.local" else source
         return "$level $where:$line ${redact(message)}"
     }
 }

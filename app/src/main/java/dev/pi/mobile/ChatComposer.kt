@@ -3,13 +3,13 @@ package dev.pi.mobile
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.lifecycle.lifecycleScope
+import dev.pi.mobile.chat.AttachedFileRef
 import dev.pi.mobile.chat.AttachmentKind
 import dev.pi.mobile.chat.AttachmentStaging
-import dev.pi.mobile.chat.AttachedFileRef
 import dev.pi.mobile.chat.ChatAttachmentReducer
 import dev.pi.mobile.chat.ChatEntry
-import dev.pi.mobile.chat.ComposerDraft
 import dev.pi.mobile.chat.CommandRow
+import dev.pi.mobile.chat.ComposerDraft
 import dev.pi.mobile.chat.EXPORT_MARKDOWN
 import dev.pi.mobile.chat.PendingAttachment
 import dev.pi.mobile.chat.PickerSheet

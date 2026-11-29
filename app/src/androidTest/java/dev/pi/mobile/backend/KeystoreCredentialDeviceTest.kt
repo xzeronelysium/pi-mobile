@@ -3,6 +3,10 @@ package dev.pi.mobile.backend
 import android.util.Base64
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import java.io.File
+import java.security.InvalidAlgorithmParameterException
+import javax.crypto.Cipher
+import javax.crypto.spec.GCMParameterSpec
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -10,10 +14,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
-import java.security.InvalidAlgorithmParameterException
-import javax.crypto.Cipher
-import javax.crypto.spec.GCMParameterSpec
 
 /**
  * The on-device half of the credential vault: the Android Keystore key itself.

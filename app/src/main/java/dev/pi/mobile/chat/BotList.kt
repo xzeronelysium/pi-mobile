@@ -1,8 +1,8 @@
 package dev.pi.mobile.chat
 
+import java.util.Locale
 import org.json.JSONArray
 import org.json.JSONObject
-import java.util.Locale
 
 /**
  * One bot in the roster: an identity that owns a conversation, not the conversation itself.
@@ -20,8 +20,8 @@ data class BotRow(
   val instructions: String = "",
   val provider: String? = null,
   val modelId: String? = null,
-  /** `ask`, `auto` or `full` — the runtime's ladder, enforced by the tool gate. */
-  val approvalMode: String = "full",
+  /** What it may do without asking; the tool gate enforces it. */
+  val approvalMode: ApprovalMode = ApprovalMode.DEFAULT,
   /** True when this bot orchestrates the team as Chief of Staff. */
   val isChiefOfStaff: Boolean = false,
   /** The bot's own app-private folder — its computer. Empty when the host was built without one. */
@@ -58,7 +58,6 @@ data class BotRow(
 
 /** The roster: bots in display order, plus which bot (if any) is open right now. */
 data class BotList(val rows: List<BotRow> = emptyList()) {
-  val isEmpty: Boolean get() = rows.isEmpty()
   val current: BotRow? get() = rows.firstOrNull { it.current }
 }
 
@@ -95,7 +94,7 @@ object BotListReducer {
       modelId = model?.optString("modelId")?.takeIf { it.isNotBlank() },
       // An unknown level reads as `ask`: the record is the runtime's, and a level this build does not
       // know is one it cannot safely claim is permissive.
-      approvalMode = json.optString("approvalMode").takeIf { it == "auto" || it == "full" || it == "ask" } ?: "ask",
+      approvalMode = ApprovalMode.ofWire(json.optString("approvalMode")),
       // The Chief of Staff orchestrator flag: absent reads as a worker, never as an orchestrator.
       isChiefOfStaff = json.optBoolean("isChiefOfStaff", false),
       folder = json.optString("folder").trim(),
@@ -111,14 +110,6 @@ object BotListReducer {
   fun select(state: BotList, currentThread: String?): BotList =
     BotList(state.rows.map { it.copy(current = it.threadId != null && it.threadId == currentThread) })
 
-  /** Filter by name or role. A blank query returns the list untouched. */
-  fun search(state: BotList, query: String): List<BotRow> {
-    val needle = query.trim().lowercase(Locale.US)
-    if (needle.isEmpty()) return state.rows
-    return state.rows.filter {
-      it.name.lowercase(Locale.US).contains(needle) || it.role.lowercase(Locale.US).contains(needle)
-    }
-  }
 
   /** What the roster says under a bot's name: CoS badge first, then role, else model, else nothing. */
   fun subtitle(row: BotRow): String = when {
@@ -138,10 +129,6 @@ object BotListReducer {
     row.isWorking -> "Working"
     else -> ""
   }
-
-  /** Job, with the live status in front when there is one. */
-  fun listLine(row: BotRow): String =
-    listOf(statusLine(row), subtitle(row)).filter { it.isNotBlank() }.joinToString(" · ")
 
   /**
    * The home's one-line team state, in the same vocabulary as the roster: how many teammates there
@@ -178,13 +165,6 @@ object BotListReducer {
       }
     }
     return waiting + working + rest
-  }
-
-  /** The approval ladder, in the words the panel shows. An unknown level reads as the safest one. */
-  fun approvalLabel(mode: String): String = when (mode) {
-    "auto" -> "Edits, not shell"
-    "full" -> "Full access"
-    else -> "Ask first"
   }
 
   /** A name can be saved only when it is non-blank once trimmed. */

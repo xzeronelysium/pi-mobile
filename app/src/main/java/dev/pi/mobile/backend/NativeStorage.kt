@@ -4,9 +4,9 @@ import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.util.Base64
+import java.io.Closeable
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.Closeable
 
 /** One owner, used only on the bridge's serial database thread. */
 class NativeStorage(context: Context, name: String = WorkspaceIdentity.LEGACY_DATABASE) : Closeable {

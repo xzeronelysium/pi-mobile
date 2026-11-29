@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,15 +21,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import dev.pi.mobile.PiError
-import dev.pi.mobile.PiForeground
-import dev.pi.mobile.PiSecondary
+import dev.pi.mobile.FlatField
+import dev.pi.mobile.theme.PiError
+import dev.pi.mobile.theme.PiForeground
 import dev.pi.mobile.theme.PiGeometry
 import dev.pi.mobile.theme.PiRule
+import dev.pi.mobile.theme.PiSecondary
 import dev.pi.mobile.theme.PiSpace
 import dev.pi.mobile.theme.PiType
 
@@ -44,7 +43,6 @@ import dev.pi.mobile.theme.PiType
  * runs a command or sends anything.
  */
 
-/** The composer's slash autocomplete: skills only, compact, height-bounded, insert-only. */
 /** Prompt templates: insert into the composer only. Send runs it as an ordinary model turn. */
 @Composable
 internal fun TemplatesSheet(
@@ -89,7 +87,7 @@ internal fun ExtensionsSheet(
         style = PiType.Micro,
       )
     }
-    UnderlineField(query, onQuery, "Search extensions")
+    FlatField(query, onQuery, placeholder = "Search extensions")
     notice?.let { SectionNote(it) }
     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
       if (rows.isEmpty()) SectionNote("No app commands discovered yet.")
@@ -98,7 +96,7 @@ internal fun ExtensionsSheet(
         Column(
           Modifier
             .fillMaxWidth()
-            .heightIn(min = PiGeometry.Row)
+            .heightIn(min = PiSpace.Row)
             .clickable { selected = row; arguments = "" }
             .padding(vertical = PiSpace.x1),
         ) {
@@ -124,7 +122,7 @@ internal fun ExtensionsSheet(
       Spacer(Modifier.height(PiSpace.x1))
     }
     selected?.let { row ->
-      UnderlineField(arguments, { arguments = it }, row.argumentHint.ifBlank { "Arguments (optional)" })
+      FlatField(arguments, { arguments = it }, placeholder = row.argumentHint.ifBlank { "Arguments (optional)" })
       Text(
         ResourceCatalogUi.extensionDraft(row, arguments),
         color = PiSecondary,
@@ -197,8 +195,8 @@ internal fun McpSheet(
       if (state.servers.isEmpty()) SectionNote("Nothing configured yet.")
       Spacer(Modifier.height(PiSpace.x2))
     }
-    UnderlineField(state.draftName, onDraftName, "Server name (e.g. Files)")
-    UnderlineField(state.draftUrl, onDraftUrl, "https://host/path/mcp")
+    FlatField(state.draftName, onDraftName, placeholder = "Server name (e.g. Files)")
+    FlatField(state.draftUrl, onDraftUrl, placeholder = "https://host/path/mcp")
     McpUiReducer.addError(state)?.let { SectionNote(it, error = true) }
     Row(horizontalArrangement = Arrangement.spacedBy(PiSpace.x4)) {
       Text(
@@ -212,7 +210,7 @@ internal fun McpSheet(
       Text("refresh", color = PiSecondary, style = PiType.Meta, modifier = Modifier.clickable(enabled = !busy) { onRefresh() }.padding(vertical = PiSpace.x2))
     }
     SectionTitle("Tools offered to the agent")
-    UnderlineField(query, onQuery, "Search tools")
+    FlatField(query, onQuery, placeholder = "Search tools")
     val rows = McpUiReducer.toolRows(state, query)
     if (rows.isEmpty()) {
       SectionNote(if (state.servers.any { it.state == McpConnectionState.Connected }) "No tool matches that search." else "Connect a server to see the tools it publishes.")
@@ -251,7 +249,7 @@ private fun SheetSection(
   Column(Modifier.fillMaxSize().padding(horizontal = PiSpace.Screen)) {
     SectionTitle(title)
     SectionNote(note)
-    UnderlineField(query, onQuery, placeholder)
+    FlatField(query, onQuery, placeholder = placeholder)
     Text(
       "${rows.size} row${if (rows.size == 1) "" else "s"}",
       color = PiSecondary,
@@ -263,7 +261,7 @@ private fun SheetSection(
         Row(
           Modifier
             .fillMaxWidth()
-            .heightIn(min = PiGeometry.Row)
+            .heightIn(min = PiSpace.Row)
             .clickable { onRow(row) }
             .padding(vertical = PiSpace.x1),
           verticalAlignment = Alignment.CenterVertically,
@@ -307,30 +305,6 @@ private fun SectionNote(text: String, error: Boolean = false) {
     color = if (error) PiError else PiSecondary,
     style = PiType.Micro,
     modifier = Modifier.fillMaxWidth().padding(vertical = PiGeometry.Rule),
-  )
-}
-
-/** A local underline field: the shared sheet's `FlatField` is private to `Settings.kt`. */
-@Composable
-private fun UnderlineField(value: String, onValueChange: (String) -> Unit, placeholder: String) {
-  BasicTextField(
-    value = value,
-    onValueChange = onValueChange,
-    modifier = Modifier.fillMaxWidth(),
-    singleLine = true,
-    textStyle = PiType.Meta.copy(color = PiForeground),
-    cursorBrush = SolidColor(PiForeground),
-    decorationBox = { inner ->
-      Column(Modifier.fillMaxWidth()) {
-        Box(Modifier.fillMaxWidth().padding(vertical = PiSpace.x1)) {
-          if (value.isEmpty()) {
-            Text(placeholder, color = PiSecondary.copy(alpha = 0.7f), style = PiType.Meta)
-          }
-          inner()
-        }
-        PiRule()
-      }
-    },
   )
 }
 

@@ -16,10 +16,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
-import dev.pi.mobile.PiForeground
-import dev.pi.mobile.PiMuted
 import dev.pi.mobile.FoldChevron
+import dev.pi.mobile.theme.PiForeground
 import dev.pi.mobile.theme.PiLabel
+import dev.pi.mobile.theme.PiMuted
 import dev.pi.mobile.theme.PiSpace
 import dev.pi.mobile.theme.PiType
 
@@ -38,7 +38,7 @@ fun ThinkingBlock(text: String, modifier: Modifier = Modifier, initiallyExpanded
     Row(
       Modifier
         .fillMaxWidth()
-        .heightIn(min = PiSpace.TouchMin)
+        .heightIn(min = PiSpace.Touch)
         .clickable { expanded = !expanded },
       verticalAlignment = Alignment.CenterVertically,
     ) {

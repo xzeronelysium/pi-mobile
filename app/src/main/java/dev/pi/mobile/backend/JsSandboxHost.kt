@@ -6,16 +6,14 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
-import android.webkit.JavascriptInterface
 import android.webkit.ConsoleMessage
+import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import org.json.JSONArray
-import org.json.JSONObject
 import java.io.Closeable
 import java.io.File
 import java.util.UUID
@@ -23,6 +21,8 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * A persistent, isolated WebView that hosts one JavaScript Worker per run.
@@ -34,7 +34,7 @@ import java.util.concurrent.atomic.AtomicReference
  *    declared input reads and declared output writes;
  *  - a new Worker per run means a timeout/cancel can call `worker.terminate()` without destroying
  *    the WebView, and a timed-out busy loop cannot poison the next run;
- *  - the WebView itself is destroyed only when the runtime closes.
+ *  - the WebView outlives a Worker but not a page that failed to load: that one is rebuilt.
  *
  * The Worker gets `piImports` (resolved package modules), `piInputs` (declared files), `piWrite`
  * (declared outputs), and `console`. It cannot reach credentials, shell, files outside the declared
@@ -44,7 +44,9 @@ internal class JsSandboxHost(private val context: Context) : Closeable {
   private val main = Handler(Looper.getMainLooper())
   private val runLock = Any()
   private val active = AtomicReference<Run?>()
-  private val pageReady = CountDownLatch(1)
+  /** Released when the sandbox page loads; replaced wholesale when a failed page is rebuilt. */
+  @Volatile private var pageReady = CountDownLatch(1)
+  @Volatile private var pageFailed = false
   @Volatile private var webView: WebView? = null
   @Volatile private var closed = false
 
@@ -198,6 +200,11 @@ internal class JsSandboxHost(private val context: Context) : Closeable {
       it.latch.countDown()
     }
     active.set(null)
+    discardPage()
+  }
+
+  /** Drop the WebView on the main thread; the next run builds a fresh page. */
+  private fun discardPage() {
     main.post {
       val view = webView ?: return@post
       webView = null
@@ -207,7 +214,16 @@ internal class JsSandboxHost(private val context: Context) : Closeable {
   }
 
   private fun ensurePage(): Boolean {
-    if (webView != null) return pageReady.count == 0L || pageReady.await(LOAD_GRACE_MILLIS, TimeUnit.MILLISECONDS)
+    if (webView != null && !pageFailed) {
+      return pageReady.count == 0L || pageReady.await(LOAD_GRACE_MILLIS, TimeUnit.MILLISECONDS)
+    }
+    // A page that reported a load error is destroyed and rebuilt: a released latch on a dead page
+    // would let the next run evaluate into nothing and burn its whole budget on a timeout.
+    if (webView != null) {
+      discardPage()
+      pageReady = CountDownLatch(1)
+      pageFailed = false
+    }
     main.post {
       if (webView != null || closed) return@post
       val view = WebView(context)
@@ -288,6 +304,7 @@ internal class JsSandboxHost(private val context: Context) : Closeable {
     override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
       Log.println(Log.WARN, SANDBOX_TAG, "error ${error.errorCode} ${error.description} ${request.url}")
       if (request.url.toString() == SANDBOX_URL) {
+        pageFailed = true
         active.get()?.let { fail(it, "The sandbox page failed to load: ${error.description}") }
         pageReady.countDown()
       }

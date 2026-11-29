@@ -8,7 +8,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Queue, compact, notice and rename-session: the decisions each dialog makes before it calls out. */
+/** Queue, compact and notice: the decisions each dialog makes before it calls out. */
 class SessionDialogsUiTest {
   private fun inbox(vararg ids: String): InboxState = InboxReducer.fromValue(
     JSONObject().put(
@@ -16,16 +16,6 @@ class SessionDialogsUiTest {
       JSONArray().apply { ids.forEach { put(JSONObject().put("id", it).put("kind", "steer").put("text", "t$it").put("status", "queued")) } },
     ),
   )
-
-  @Test fun renameRefusesAnEmptyOrUnchangedName() {
-    assertFalse(SessionDialogsReducer.canRename("Beta", "  "))
-    assertFalse(SessionDialogsReducer.canRename("Beta", "Beta"))
-    assertTrue(SessionDialogsReducer.canRename("Beta", " Beta 1 "))
-  }
-
-  @Test fun renameIsTrimmedBeforeItReachesTheRuntime() {
-    assertEquals("Beta 1", SessionDialogsReducer.renameArg("  Beta 1  "))
-  }
 
   @Test fun compactionNeedsAnIdleReadyRuntime() {
     assertFalse(SessionDialogsReducer.canCompact(busy = true, ready = true))

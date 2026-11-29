@@ -21,9 +21,7 @@ data class HumanAskRow(
 data class HumanAskState(
   val card: HumanAskRow? = null,
   val typed: String = "",
-) {
-  val isOpen: Boolean get() = card != null
-}
+)
 
 /**
  * Pure projection of the `human.ask` / `human.settled` frames.

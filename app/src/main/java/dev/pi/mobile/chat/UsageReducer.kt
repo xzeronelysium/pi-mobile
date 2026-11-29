@@ -1,8 +1,8 @@
 package dev.pi.mobile.chat
 
+import java.util.Locale
 import org.json.JSONArray
 import org.json.JSONObject
-import java.util.Locale
 
 /** Token and cost totals for one model, from the `usage` bridge payload. */
 data class UsageModelRow(

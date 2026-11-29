@@ -37,40 +37,38 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.pi.mobile.backend.WorkspaceBinding
 import dev.pi.mobile.chat.DurableEvent
-import dev.pi.mobile.theme.Accent as TokenAccent
-import dev.pi.mobile.theme.Background as TokenBackground
-import dev.pi.mobile.theme.Error as TokenError
-import dev.pi.mobile.theme.Foreground as TokenForeground
-import dev.pi.mobile.theme.Hairline as TokenHairline
-import dev.pi.mobile.theme.Muted as TokenMuted
-import dev.pi.mobile.theme.Secondary as TokenSecondary
-import dev.pi.mobile.theme.Surface as TokenSurface
+import dev.pi.mobile.theme.PiAccent
+import dev.pi.mobile.theme.PiBackground
+import dev.pi.mobile.theme.PiError
+import dev.pi.mobile.theme.PiForeground
 import dev.pi.mobile.theme.PiGeometry
+import dev.pi.mobile.theme.PiHairline
 import dev.pi.mobile.theme.PiLabel
+import dev.pi.mobile.theme.PiMuted
 import dev.pi.mobile.theme.PiRule
+import dev.pi.mobile.theme.PiScrim
+import dev.pi.mobile.theme.PiSecondary
 import dev.pi.mobile.theme.PiSpace
 import dev.pi.mobile.theme.PiType
 
-// The chrome's colours are the semantic tokens in `theme/`; the transcript chrome is fixed dark and
-// there is no light scheme. These aliases exist so one token change reaches every surface at once
-// instead of leaving ad-hoc hexes behind on the sheets, the drawer and the dock.
-//
-// There is no raised panel token: the drawer, the menus and the dialogs are all [PiBackground] with
-// a 1 dp [PiHairline] border, square corners and no elevation.
-internal val PiBackground = TokenBackground
-internal val PiSurface = TokenSurface
-internal val PiHairline = TokenHairline
-internal val PiForeground = TokenForeground
-internal val PiSecondary = TokenSecondary
-internal val PiMuted = TokenMuted
-internal val PiAccent = TokenAccent
-internal val PiError = TokenError
+// The chrome's colours are the tokens in `theme/Color.kt`, imported above; nothing here declares
+// one. There is no raised panel token: the sheets and the dialogs are all [PiBackground] with a
+// 1 dp [PiHairline] border, square corners and no elevation.
 
 // ---------------------------------------------------------------------------
-// Settings chrome: chevron, menu, sheets
+// Settings chrome: the sheet container, its rows and its fields
 // ---------------------------------------------------------------------------
+
+/** What the chrome calls the workspace when none is bound. */
+private const val PRIVATE_WORKSPACE_LABEL = "app private"
+
+/** The label the headers and sheets print for [workspace]. */
+internal fun workspaceLabel(workspace: WorkspaceBinding.Resolved?): String =
+  workspace?.label ?: PRIVATE_WORKSPACE_LABEL
 
 /**
  * The one swipe-up sheet container.
@@ -94,7 +92,7 @@ internal fun FlatSheet(
     contentColor = PiForeground,
     shape = RectangleShape,
     tonalElevation = 0.dp,
-    scrimColor = Color(0x99000000),
+    scrimColor = PiScrim,
     dragHandle = { PiRule() },
   ) {
     Column(
@@ -114,7 +112,7 @@ internal fun SheetBackRow(onBack: () -> Unit, label: String = "Back") {
   Row(
     Modifier
       .fillMaxWidth()
-      .heightIn(min = PiSpace.TouchMin)
+      .heightIn(min = PiSpace.Touch)
       .clickable(onClick = onBack)
       .padding(horizontal = PiSpace.Screen),
     verticalAlignment = Alignment.CenterVertically,
@@ -123,7 +121,7 @@ internal fun SheetBackRow(onBack: () -> Unit, label: String = "Back") {
       painter = painterResource(PiIcons.back),
       contentDescription = null,
       tint = PiSecondary,
-      modifier = Modifier.size(16.dp),
+      modifier = Modifier.size(PiGeometry.IconMd),
     )
     Spacer(Modifier.width(PiSpace.x2))
     Text(label, style = PiType.Ui, color = PiSecondary)
@@ -157,13 +155,13 @@ internal fun SheetTitle(text: String, trailing: (@Composable () -> Unit)? = null
   PiRule()
 }
 
-/** A section heading inside a sheet. */
+/** A section heading inside a sheet, spaced with the same rhythm as everything else. */
 @Composable
-internal fun SectionLabel(text: String, top: Int = 10) {
+internal fun SectionLabel(text: String, top: Dp = PiSpace.x2) {
   PiLabel(
     text = text,
     color = PiSecondary,
-    modifier = Modifier.padding(top = top.dp, bottom = PiSpace.x1),
+    modifier = Modifier.padding(top = top, bottom = PiSpace.x1),
   )
 }
 
@@ -205,8 +203,8 @@ internal fun PopupChoice(label: String, selected: Boolean, color: Color = PiMute
   ) {
     Box(
       Modifier
-        .width(PiSpace.Rail)
-        .height(24.dp)
+        .width(PiSpace.RailWidth)
+        .height(PiGeometry.Rail)
         .background(if (selected) PiAccent else Color.Transparent),
     )
     Spacer(Modifier.width(PiSpace.x3))
@@ -219,17 +217,23 @@ internal fun PopupChoice(label: String, selected: Boolean, color: Color = PiMute
   }
 }
 
-/** One tappable line of monospace action text. */
+/** One tappable line of monospace action text. A disabled row is muted and not a target. */
 @Composable
-internal fun ActionRow(label: String, modifier: Modifier = Modifier, color: Color = PiForeground, onClick: () -> Unit) {
+internal fun ActionRow(
+  label: String,
+  modifier: Modifier = Modifier,
+  color: Color = PiForeground,
+  enabled: Boolean = true,
+  onClick: () -> Unit,
+) {
   Box(
     modifier
       .fillMaxWidth()
-      .heightIn(min = PiSpace.TouchMin)
-      .clickable(onClick = onClick),
+      .heightIn(min = PiSpace.Touch)
+      .clickable(enabled = enabled, onClick = onClick),
     contentAlignment = Alignment.CenterStart,
   ) {
-    Text(label, style = PiType.Ui, color = color)
+    Text(label, style = PiType.Ui, color = if (enabled) color else PiMuted)
   }
 }
 
@@ -238,8 +242,8 @@ internal fun ActionRow(label: String, modifier: Modifier = Modifier, color: Colo
 // ---------------------------------------------------------------------------
 
 /**
- * The genuine Pi mark. The size belongs to the caller: a masthead draws it large, a header small.
- * It used to be forced to 18 dp here, which made every "big" logo on an empty screen a small one.
+ * The genuine Pi mark. The size belongs to the caller — a masthead draws it large, a header small —
+ * so the glyph never carries a size of its own.
  */
 @Composable
 internal fun PiLogo(modifier: Modifier = Modifier) {
@@ -270,7 +274,7 @@ internal fun ComposerAction(
   }
   Box(
     Modifier
-      .size(PiSpace.TouchMin)
+      .size(PiSpace.Touch)
       .background(fill)
       .clickable(enabled = enabled, onClick = onClick),
     contentAlignment = Alignment.Center,
@@ -291,7 +295,7 @@ internal fun FoldChevron(expanded: Boolean, tint: Color) {
     painter = painterResource(PiIcons.chevron),
     contentDescription = null,
     tint = tint,
-    modifier = Modifier.padding(end = 6.dp).size(14.dp).rotate(if (expanded) 0f else 180f),
+    modifier = Modifier.padding(end = PiSpace.x1).size(PiGeometry.IconSm).rotate(if (expanded) 0f else 180f),
   )
 }
 

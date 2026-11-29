@@ -1,11 +1,12 @@
 package dev.pi.mobile.backend
 
 import android.content.Context
+import dev.pi.mobile.chat.ApprovalMode
 import dev.pi.mobile.chat.DurableEvent
 import dev.pi.mobile.chat.DurableRuntimeScripts
-import org.json.JSONObject
 import java.io.Closeable
 import java.io.File
+import org.json.JSONObject
 
 /**
  * The app-facing client for the durable native runtime.
@@ -136,8 +137,8 @@ class DurableRuntime(
   fun bots() = host.evaluate(DurableRuntimeScripts.bots())
 
   /** Create a bot with its own folder and conversation; the record arrives as a `bots` frame. */
-  fun createBot(name: String, role: String, instructions: String, model: JSONObject? = null, approvalMode: String = "ask", isChiefOfStaff: Boolean = false) =
-    host.evaluate(DurableRuntimeScripts.createBot(name, role, instructions, model, approvalMode, isChiefOfStaff))
+  fun createBot(name: String, role: String, instructions: String, model: JSONObject? = null, approvalMode: ApprovalMode = ApprovalMode.DEFAULT, isChiefOfStaff: Boolean = false) =
+    host.evaluate(DurableRuntimeScripts.createBot(name, role, instructions, model, approvalMode.wire, isChiefOfStaff))
 
   /** Change a bot. Only the fields in [config] change; the rest keep what they had. */
   fun updateBot(config: JSONObject) = host.evaluate(DurableRuntimeScripts.updateBot(config))
@@ -181,27 +182,6 @@ class DurableRuntime(
 
   /** Drop a connection and its tools; the configuration stays. */
   fun mcpDisconnect(id: String) = host.evaluate(DurableRuntimeScripts.mcpDisconnect(id))
-
-  // ------------------------------------------------------------ marketplace
-  //
-  // The local catalog and what installing, sharing and importing mean on a phone with no server.
-  // Results arrive as events (`DurableEvent.Marketplace`, `MarketplaceResult`, `MarketplaceExport`),
-  // so nothing is returned here.
-
-  /** The catalog: bundled seed plus workspace side-loads. Arrives as a `marketplace` event. */
-  fun marketplace() = host.evaluate(DurableRuntimeScripts.marketplace())
-
-  /** Install one listing by the id the catalog row carries. */
-  fun marketplaceInstall(kind: String, id: String) = host.evaluate(DurableRuntimeScripts.marketplaceInstall(kind, id))
-
-  /** Share one installed bot as JSON for the share sheet. */
-  fun marketplaceExportAgent(botId: String) = host.evaluate(DurableRuntimeScripts.marketplaceExportAgent(botId))
-
-  /** Share one installed skill as JSON for the share sheet. */
-  fun marketplaceExportSkill(name: String) = host.evaluate(DurableRuntimeScripts.marketplaceExportSkill(name))
-
-  /** Validate shared bytes and side-load them into the workspace catalog. */
-  fun marketplaceImport(filename: String, text: String) = host.evaluate(DurableRuntimeScripts.marketplaceImport(filename, text))
 
   /** Answer the question card the run is blocked on: the text, or null to decline it. */
   fun answerHuman(requestId: String, text: String?) = host.answerHuman(requestId, text)

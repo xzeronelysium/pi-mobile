@@ -3,20 +3,12 @@ package dev.pi.mobile.chat
 import java.util.Locale
 
 /**
- * The decisions the queue, compact, notice and rename dialogs make before they call anywhere.
+ * The decisions the queue, compact and notice dialogs make before they call anywhere.
  *
  * Steering and follow-up are the two ways input joins a busy conversation; this file only decides
  * what is sendable and what the call carries. The queue itself is the sibling [InboxReducer]'s.
  */
 object SessionDialogsReducer {
-  /** Renaming to the name it already has, or to nothing, is not a change. */
-  fun canRename(original: String, draft: String): Boolean {
-    val trimmed = draft.trim()
-    return trimmed.isNotEmpty() && trimmed != original.trim()
-  }
-
-  fun renameArg(draft: String): String = draft.trim()
-
   /** Compaction needs the runtime ready and no run in flight. */
   fun canCompact(busy: Boolean, ready: Boolean): Boolean = ready && !busy
 

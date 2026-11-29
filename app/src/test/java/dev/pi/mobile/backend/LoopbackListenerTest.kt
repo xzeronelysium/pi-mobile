@@ -1,12 +1,12 @@
 package dev.pi.mobile.backend
 
+import java.net.Socket
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.net.Socket
-import java.util.concurrent.CompletableFuture
-import java.util.concurrent.TimeUnit
 
 class LoopbackListenerTest {
   /** Reads the whole HTTP response off the socket; the listener closes it after replying. */

@@ -15,15 +15,27 @@ import dev.pi.mobile.chat.SessionList
 import dev.pi.mobile.chat.UsageState
 
 // ---------------------------------------------------------------------------
-// Session surface: the drawer, conversation switching, export and device intents
+// Session surface: switching, the roster, export and device intents
 // ---------------------------------------------------------------------------
 
-/** The list, the usage and the queue are one request each; the drawer shows all three. */
+/**
+ * Gate for a runtime call: true once the runtime can answer, false — with the one notice — before.
+ * A tap that lands during startup is not an error the user should have to infer from silence.
+ */
+internal fun MainActivity.requireRuntime(): Boolean {
+  if (runtime != null && ready) return true
+  noticeDialog = "The runtime is still starting."
+  return false
+}
+
+/**
+ * The session list, the usage line and the queue are one request each, and the roster rides with
+ * them: between them they are everything the chat's chrome and MORE render.
+ */
 internal fun MainActivity.requestSessionSurface() {
   runtime?.sessions()
   runtime?.usage()
   runtime?.queue()
-  // The roster rides with the drawer's other three: they are what the panel shows.
   requestBots()
 }
 
@@ -66,7 +78,7 @@ internal fun MainActivity.newSession() {
   requestSessionSurface()
 }
 
-/** A fork keeps the drawer open and shows the tree it forked from. */
+/** An export writes a real file the user can take off the phone; a fork switches conversation. */
 internal fun MainActivity.export(format: String) {
   if (busy || sessions.rows.isEmpty()) {
     noticeDialog = "Stop the current reply before exporting."

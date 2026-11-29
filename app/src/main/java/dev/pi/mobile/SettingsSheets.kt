@@ -9,35 +9,35 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.key
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -50,9 +50,15 @@ import dev.pi.mobile.chat.PickerProviderGroup
 import dev.pi.mobile.chat.SettingsUiReducer
 import dev.pi.mobile.chat.SettingsUiState
 import dev.pi.mobile.chat.SignInSessionState
+import dev.pi.mobile.theme.PiAccent
+import dev.pi.mobile.theme.PiError
+import dev.pi.mobile.theme.PiForeground
 import dev.pi.mobile.theme.PiGeometry
+import dev.pi.mobile.theme.PiHairline
 import dev.pi.mobile.theme.PiIconButton
+import dev.pi.mobile.theme.PiMuted
 import dev.pi.mobile.theme.PiRule
+import dev.pi.mobile.theme.PiSecondary
 import dev.pi.mobile.theme.PiSpace
 import dev.pi.mobile.theme.PiType
 
@@ -74,7 +80,6 @@ internal fun SettingsIndexSheet(
   onModel: () -> Unit,
   onEffort: () -> Unit,
   onWorkspace: () -> Unit,
-  onResources: () -> Unit,
   onDismiss: () -> Unit,
 ) {
   SheetBody {
@@ -93,8 +98,7 @@ internal fun SettingsIndexSheet(
     )
     SettingsIndexRow("Model", modelName.ifBlank { "No model" }, onModel)
     SettingsIndexRow("Thinking effort", effort, onEffort)
-    SettingsIndexRow("Workspace", workspaceLabel.ifBlank { "app private" }, onWorkspace)
-    SettingsIndexRow("Integrations", "Templates · Extensions · MCP · Operations", onResources)
+    SettingsIndexRow("Workspace & resources", workspaceLabel, onWorkspace)
     Spacer(Modifier.height(PiSpace.x6))
     Row(verticalAlignment = Alignment.CenterVertically) {
       Box(Modifier.size(PiGeometry.DotSm).background(if (runtimeReady) PiAccent else PiSecondary))
@@ -146,19 +150,19 @@ internal fun WorkspaceSheet(
   allFilesAccess: Boolean,
   onWorkspaceDefault: () -> Unit,
   onWorkspaceExternal: () -> Unit,
-  onWorkspacePickFolder: () -> Unit = {},
-  onRequestAllFilesAccess: () -> Unit = {},
+  onWorkspacePickFolder: () -> Unit,
+  onRequestAllFilesAccess: () -> Unit,
   onOpenOperations: () -> Unit,
-  onOpenTemplates: () -> Unit = {},
-  onOpenExtensions: () -> Unit = {},
-  onOpenMcp: () -> Unit = {},
+  onOpenTemplates: () -> Unit,
+  onOpenExtensions: () -> Unit,
+  onOpenMcp: () -> Unit,
   onRefresh: () -> Unit,
   onDismiss: () -> Unit,
 ) {
   SheetBody {
     SheetTitle("Workspace & resources")
     Text(
-      workspace?.label ?: "app private",
+      workspaceLabel(workspace),
       style = PiType.Ui,
       color = PiForeground,
       maxLines = 1,
@@ -190,14 +194,14 @@ internal fun WorkspaceSheet(
     } else {
       Text("All files access on", style = PiType.Meta, color = PiSecondary, modifier = Modifier.padding(top = PiSpace.x1))
     }
-    SectionLabel("Resources", top = 14)
+    SectionLabel("Resources", top = PiSpace.x3)
     // The command and server surfaces the composer's chevron menu deliberately does not hold. Each
     // is its own sheet rather than a list inside this one, and each is one tap from here.
     PopupChoice("Reload models", false) { onRefresh(); onDismiss() }
     PopupChoice("Templates…", false) { onOpenTemplates() }
     PopupChoice("Extensions…", false) { onOpenExtensions() }
     PopupChoice("MCP servers…", false) { onOpenMcp() }
-    SectionLabel("Testing", top = 14)
+    SectionLabel("Testing", top = PiSpace.x3)
     // Images and classification are one-shot operations rather than chat: they live one tap
     // behind the Workspace sheet instead of crowding the Model and Connect sheets, and they never
     // become a fourth entry in the chevron menu.
@@ -244,7 +248,7 @@ internal fun ModelSheet(
           contentDescription = "Connect a provider",
           glyph = painterResource(PiIcons.plus),
           tint = PiForeground,
-          target = PiSpace.TouchMin,
+          target = PiSpace.Touch,
           glyphSize = PiGeometry.IconMd,
         )
       },
@@ -272,7 +276,7 @@ internal fun ModelSheet(
           Row(Modifier.fillMaxWidth().padding(top = PiSpace.x2, bottom = PiSpace.Hairline), verticalAlignment = Alignment.CenterVertically) {
             Text(group.providerName, style = PiType.Ui, color = PiSecondary, modifier = Modifier.weight(1f))
             Box(
-              Modifier.heightIn(min = PiSpace.TouchMin)
+              Modifier.heightIn(min = PiSpace.Touch)
                 .semantics { contentDescription = "Choose which ${group.providerName} models stay in this list" }
                 .clickable { onEdit(if (editing) null else group.provider) }
                 .padding(horizontal = PiSpace.x2),
@@ -321,7 +325,7 @@ private fun ModelChoice(option: ChatModelOption, selected: Boolean, onClick: () 
   ) {
     Box(
       Modifier
-        .width(PiSpace.Rail)
+        .width(PiSpace.RailWidth)
         .height(PiGeometry.Rail)
         .background(if (selected) PiAccent else androidx.compose.ui.graphics.Color.Transparent),
     )
@@ -346,7 +350,7 @@ private fun ModelChoice(option: ChatModelOption, selected: Boolean, onClick: () 
 @Composable
 private fun ModelVisibilityRow(option: ChatModelOption, shown: Boolean, onToggle: () -> Unit) {
   Row(
-    Modifier.fillMaxWidth().heightIn(min = PiGeometry.Row)
+    Modifier.fillMaxWidth().heightIn(min = PiSpace.Row)
       .clickable(role = Role.Checkbox, onClickLabel = if (shown) "Hide from picker" else "Show in picker", onClick = onToggle)
       .semantics { stateDescription = if (shown) "Shown in picker" else "Hidden from picker" }
       .padding(vertical = PiSpace.Hairline),
@@ -437,7 +441,7 @@ internal fun ConnectSheet(
       }
       HorizontalDivider(color = PiHairline, modifier = Modifier.padding(vertical = PiSpace.x1))
     }
-    SectionLabel("Providers", top = 4)
+    SectionLabel("Providers", top = PiSpace.x1)
     FlatField(state.connectQuery, onQuery, placeholder = "Search providers")
     if (providerChoices.isEmpty()) {
       Text("The provider catalog is still loading.", color = PiSecondary, style = PiType.Micro)
@@ -445,7 +449,7 @@ internal fun ConnectSheet(
       Text("No provider matches that search.", color = PiSecondary, style = PiType.Micro)
     }
     for (group in groups) {
-      SectionLabel(group.title, top = 12)
+      SectionLabel(group.title, top = PiSpace.x2)
       for (row in group.rows) {
         key(row.provider, row.authType) {
           PopupChoice(row.label + if (row.configured) " · connected" else "", row.configured, enabled = state.signIn == null) {
@@ -456,7 +460,7 @@ internal fun ConnectSheet(
     }
     val stored = authRows.filter { it.configured }
     if (stored.isNotEmpty()) {
-      SectionLabel("Stored sign-ins", top = 16)
+      SectionLabel("Stored sign-ins", top = PiSpace.x3)
       for (row in stored) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
           Column(Modifier.weight(1f)) {
@@ -501,7 +505,7 @@ private fun SignInSteps(
   // A device-code sign-in is two numbered steps and a spinner, as the approved sign-in screen had
   // it — the code is what the user types into the provider's page, so it is the largest text here.
   session.deviceCode?.let { (code, uri) ->
-    SectionLabel("Device code sign-in", top = 10)
+    SectionLabel("Device code sign-in", top = PiSpace.x2)
     Text("1. Open $uri in any browser", color = PiForeground, style = PiType.Meta)
     Text("2. Enter code:  $code", color = PiForeground, style = PiType.BodySmall, fontWeight = FontWeight.Bold)
     session.deviceCodeMinutes?.let {
@@ -617,32 +621,3 @@ internal fun OperationsSheet(
     result?.let { Text(it, color = PiForeground, style = PiType.Micro, modifier = Modifier.padding(top = PiSpace.x1)) }
   }
 }
-
-// ---------------------------------------------------------------------------
-// Shared chrome
-// ---------------------------------------------------------------------------
-
-/** Drawables used by the chrome; kept in one place so a rename cannot half-apply. */
-internal object PiIcons {
-  val logo = R.drawable.pi_logo
-  /** The supplied history artwork: a transparent glyph, used as-is with no tile behind it. */
-  val history = R.drawable.history_icon
-  val chevron = R.drawable.chevron_up
-  val send = R.drawable.send_arrow_circle
-  val stop = R.drawable.stop_circle
-  val plus = R.drawable.plus_icon
-  val settings = R.drawable.settings_icon
-  val close = R.drawable.close_icon
-  val search = R.drawable.search_icon
-  val check = R.drawable.check_icon
-  val back = R.drawable.back_icon
-  val attach = R.drawable.attach_icon
-  val folder = R.drawable.folder_icon
-  val file = R.drawable.file_icon
-  /** A two-by-two grid of teammates, used by the bottom bar. */
-  val team = R.drawable.team_icon
-  /** Three dots: the one door to everything that is not on the surface right now. */
-  val more = R.drawable.more_icon
-}
-
-/** The genuine Pi mark with no wordmark beside it. */

@@ -184,7 +184,7 @@ test('the packaged asset is byte-for-byte what the current source builds', async
     assert.ok(fresh.length > 0, 'the build produced an empty bundle');
     assert.equal(
       digest(fresh),
-      '2086827b47ca5151e7086f9f35dfd336663df8767066929d009358fd3151129c',
+      '03938b9703daf268bef9888668eb42f1e8da53489702af6635aa3a5806449497',
       'the runtime build changed; rebuild app/src/main/assets/native-runtime/runtime.js',
     );
     const shipped = await readFile(SHIPPED_BUNDLE);
@@ -201,8 +201,6 @@ test('the packaged asset is byte-for-byte what the current source builds', async
     assert.equal(shipped.includes('update_self'), true, 'the packaged asset predates bot self-management');
     assert.equal(shipped.includes('create_bot'), true, 'the packaged asset predates agent-created bots');
     assert.equal(shipped.includes('create_skill'), true, 'the packaged asset predates local skill authoring');
-    assert.equal(shipped.includes('marketplace'), true, 'the packaged asset predates the phone marketplace');
-    assert.equal(shipped.includes('pi-marketplace'), true, 'the packaged asset predates marketplace side-loads');
   } finally {
     await rm(scratch, { force: true });
   }

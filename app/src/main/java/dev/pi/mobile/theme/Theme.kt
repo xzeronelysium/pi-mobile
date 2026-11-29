@@ -8,22 +8,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
 
 private val TerminalColorScheme = darkColorScheme(
-  primary = Foreground,
-  onPrimary = Background,
-  secondary = Secondary,
-  onSecondary = Background,
-  tertiary = Secondary,
-  background = Background,
-  onBackground = Foreground,
-  surface = Background,
-  onSurface = Foreground,
-  surfaceVariant = Background,
-  onSurfaceVariant = Secondary,
-  outline = Hairline,
-  outlineVariant = Hairline,
+  primary = PiForeground,
+  onPrimary = PiBackground,
+  secondary = PiSecondary,
+  onSecondary = PiBackground,
+  tertiary = PiSecondary,
+  background = PiBackground,
+  onBackground = PiForeground,
+  surface = PiBackground,
+  onSurface = PiForeground,
+  surfaceVariant = PiBackground,
+  onSurfaceVariant = PiSecondary,
+  outline = PiHairline,
+  outlineVariant = PiHairline,
 )
 
-/** Zero radius so sheets, dialogs, and fields stay square. */
+/** Zero radius so sheets, dialogs and fields stay square. */
 private val FlatCorner = RoundedCornerShape(0.dp)
 private val FlatShapes = Shapes(
   extraSmall = FlatCorner,
@@ -33,14 +33,15 @@ private val FlatShapes = Shapes(
   extraLarge = FlatCorner,
 )
 
+/**
+ * The app's one theme: the terminal scheme, always dark.
+ *
+ * Material widgets inherit the palette and the UI typography; content composables read [PiType]
+ * and the colour tokens directly. There is no light or dynamic variant to select, so this takes
+ * no arguments beyond its content.
+ */
 @Composable
-@Suppress("UNUSED_PARAMETER")
-fun PiAITheme(
-  darkTheme: Boolean = true,
-  dynamicColor: Boolean = false,
-  content: @Composable () -> Unit,
-) {
-  // Always the terminal scheme. Light/dynamic palettes fight the flat TUI.
+fun PiAITheme(content: @Composable () -> Unit) {
   MaterialTheme(
     colorScheme = TerminalColorScheme,
     typography = Typography,

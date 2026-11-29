@@ -1,13 +1,13 @@
 package dev.pi.mobile.backend
 
-import org.json.JSONArray
-import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * Workspace-confined filesystem primitives for Pi Durable's portable `ExecutionEnv`.
@@ -72,12 +72,9 @@ class NativeFileSystem(private val root: File, private val tempRoot: File = root
      * rejected here rather than silently read or written.
      */
     private fun confined(path: String): File {
-        val rootCanonical = root.canonicalFile
-        val target = lexical(path).canonicalFile
-        if (target.path != rootCanonical.path && !target.path.startsWith(rootCanonical.path + File.separator)) {
-            throw NativeFailure("permission_denied", "Path escapes workspace: $path")
-        }
-        return target
+        val target = lexical(path)
+        if (!target.isUnder(root)) throw NativeFailure("permission_denied", "Path escapes workspace: $path")
+        return target.canonicalFile
     }
 
     /** Whether the final path component is a symbolic link, regardless of the root's own path. */
@@ -212,8 +209,9 @@ class NativeFileSystem(private val root: File, private val tempRoot: File = root
             args.has("base64") -> BridgeBase64.decode(args.getString("base64"))
             else -> args.optString("text", "").toByteArray(Charsets.UTF_8)
         }
-        // The WebView bridge rejects messages over 2 MB before they arrive; keep writes
-        // comfortably below that rather than truncating silently.
+        // One write is one bridge message. The bridge itself accepts 16 MB, but a payload that big
+        // stalls the WebView thread, so the file tools cap a single write well below it and say so
+        // instead of truncating silently.
         if (bytes.size > MAX_WRITE_BYTES) {
             throw NativeFailure("not_supported", "Write exceeds ${MAX_WRITE_BYTES} bytes")
         }

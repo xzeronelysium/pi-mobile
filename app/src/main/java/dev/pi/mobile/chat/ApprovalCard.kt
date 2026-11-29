@@ -31,9 +31,7 @@ data class ApprovalRow(
 }
 
 /** The single card on screen. Only one call is ever held at a time: the tool task runs calls in order. */
-data class ApprovalState(val card: ApprovalRow? = null) {
-  val isOpen: Boolean get() = card != null
-}
+data class ApprovalState(val card: ApprovalRow? = null)
 
 /**
  * Pure projection of the `approval.ask` / `approval.settled` frames.

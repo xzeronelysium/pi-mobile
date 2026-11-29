@@ -49,7 +49,6 @@ import { createTeamSurface } from './host/team.mjs';
 import { APPROVAL_EXTENSION_NAME } from './approval.mjs';
 import { createMcpSurface } from './host/mcp.mjs';
 
-import { createMarketplaceSurface } from './host/marketplace.mjs';
 import { createFlowSurface } from './host/flows.mjs';
 import { skillsSection } from './skills.mjs';
 import { autonomySection } from './autonomy.mjs';
@@ -246,7 +245,8 @@ export function createPiNative(bridge, options = {}) {
     bridge,
     context,
     harnessOf,
-    readBots: botSurface.read,
+    // The surfaces take a list of bots, not the stored registry document (`{bots: [...]}`).
+    readBots: async () => (await botSurface.read()).bots,
     manageBots: {
       createBot: config => botSurface.api.createBotRecord(config),
       updateBot: config => botSurface.api.updateBot(config),
@@ -256,22 +256,6 @@ export function createPiNative(bridge, options = {}) {
       call: bridge.call,
       refreshed: () => commandSurface.commands().catch(() => undefined),
     },
-  });
-
-  // Phone-first marketplace: the local catalog (bundled seed + side-loaded workspace files)
-  // and what installing, sharing and importing mean on a phone with no server. Installs reuse the
-  // bot surface (folder, conversation, record) and the MCP store; skill writes re-read the workspace
-  // library so the next turn sees them.
-  const marketplaceSurface = createMarketplaceSurface({
-    bridge,
-    context,
-    requireOpen,
-    workspaceRoot: () => state.workspaceRoot,
-    readBots: botSurface.read,
-    createBot: config => botSurface.api.createBotRecord(config),
-    mcpAdd: config => mcpSurface.mcpAdd(config),
-    refreshCommands: () => commandSurface.commands().catch(() => undefined),
-    refreshMcp: () => mcpSurface.mcpState().catch(() => undefined),
   });
 
   // The team extension: the tools above and one section. Selected by the default (every
@@ -300,7 +284,7 @@ export function createPiNative(bridge, options = {}) {
   // only when blocked. Rendered for bot chats and ordinary sessions alike.
   registry.install(defineExtension({
     name: 'autonomy',
-    sections: [autonomySection({ readBots: botSurface.read })],
+    sections: [autonomySection({ readBots: async () => (await botSurface.read()).bots })],
   }));
 
   // The approval gate: the one seam that sees every tool, whatever installed it. Installed after the
@@ -456,7 +440,6 @@ export function createPiNative(bridge, options = {}) {
     commands: commandSurface.commands,
     ...mcpSurface,
     ...flowSurface.api,
-    ...marketplaceSurface.api,
     close,
   };
 }

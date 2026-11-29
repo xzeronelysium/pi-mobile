@@ -2,16 +2,16 @@ package dev.pi.mobile.backend
 
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
-import org.json.JSONObject
 import java.io.Closeable
 import java.io.File
-import java.security.KeyStore
 import java.security.GeneralSecurityException
+import java.security.KeyStore
 import java.security.Provider
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import org.json.JSONObject
 
 /** Supplies the AES-256 key that seals credentials. Production uses the Android Keystore. */
 fun interface CredentialKeyProvider {

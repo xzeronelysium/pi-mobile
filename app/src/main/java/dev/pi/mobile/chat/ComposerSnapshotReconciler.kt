@@ -1,12 +1,9 @@
 package dev.pi.mobile.chat
 
 /**
- * Reconcile composer text/chips after send settle, error, or steer/follow-up accept.
- * Never wipe text or chips the user added after the snapshot that left the composer.
- *
- * The draft/chip shapes ([ComposerDraft], [PendingAttachment]) are defined locally in
- * ComposerModels.kt — the durable cut removed the CLI attachment subsystem they used to
- * live in; only the fields this reconciler reads are carried here.
+ * Reconcile composer text/chips after a send settles, fails, or is accepted as steer/follow-up.
+ * Never wipe text or chips the user added after the snapshot that left the composer; the shapes
+ * it reconciles ([ComposerDraft], [PendingAttachment]) are the composer's own.
  */
 object ComposerSnapshotReconciler {
   data class Result(

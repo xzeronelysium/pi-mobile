@@ -2,11 +2,14 @@ package dev.pi.mobile
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
+import dev.pi.mobile.chat.BotListReducer
 import dev.pi.mobile.chat.CommandDiscoveryReducer
 import dev.pi.mobile.chat.ExtensionsSheet
 import dev.pi.mobile.chat.McpSheet
+import dev.pi.mobile.chat.McpUiReducer
 import dev.pi.mobile.chat.ModelCatalogReducer
 import dev.pi.mobile.chat.PickerSheet
+import dev.pi.mobile.chat.ResourceCatalogUi
 import dev.pi.mobile.chat.SettingsUiReducer
 import dev.pi.mobile.chat.TemplatesSheet
 
@@ -17,11 +20,11 @@ import dev.pi.mobile.chat.TemplatesSheet
 /** The word on a sheet's back row: the sheet it returns to, not a settings index it never came from. */
 internal fun sheetBackLabel(sheet: PickerSheet): String = when (sheet) {
   PickerSheet.Index -> "Settings"
-  PickerSheet.Workspace -> "Workspace"
+  PickerSheet.Workspace -> "Workspace & resources"
   PickerSheet.Model -> "Model"
   PickerSheet.Effort -> "Thinking effort"
   PickerSheet.Connect -> "Connect"
-  PickerSheet.Operations -> "Images"
+  PickerSheet.Operations -> "Operations"
   PickerSheet.Templates -> "Templates"
   PickerSheet.Extensions -> "Extensions"
   PickerSheet.Mcp -> "MCP"
@@ -36,7 +39,7 @@ internal fun sheetBackLabel(sheet: PickerSheet): String = when (sheet) {
 internal fun MainActivity.SettingsSheetHost() {
   settings.sheet?.let { sheet ->
     val parent = settings.sheetUnder.lastOrNull()
-    val backOne = parent?.let { { settings = SettingsUiReducer.popSheet(settings) } }
+    val backOne: (() -> Unit)? = parent?.let { { settings = SettingsUiReducer.popSheet(settings) } }
     // A new key per sheet gives the modal a fresh sheet state. Without it, returning from a detail
     // reuses the hidden state the back gesture left behind and the parent never shows.
     key(sheet) {
@@ -51,7 +54,7 @@ internal fun MainActivity.SettingsSheetHost() {
       ) {
         when (sheet) {
         PickerSheet.Index -> SettingsIndexSheet(
-          workspaceLabel = workspace?.label ?: "app private",
+          workspaceLabel = workspaceLabel(workspace),
           modelName = selectedModel()?.name ?: settings.selectedModel,
           effort = settings.effort,
           runtimeReady = ready,
@@ -60,7 +63,6 @@ internal fun MainActivity.SettingsSheetHost() {
           },
           onEffort = { settings = SettingsUiReducer.pushSheet(settings, PickerSheet.Effort) },
           onWorkspace = { settings = SettingsUiReducer.pushSheet(settings, PickerSheet.Workspace) },
-          onResources = { settings = SettingsUiReducer.pushSheet(settings, PickerSheet.Workspace) },
           onDismiss = ::dismissSheet,
         )
         PickerSheet.Workspace -> WorkspaceSheet(
@@ -95,7 +97,7 @@ internal fun MainActivity.SettingsSheetHost() {
           onShowAll = { provider -> settings = SettingsUiReducer.showAll(settings, provider) },
           onSelect = { option ->
             val open = if (screen == HomeScreen.Chat) {
-              dev.pi.mobile.chat.BotListReducer.select(bots, sessions.currentId).current
+              BotListReducer.select(bots, sessions.currentId).current
             } else {
               null
             }
@@ -167,19 +169,19 @@ internal fun MainActivity.SettingsSheetHost() {
         // The app-owned commands. Templates insert their prompt and Extensions run here, both
         // under the one query field the sheet itself owns.
         PickerSheet.Templates -> TemplatesSheet(
-          rows = dev.pi.mobile.chat.ResourceCatalogUi.templateRows(
+          rows = ResourceCatalogUi.templateRows(
             CommandDiscoveryReducer.catalog(commands),
             commandQuery,
           ),
           query = commandQuery,
           onQuery = { commandQuery = it },
           onInsert = { row ->
-            draft = dev.pi.mobile.chat.ResourceCatalogUi.templateInsert(row)
+            draft = ResourceCatalogUi.templateInsert(row)
             dismissSheet()
           },
         )
         PickerSheet.Extensions -> ExtensionsSheet(
-          rows = dev.pi.mobile.chat.ResourceCatalogUi.extensionRows(
+          rows = ResourceCatalogUi.extensionRows(
             CommandDiscoveryReducer.catalog(commands),
             commandQuery,
           ),
@@ -197,10 +199,10 @@ internal fun MainActivity.SettingsSheetHost() {
           busy = busy,
           query = commandQuery,
           onQuery = { commandQuery = it },
-          onDraftName = { mcp = dev.pi.mobile.chat.McpUiReducer.setDraftName(mcp, it) },
-          onDraftUrl = { mcp = dev.pi.mobile.chat.McpUiReducer.setDraftUrl(mcp, it) },
+          onDraftName = { mcp = McpUiReducer.setDraftName(mcp, it) },
+          onDraftUrl = { mcp = McpUiReducer.setDraftUrl(mcp, it) },
           onAdd = {
-            val error = dev.pi.mobile.chat.McpUiReducer.addError(mcp)
+            val error = McpUiReducer.addError(mcp)
             if (error != null) noticeDialog = error
             else {
               runtime?.mcpAdd(mcp.draftName.trim(), mcp.draftUrl.trim())

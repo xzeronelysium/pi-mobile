@@ -1,6 +1,5 @@
 package dev.pi.mobile.chat
 
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -8,7 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -16,21 +14,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import dev.pi.mobile.PiAccent
-import dev.pi.mobile.PiBackground
-import dev.pi.mobile.PiForeground
-import dev.pi.mobile.PiHairline
-import dev.pi.mobile.PiSecondary
+import dev.pi.mobile.theme.PiAccent
+import dev.pi.mobile.theme.PiError
+import dev.pi.mobile.theme.PiForeground
 import dev.pi.mobile.theme.PiLabel
+import dev.pi.mobile.theme.PiDialog
 import dev.pi.mobile.theme.PiRule
+import dev.pi.mobile.theme.PiSecondary
 import dev.pi.mobile.theme.PiSpace
 import dev.pi.mobile.theme.PiType
 
-/** One bot: initial, name, what it does, and the two words that change it. */
 /**
  * Create or edit one bot.
  *
@@ -46,21 +40,15 @@ internal fun BotDialog(
   onName: (String) -> Unit,
   onRole: (String) -> Unit,
   onInstructions: (String) -> Unit,
-  onApproval: (String) -> Unit,
+  onApproval: (ApprovalMode) -> Unit,
   onChiefOfStaff: (Boolean) -> Unit = {},
   onSave: () -> Unit,
   onDismiss: () -> Unit,
 ) {
   val draft = state.draft ?: return
-  AlertDialog(
+  PiDialog(
     onDismissRequest = onDismiss,
-    shape = RectangleShape,
-    containerColor = PiBackground,
-    tonalElevation = 0.dp,
-    modifier = Modifier.border(PiSpace.Hairline, PiHairline),
-    titleContentColor = PiForeground,
-    textContentColor = PiSecondary,
-    title = { Text(BotDialogReducer.title(state), fontWeight = FontWeight.Normal) },
+    title = BotDialogReducer.title(state),
     text = {
       Column(verticalArrangement = Arrangement.spacedBy(PiSpace.x2)) {
         BotField("Name", draft.name, singleLine = true, onValueChange = onName)
@@ -71,13 +59,13 @@ internal fun BotDialog(
         Row(verticalAlignment = Alignment.CenterVertically) {
           // The runtime's ladder, in the words the card uses: ask about everything that is not a read,
           // hand over reads and edits, or let it run as it always has.
-          for (mode in listOf("ask" to "Ask first", "auto" to "Edits, not shell", "full" to "Full access")) {
+          for (mode in ApprovalMode.entries) {
             Text(
-              mode.second,
+              mode.label,
               style = PiType.UiSmall,
-              color = if (draft.approvalMode == mode.first) PiAccent else PiSecondary,
+              color = if (draft.approvalMode == mode) PiAccent else PiSecondary,
               modifier = Modifier
-                .clickable { onApproval(mode.first) }
+                .clickable { onApproval(mode) }
                 .padding(end = PiSpace.x4, top = PiSpace.x1, bottom = PiSpace.x1),
             )
           }
@@ -150,18 +138,12 @@ internal fun ApprovalDialog(
   onAlways: () -> Unit,
   onDeny: () -> Unit,
 ) {
-  AlertDialog(
+  PiDialog(
     onDismissRequest = { /* A dismissal is not an answer: the gate times out into a refusal. */ },
-    shape = RectangleShape,
-    containerColor = PiBackground,
-    tonalElevation = 0.dp,
-    modifier = Modifier.border(PiSpace.Hairline, PiHairline),
-    titleContentColor = PiForeground,
-    textContentColor = PiSecondary,
-    title = { Text(card.title, fontWeight = FontWeight.Normal) },
+    title = card.title,
     text = {
       Column(verticalArrangement = Arrangement.spacedBy(PiSpace.x2)) {
-        StatusTag("PAUSED", dev.pi.mobile.PiError)
+        StatusTag("PAUSED", PiError)
         PiLabel("APPROVAL", color = PiSecondary)
         Text(card.body, style = PiType.BodySmall, color = PiForeground)
         Text(
@@ -176,7 +158,7 @@ internal fun ApprovalDialog(
     },
     dismissButton = {
       Row {
-        TextButton(onClick = onDeny) { Text("Deny", color = dev.pi.mobile.PiError) }
+        TextButton(onClick = onDeny) { Text("Deny", color = PiError) }
         TextButton(onClick = onAlways) { Text("Always allow", color = PiAccent) }
       }
     },
@@ -199,18 +181,12 @@ internal fun HumanAskDialog(
   onDecline: () -> Unit,
 ) {
   val card = state.card ?: return
-  AlertDialog(
+  PiDialog(
     onDismissRequest = { /* A dismissal is a declined answer, not a dropped one; the button says so. */ },
-    shape = RectangleShape,
-    containerColor = PiBackground,
-    tonalElevation = 0.dp,
-    modifier = Modifier.border(PiSpace.Hairline, PiHairline),
-    titleContentColor = PiForeground,
-    textContentColor = PiSecondary,
-    title = { Text(HumanAskReducer.title(state), fontWeight = FontWeight.Normal) },
+    title = HumanAskReducer.title(state),
     text = {
       Column(verticalArrangement = Arrangement.spacedBy(PiSpace.x2)) {
-        StatusTag("PAUSED", dev.pi.mobile.PiError)
+        StatusTag("PAUSED", PiError)
         PiLabel(if (card.botName.isBlank()) "QUESTION" else "QUESTION FROM ${card.botName.uppercase()}", color = PiSecondary)
         if (card.question.isNotBlank()) {
           Text(card.question, style = PiType.BodySmall, color = PiForeground)
@@ -249,7 +225,7 @@ internal fun HumanAskDialog(
       }
     },
     dismissButton = {
-      TextButton(onClick = onDecline) { Text("Dismiss", color = dev.pi.mobile.PiError) }
+      TextButton(onClick = onDecline) { Text("Dismiss", color = PiError) }
     },
   )
 }

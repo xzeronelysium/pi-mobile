@@ -30,21 +30,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
-import dev.pi.mobile.PiAccent
-import dev.pi.mobile.PiBackground
-import dev.pi.mobile.PiError
-import dev.pi.mobile.PiForeground
-import dev.pi.mobile.PiHairline
+import dev.pi.mobile.AppVersion
 import dev.pi.mobile.PiIcons
-import dev.pi.mobile.PiMuted
-import dev.pi.mobile.PiSecondary
-import dev.pi.mobile.PiSurface
+import dev.pi.mobile.theme.PiAccent
+import dev.pi.mobile.theme.PiBackground
+import dev.pi.mobile.theme.PiError
+import dev.pi.mobile.theme.PiForeground
 import dev.pi.mobile.theme.PiGeometry
+import dev.pi.mobile.theme.PiHairline
+import dev.pi.mobile.theme.PiMuted
 import dev.pi.mobile.theme.PiRule
+import dev.pi.mobile.theme.PiSecondary
 import dev.pi.mobile.theme.PiSpace
+import dev.pi.mobile.theme.PiSurface
 import dev.pi.mobile.theme.PiType
 
 /**
@@ -68,8 +70,6 @@ internal fun BotsHome(
   onOpenModels: () -> Unit,
   /** The bottom bar's Chat tab: resume the open conversation without a second tap. */
   onOpenChat: () -> Unit,
-  /** Open the phone-first marketplace: installable teammates, skills and extensions. */
-  onOpenMarketplace: () -> Unit,
   /** The bottom bar's Settings tab. */
   onOpenSettings: () -> Unit,
   /** Restore an archived teammate from MORE. */
@@ -128,10 +128,6 @@ internal fun BotsHome(
           onNewBot()
           moreOpen = false
         },
-        ChatAction("Marketplace", "Teammates, skills and extensions to install", PiIcons.folder) {
-          onOpenMarketplace()
-          moreOpen = false
-        },
         ChatAction("Model", "What new bots answer with", PiIcons.settings) {
           onOpenModels()
           moreOpen = false
@@ -145,6 +141,7 @@ internal fun BotsHome(
         headline = summary,
         state = if (ready) "READY" else "STARTING",
         workspace = workspaceLabel,
+        version = AppVersion.of(LocalContext.current),
       ),
       hiddenActions = hiddenBotActions(hidden, onRestore) { moreOpen = false },
       onDismiss = { moreOpen = false },
@@ -161,7 +158,7 @@ private fun HomeMasthead(status: Color?) {
   Box(
     Modifier
       .fillMaxWidth()
-      .heightIn(min = PiGeometry.Masthead)
+      .heightIn(min = PiSpace.Masthead)
       .padding(
         top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + PiSpace.x6,
         bottom = PiSpace.x4,
@@ -174,7 +171,7 @@ private fun HomeMasthead(status: Color?) {
 
 /**
  * One contact. The avatar is the name's initials — never a fetched image — and the live state is a
- * dot before the name, the same sentence the drawer's roster speaks. The job stays the quiet line.
+ * dot before the name, the same sentence the chat's switcher speaks. The job stays the quiet line.
  */
 @Composable
 private fun ContactRow(row: BotRow, onOpen: () -> Unit) {
@@ -186,7 +183,7 @@ private fun ContactRow(row: BotRow, onOpen: () -> Unit) {
   Row(
     Modifier
       .fillMaxWidth()
-      .heightIn(min = PiGeometry.Row + PiSpace.x3)
+      .heightIn(min = PiSpace.Row + PiSpace.x3)
       .clickable(role = Role.Button) { onOpen() }
       .padding(horizontal = PiSpace.Screen),
     verticalAlignment = Alignment.CenterVertically,

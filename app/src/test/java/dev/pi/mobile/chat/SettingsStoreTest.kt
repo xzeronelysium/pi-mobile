@@ -20,7 +20,7 @@ class SettingsStoreTest {
     var disk: Map<String, String> = emptyMap()
     val store = SettingsStore({ disk }, { disk = it })
     val chosen = SettingsUiState(selectedProvider = "openai", selectedModel = "gpt", effort = "High",
-      hiddenByProvider = mapOf("openai" to setOf("old")), apiKeyDraft = "secret", modelQuery = "query", menuOpen = true)
+      hiddenByProvider = mapOf("openai" to setOf("old")), apiKeyDraft = "secret", modelQuery = "query")
     store.record(chosen)
     val restored = SettingsStore({ disk }, { disk = it }).restore()
     assertEquals("openai", restored.selectedProvider)
@@ -29,7 +29,6 @@ class SettingsStoreTest {
     assertEquals(chosen.hiddenByProvider, restored.hiddenByProvider)
     assertEquals("", restored.apiKeyDraft)
     assertEquals("", restored.modelQuery)
-    assertFalse(restored.menuOpen)
     assertFalse(disk.values.contains("secret"))
   }
 }

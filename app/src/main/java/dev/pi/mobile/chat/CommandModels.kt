@@ -41,9 +41,8 @@ data class CommandCatalog(
   val loading: Boolean = false,
   val notice: String? = null,
 ) {
+  /** The prompt expansions the composer offers; the catalog filter owns templates and extensions. */
   val skills: List<CommandRow> get() = rows.filter { it.kind == CommandKind.Skill }
-  val templates: List<CommandRow> get() = rows.filter { it.kind == CommandKind.Template }
-  val extensions: List<CommandRow> get() = rows.filter { it.kind == CommandKind.Extension }
 }
 
 /**

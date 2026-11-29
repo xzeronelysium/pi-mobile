@@ -32,20 +32,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
-import dev.pi.mobile.PiAccent
-import dev.pi.mobile.PiBackground
-import dev.pi.mobile.PiError
-import dev.pi.mobile.PiForeground
-import dev.pi.mobile.PiHairline
+import dev.pi.mobile.AppVersion
 import dev.pi.mobile.PiIcons
-import dev.pi.mobile.PiSecondary
-import dev.pi.mobile.PiSurface
+import dev.pi.mobile.theme.PiAccent
+import dev.pi.mobile.theme.PiBackground
+import dev.pi.mobile.theme.PiError
+import dev.pi.mobile.theme.PiForeground
 import dev.pi.mobile.theme.PiGeometry
+import dev.pi.mobile.theme.PiHairline
 import dev.pi.mobile.theme.PiLabel
 import dev.pi.mobile.theme.PiRule
+import dev.pi.mobile.theme.PiSecondary
 import dev.pi.mobile.theme.PiSpace
+import dev.pi.mobile.theme.PiSurface
 import dev.pi.mobile.theme.PiType
 
 /**
@@ -89,11 +91,11 @@ internal fun BotChatScreen(
   onBack: () -> Unit,
   onEdit: (BotRow) -> Unit,
   onHide: (BotRow) -> Unit,
-  onNewBot: () -> Unit = {},
-  onRestore: (BotRow) -> Unit = {},
-  onSwitchBot: (BotRow) -> Unit = {},
+  onNewBot: () -> Unit,
+  onRestore: (BotRow) -> Unit,
+  onSwitchBot: (BotRow) -> Unit,
   onModel: () -> Unit,
-  onApproval: (BotRow, String) -> Unit,
+  onApproval: (BotRow, ApprovalMode) -> Unit,
   onApprove: (Boolean) -> Unit,
   onDeny: () -> Unit,
   onAnswerHuman: (String?) -> Unit,
@@ -106,7 +108,6 @@ internal fun BotChatScreen(
   onCompactInstructions: (String) -> Unit,
   onCompact: () -> Unit,
   onResetContext: () -> Unit,
-  onShare: (BotRow) -> Unit = {},
 ) {
   var panel by remember(bot?.id) { mutableStateOf(false) }
   var teamOpen by remember { mutableStateOf(false) }
@@ -135,8 +136,6 @@ internal fun BotChatScreen(
     Column(Modifier.fillMaxSize()) {
       ChatHeader(
         title = name,
-        // The bottom bar owns navigation: this header is identity, not another way out.
-        onHome = null,
         subtitle = subtitle.takeIf { it.isNotBlank() },
         subtitleColor = when {
           bot?.isWaiting == true -> PiError
@@ -315,10 +314,6 @@ internal fun BotChatScreen(
             onEdit(bot)
             moreOpen = false
           })
-          add(ChatAction("Share as template", "A file others can install", PiIcons.file) {
-            onShare(bot)
-            moreOpen = false
-          })
           add(ChatAction("Hide from team", "Keeps the chat and its folder", PiIcons.close) {
             onHide(bot)
             moreOpen = false
@@ -336,6 +331,7 @@ internal fun BotChatScreen(
           else -> "STARTING"
         },
         workspace = workspaceLabel,
+        version = AppVersion.of(LocalContext.current),
       ),
       hiddenActions = hiddenBotActions(hidden, onRestore) { moreOpen = false },
       onDismiss = { moreOpen = false },
@@ -368,7 +364,7 @@ private fun MinimalAction(text: String, onClick: () -> Unit) {
   Row(
     Modifier
       .fillMaxWidth()
-      .heightIn(min = PiGeometry.Row)
+      .heightIn(min = PiSpace.Row)
       .clickable(onClick = onClick)
       .padding(horizontal = PiSpace.Screen),
     verticalAlignment = Alignment.CenterVertically,
@@ -452,19 +448,7 @@ private fun BotSwitcherPanel(
       .navigationBarsPadding()
       .verticalScroll(rememberScrollState()),
   ) {
-    Row(
-      Modifier.fillMaxWidth().heightIn(min = PiSpace.Header).padding(horizontal = PiSpace.Screen),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      Text(
-        "chat",
-        style = PiType.UiSmall,
-        color = PiAccent,
-        modifier = Modifier.clickable(onClick = onClose).padding(top = PiSpace.x2, bottom = PiSpace.x2, end = PiSpace.x3),
-      )
-      Text("Team", style = PiType.Ui, color = PiForeground)
-    }
-    PiRule()
+    PanelHeader(title = "Team", onClose = onClose)
     PiLabel(
       "SWITCH · ${rows.size}",
       color = PiSecondary,
@@ -489,18 +473,38 @@ private fun BotSwitcherPanel(
   }
 }
 
+/** The back row both full-screen panels share: the word "chat" returns to the conversation. */
+@Composable
+private fun PanelHeader(title: String, onClose: () -> Unit) {
+  Row(
+    Modifier.fillMaxWidth().heightIn(min = PiSpace.Header).padding(horizontal = PiSpace.Screen),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Text(
+      "chat",
+      style = PiType.UiSmall,
+      color = PiAccent,
+      modifier = Modifier
+        .clickable(onClick = onClose)
+        .padding(top = PiSpace.x2, bottom = PiSpace.x2, end = PiSpace.x3),
+    )
+    Text(title, style = PiType.Ui, color = PiForeground, maxLines = 1, overflow = TextOverflow.Ellipsis)
+  }
+  PiRule()
+}
+
 @Composable
 private fun SwitcherRow(row: BotRow, current: Boolean, onClick: () -> Unit) {
   Row(
     Modifier
       .fillMaxWidth()
-      .heightIn(min = PiGeometry.Row)
+      .heightIn(min = PiSpace.Row)
       .clickable(onClick = onClick)
       .padding(horizontal = PiSpace.Screen),
     verticalAlignment = Alignment.CenterVertically,
   ) {
     if (current) {
-      Box(Modifier.width(PiSpace.Rail).height(PiGeometry.Rail).background(PiAccent))
+      Box(Modifier.width(PiSpace.RailWidth).height(PiGeometry.Rail).background(PiAccent))
       Spacer(Modifier.width(PiSpace.x2))
     }
     Box(
@@ -541,7 +545,7 @@ private fun BotPanel(
   onHide: () -> Unit,
   onSwitch: () -> Unit,
   onModel: () -> Unit,
-  onApproval: (String) -> Unit,
+  onApproval: (ApprovalMode) -> Unit,
 ) {
   Column(
     Modifier
@@ -552,19 +556,7 @@ private fun BotPanel(
       .navigationBarsPadding()
       .verticalScroll(rememberScrollState()),
   ) {
-    Row(
-      Modifier.fillMaxWidth().heightIn(min = PiSpace.Header).padding(horizontal = PiSpace.Screen),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      Text(
-        "chat",
-        style = PiType.UiSmall,
-        color = PiAccent,
-        modifier = Modifier.clickable(onClick = onClose).padding(top = PiSpace.x2, bottom = PiSpace.x2, end = PiSpace.x3),
-      )
-      Text(bot.name, style = PiType.Ui, color = PiForeground, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-    PiRule()
+    PanelHeader(title = bot.name, onClose = onClose)
     Column(Modifier.padding(horizontal = PiSpace.Screen, vertical = PiSpace.x4)) {
       Text(bot.role.ifBlank { "No job yet." }, style = PiType.BodySmall, color = PiForeground)
       if (bot.instructions.isNotBlank()) {
@@ -586,10 +578,10 @@ private fun BotPanel(
       color = PiSecondary,
       modifier = Modifier.padding(start = PiSpace.Screen, top = PiSpace.x4, bottom = PiSpace.x1),
     )
-    for (mode in listOf("ask", "auto", "full")) {
+    for (mode in ApprovalMode.entries) {
       val selected = bot.approvalMode == mode
       PanelRow(
-        title = BotListReducer.approvalLabel(mode),
+        title = mode.label,
         trailing = if (selected) "on" else "",
         accent = selected,
         onClick = { onApproval(mode) },
@@ -619,7 +611,7 @@ private fun PanelRow(
   Row(
     Modifier
       .fillMaxWidth()
-      .heightIn(min = PiGeometry.Row)
+      .heightIn(min = PiSpace.Row)
       .clickable(onClick = onClick)
       .padding(horizontal = PiSpace.Screen),
     verticalAlignment = Alignment.CenterVertically,

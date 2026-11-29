@@ -13,10 +13,3 @@
 # The bridge holder itself is referenced from Kotlin, but keep it whole so a future @JavascriptInterface
 # member cannot be stripped by an inlining pass.
 -keep class dev.pi.mobile.backend.NativeRuntimeHost$Bridge { *; }
-
-# NativeShell probes these two methods reflectively, because they only exist from API 26 while the
-# app supports API 24. Reflection by string is invisible to R8, so pin them.
--keepclassmembers class java.lang.Process {
-    public int pid();
-    public boolean destroyForcibly();
-}

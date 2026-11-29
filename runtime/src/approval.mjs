@@ -209,8 +209,24 @@ export function newRequestId(sequence, now = Date.now()) {
   return `ap_${Math.floor(now).toString(36)}_${sequence}`;
 }
 
+/**
+ * A conversation id as a number, or undefined when it is not one.
+ *
+ * Ids cross a JSON bridge and a storage layer that disagree about their type — the roster holds
+ * integers, while a task's `conversationId` can arrive as the same number in a string. One
+ * normaliser here keeps every consumer (`team`, `memory`, `autonomy`, the approval gate) agreeing
+ * about whose conversation it is looking at.
+ */
+function conversationNumber(value) {
+  const id = typeof value === 'number' ? value : Number(value);
+  return Number.isInteger(id) ? id : undefined;
+}
+
 /** The bot a conversation belongs to, or undefined for an ordinary session (which runs at `full`). */
 export function botForConversation(bots, conversationId) {
-  const rows = Array.isArray(bots) ? bots : [];
-  return rows.find(bot => Number.isInteger(bot.threadId) && bot.threadId === conversationId);
+  const id = conversationNumber(conversationId);
+  if (id === undefined) return undefined;
+  // Either shape: a caller may hand the list, or the registry document it ships in.
+  const rows = Array.isArray(bots) ? bots : Array.isArray(bots?.bots) ? bots.bots : [];
+  return rows.find(bot => conversationNumber(bot.threadId) === id);
 }

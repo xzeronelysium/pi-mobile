@@ -14,8 +14,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imeAnimationSource
 import androidx.compose.foundation.layout.imeAnimationTarget
 import androidx.compose.foundation.layout.isImeVisible
@@ -36,24 +36,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.pi.mobile.FoldChevron
 import dev.pi.mobile.PiIcons
-import dev.pi.mobile.PiAccent
-import dev.pi.mobile.PiError
-import dev.pi.mobile.PiForeground
-import dev.pi.mobile.PiSecondary
-import dev.pi.mobile.PiSurface
-import dev.pi.mobile.PiMuted
+import dev.pi.mobile.theme.PiAccent
+import dev.pi.mobile.theme.PiError
+import dev.pi.mobile.theme.PiForeground
 import dev.pi.mobile.theme.PiGeometry
 import dev.pi.mobile.theme.PiIconButton
 import dev.pi.mobile.theme.PiLabel
+import dev.pi.mobile.theme.PiMuted
 import dev.pi.mobile.theme.PiRule
+import dev.pi.mobile.theme.PiSecondary
 import dev.pi.mobile.theme.PiSpace
+import dev.pi.mobile.theme.PiSurface
 import dev.pi.mobile.theme.PiType
 import kotlinx.coroutines.flow.distinctUntilChanged
 
@@ -66,6 +66,12 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  * for a row's one-line form, [UserMessagePresenter] for the user bubble, [TranscriptFoldReducer] for
  * which runs are open — so the drawing code carries no rules of its own.
  */
+
+/** How close to the end the reader must be for a new row to scroll them along. */
+private const val NEAR_BOTTOM_THRESHOLD_PX = 48
+
+/** The composer's bottom reserve before it has been measured (its own height plus air). */
+private val BOTTOM_PAD_FALLBACK = 140.dp
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -114,7 +120,7 @@ internal fun Transcript(
           TranscriptScrollMath.VisibleItem(index = it.index, offset = it.offset, size = it.size)
         },
         viewportEndOffset = info.viewportEndOffset,
-        thresholdPx = 48,
+        thresholdPx = NEAR_BOTTOM_THRESHOLD_PX,
       )
       Triple(near, autoScrollInFlight, imeAnimating)
     }.distinctUntilChanged().collect { (nearBottom, inFlight, imeMotion) ->
@@ -145,7 +151,7 @@ internal fun Transcript(
           TranscriptScrollMath.VisibleItem(index = it.index, offset = it.offset, size = it.size)
         },
         viewportEndOffset = info.viewportEndOffset,
-        thresholdPx = 48,
+        thresholdPx = NEAR_BOTTOM_THRESHOLD_PX,
       )
     } else {
       true // irrelevant when not settling
@@ -206,7 +212,7 @@ internal fun Transcript(
       start = PiSpace.Screen,
       end = PiSpace.Screen,
       top = PiSpace.x2,
-      bottom = if (listBottomPadDp > 0.dp) listBottomPadDp else 140.dp,
+      bottom = if (listBottomPadDp > 0.dp) listBottomPadDp else BOTTOM_PAD_FALLBACK,
     ),
     verticalArrangement = Arrangement.spacedBy(PiSpace.x6),
   ) {
@@ -279,7 +285,7 @@ internal fun WorkGroup(
     Row(
       Modifier
         .fillMaxWidth()
-        .heightIn(min = PiSpace.TouchMin)
+        .heightIn(min = PiSpace.Touch)
         .clickable(onClick = onToggle)
         .padding(end = PiSpace.x1),
       verticalAlignment = Alignment.CenterVertically,
@@ -290,11 +296,7 @@ internal fun WorkGroup(
       Text(
         label,
         style = PiType.Meta,
-        color = when {
-          failed -> PiError
-          running -> PiAccent
-          else -> PiAccent
-        },
+        color = if (failed) PiError else PiAccent,
       )
       if (failed) {
         Text(" · error", style = PiType.Meta, color = PiError)
@@ -357,7 +359,7 @@ internal fun UserMessageBubble(
         .height(IntrinsicSize.Min)
         .background(PiSurface),
     ) {
-      Box(Modifier.width(PiSpace.Rail).fillMaxHeight().background(PiAccent))
+      Box(Modifier.width(PiSpace.RailWidth).fillMaxHeight().background(PiAccent))
       Column(
         Modifier
           .weight(1f)
@@ -405,7 +407,7 @@ internal fun TranscriptFileCard(file: AttachedFileRef, onOpen: () -> Unit) {
   Row(
     Modifier
       .fillMaxWidth()
-      .heightIn(min = PiSpace.TouchMin)
+      .heightIn(min = PiSpace.Touch)
       .then(if (file.path != null) Modifier.clickable(onClick = onOpen) else Modifier)
       .padding(vertical = PiSpace.x1),
     verticalAlignment = Alignment.CenterVertically,
@@ -449,7 +451,7 @@ internal fun ToolCard(tool: ChatEntry.Tool, onToggle: () -> Unit) {
     Row(
       Modifier
         .fillMaxWidth()
-        .heightIn(min = PiSpace.TouchMin)
+        .heightIn(min = PiSpace.Touch)
         .clickable(onClick = onToggle)
         .padding(end = PiSpace.x1),
       verticalAlignment = Alignment.CenterVertically,
@@ -512,7 +514,7 @@ internal fun AttachmentChip(att: PendingAttachment, onRemove: () -> Unit) {
       contentDescription = "Remove ${att.displayName}",
       glyph = painterResource(PiIcons.close),
       tint = PiSecondary,
-      target = PiSpace.TouchMin,
+      target = PiSpace.Touch,
       glyphSize = PiGeometry.IconSm,
     )
   }
@@ -527,7 +529,7 @@ internal fun AttachControl(enabled: Boolean, onAttach: () -> Unit) {
     glyph = painterResource(PiIcons.attach),
     enabled = enabled,
     tint = PiSecondary,
-    target = PiSpace.TouchMin,
+    target = PiSpace.Touch,
     glyphSize = PiGeometry.Icon,
   )
 }

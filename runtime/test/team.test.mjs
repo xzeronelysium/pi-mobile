@@ -75,6 +75,20 @@ test('the team section renders a bot its identity, its notes and its teammates â
   assert.equal(await section.render({ conversationId: 999 }, BACKGROUND_CONTEXT), undefined);
 });
 
+test('a registry document is as good as a list: a bot still knows who it is', async () => {
+  // `readBots` is wired to the bot surface, which reads the stored registry document. Handing that
+  // document straight to the section used to read as "no bots", which silently stripped every bot
+  // of its identity and its teammate tools.
+  const section = teamSection({
+    readBots: async () => ({ bots: BOTS }),
+    readNotes: async () => '',
+  });
+  const mine = await section.render({ conversationId: 11 }, BACKGROUND_CONTEXT);
+  assert.equal(typeof mine, 'string');
+  assert.equal(mine.includes('You are Nova.'), true);
+  assert.equal(mine.includes('Echo â€” inbox'), true);
+});
+
 test('statuses come from the task list: working while a turn runs, waiting while a card holds one', async () => {
   const harness = {
     inspect: async () => ({ tasks: [{ record: { conversationId: 7 } }], submissions: [] }),

@@ -1,28 +1,28 @@
 package dev.pi.mobile.theme
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-private val Flat = RoundedCornerShape(0.dp)
-
 /**
- * A control, not a glyph. The visible mark is [glyphSize]; the target is [PiSpace.Touch] by default.
- * A filled control uses [background] and flips its tint to [Background] so it reads as one object.
+ * A control, not a glyph. The visible mark is [glyphSize]; the target is [target].
  */
 @Composable
 fun PiIconButton(
@@ -31,22 +31,20 @@ fun PiIconButton(
   glyph: Painter,
   modifier: Modifier = Modifier,
   enabled: Boolean = true,
-  tint: Color = Secondary,
-  background: Color? = null,
+  tint: Color = PiSecondary,
   target: Dp = PiSpace.Touch,
-  glyphSize: Dp = 18.dp,
+  glyphSize: Dp = PiGeometry.Icon,
 ) {
   Box(
     modifier
       .size(target)
-      .then(if (background != null) Modifier.background(background, Flat) else Modifier)
       .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
     contentAlignment = Alignment.Center,
   ) {
     Icon(
       painter = glyph,
       contentDescription = contentDescription,
-      tint = if (enabled) (if (background != null) Background else tint) else Muted,
+      tint = if (enabled) tint else PiMuted,
       modifier = Modifier.size(glyphSize),
     )
   }
@@ -54,13 +52,43 @@ fun PiIconButton(
 
 /** A 1 dp rule; the only boundary a surface draws. */
 @Composable
-fun PiRule(modifier: Modifier = Modifier, color: Color = Hairline) {
-  Box(modifier.fillMaxWidth().height(PiSpace.Hairline).background(color))
+fun PiRule(modifier: Modifier = Modifier) {
+  Box(modifier.fillMaxWidth().height(PiSpace.Hairline).background(PiHairline))
 }
 
-/** An uppercase micro-label. The only place 10 sp is allowed. */
+/**
+ * The app's one dialog: square, flat, hairline-bordered, no elevation.
+ *
+ * Callers supply the title, the body and the buttons; the chrome — the shape, the plane, the
+ * title's weight, the border — is decided here so five dialogs cannot drift into five designs.
+ */
 @Composable
-fun PiLabel(text: String, modifier: Modifier = Modifier, color: Color = Muted) {
+fun PiDialog(
+  onDismissRequest: () -> Unit,
+  title: String,
+  modifier: Modifier = Modifier,
+  confirmButton: @Composable () -> Unit = {},
+  dismissButton: (@Composable () -> Unit)? = null,
+  text: @Composable () -> Unit,
+) {
+  AlertDialog(
+    onDismissRequest = onDismissRequest,
+    shape = RectangleShape,
+    containerColor = PiBackground,
+    tonalElevation = 0.dp,
+    modifier = modifier.border(PiSpace.Hairline, PiHairline),
+    titleContentColor = PiForeground,
+    textContentColor = PiSecondary,
+    title = { Text(title, fontWeight = FontWeight.Normal) },
+    text = text,
+    confirmButton = confirmButton,
+    dismissButton = dismissButton,
+  )
+}
+
+/** An uppercase micro-label: the smallest text in the chrome, and never a sentence. */
+@Composable
+fun PiLabel(text: String, modifier: Modifier = Modifier, color: Color = PiMuted) {
   Text(
     text = text.uppercase(),
     style = PiType.Label,

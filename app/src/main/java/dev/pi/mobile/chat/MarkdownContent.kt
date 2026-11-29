@@ -64,26 +64,20 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.pi.mobile.theme.Accent
-import dev.pi.mobile.theme.CodeSurface
-import dev.pi.mobile.theme.Error
-import dev.pi.mobile.theme.Foreground
-import dev.pi.mobile.theme.Hairline
 import dev.pi.mobile.theme.Mono
-import dev.pi.mobile.theme.Muted
+import dev.pi.mobile.theme.PiAccent
+import dev.pi.mobile.theme.PiCodeSurface
+import dev.pi.mobile.theme.PiError
+import dev.pi.mobile.theme.PiForeground
+import dev.pi.mobile.theme.PiHairline
+import dev.pi.mobile.theme.PiMuted
+import dev.pi.mobile.theme.PiSecondary
 import dev.pi.mobile.theme.PiType
 import dev.pi.mobile.theme.Sans
-import dev.pi.mobile.theme.Secondary
 import kotlinx.coroutines.delay
 
-// The transcript's ink is the same ink as the chrome. No local greys: #737373 failed AA and made
-// metadata the loudest thing on the page.
-private val MdForeground = Foreground
-private val MdSecondary = Secondary
-private val MdMuted = Muted
-private val MdDivider = Hairline
-private val MdLink = Accent
-private val MdCode = CodeSurface
+// The transcript's ink is the chrome's ink; no local greys. #737373 failed AA and made metadata
+// the loudest thing on the page.
 
 private const val COLLAPSED_CODE_LINES = 24
 private val TableColumnGap = 12.dp
@@ -119,6 +113,8 @@ private fun MarkdownBlocks(
 private fun MarkdownBlock(block: MdBlock, muted: Boolean, compact: Boolean, depth: Int) {
   when (block) {
     is MdBlock.Heading -> {
+      // Markdown has its own scale: a heading inside prose is not a chrome role, so it is sized
+      // here (four steps, with their own leading) rather than borrowed from PiType.
       val size = when (block.level) {
         1 -> 20.sp
         2 -> 17.sp
@@ -133,7 +129,7 @@ private fun MarkdownBlock(block: MdBlock, muted: Boolean, compact: Boolean, dept
       }
       MarkdownInlineText(
         block.inlines,
-        color = if (muted) MdSecondary else MdForeground,
+        color = if (muted) PiSecondary else PiForeground,
         fontSize = size,
         lineHeight = line,
         fontWeight = FontWeight.SemiBold,
@@ -145,7 +141,7 @@ private fun MarkdownBlock(block: MdBlock, muted: Boolean, compact: Boolean, dept
     }
     is MdBlock.Paragraph -> MarkdownInlineText(
       block.inlines,
-      color = if (muted) MdSecondary else MdForeground,
+      color = if (muted) PiSecondary else PiForeground,
       fontSize = if (muted) PiType.BodySmall.fontSize else PiType.Body.fontSize,
       lineHeight = if (muted) PiType.BodySmall.lineHeight else PiType.Body.lineHeight,
       fontStyle = if (muted) FontStyle.Italic else null,
@@ -154,7 +150,7 @@ private fun MarkdownBlock(block: MdBlock, muted: Boolean, compact: Boolean, dept
       Modifier
         .fillMaxWidth()
         .drawBehind {
-          drawRect(color = MdDivider, topLeft = Offset.Zero, size = Size(2.dp.toPx(), size.height))
+          drawRect(color = PiHairline, topLeft = Offset.Zero, size = Size(2.dp.toPx(), size.height))
         },
     ) {
       Box(Modifier.padding(start = 12.dp)) {
@@ -165,7 +161,7 @@ private fun MarkdownBlock(block: MdBlock, muted: Boolean, compact: Boolean, dept
     is MdBlock.CodeFence -> MarkdownCodeBlock(block)
     is MdBlock.Table -> MarkdownTable(block, muted)
     is MdBlock.ThematicBreak -> HorizontalDivider(
-      color = MdDivider,
+      color = PiHairline,
       modifier = Modifier.padding(vertical = 4.dp),
     )
   }
@@ -197,7 +193,7 @@ private fun MarkdownList(block: MdBlock.ListBlock, muted: Boolean, depth: Int) {
             item.task != null -> TaskCheckbox(done = item.task == MdTask.DONE)
             block.ordered -> Text(
               "${block.start + index}.",
-              color = MdSecondary,
+              color = PiSecondary,
               fontSize = PiType.Body.fontSize,
               lineHeight = PiType.Body.lineHeight,
               fontFamily = Mono,
@@ -206,7 +202,7 @@ private fun MarkdownList(block: MdBlock.ListBlock, muted: Boolean, depth: Int) {
             )
             else -> Text(
               bulletFor(depth),
-              color = MdSecondary,
+              color = PiSecondary,
               fontSize = PiType.Body.fontSize,
               lineHeight = PiType.Body.lineHeight,
               fontFamily = Mono,
@@ -242,13 +238,13 @@ private fun TaskCheckbox(done: Boolean) {
         role = Role.Checkbox
         toggleableState = if (done) ToggleableState.On else ToggleableState.Off
       }
-      .border(1.dp, if (done) Accent else MdSecondary, RoundedCornerShape(2.dp)),
+      .border(1.dp, if (done) PiAccent else PiSecondary, RoundedCornerShape(2.dp)),
     contentAlignment = Alignment.Center,
   ) {
     if (done) {
       Text(
         "✓",
-        color = Accent,
+        color = PiAccent,
         modifier = Modifier.clearAndSetSemantics {},
         fontSize = 9.sp,
         lineHeight = 9.sp,
@@ -258,7 +254,11 @@ private fun TaskCheckbox(done: Boolean) {
   }
 }
 
-/** State belongs to the fence's composition slot, not each streamed version of its code. */
+/**
+ * The reader's expansion choice for one code fence, tagged with the code and language it was made
+ * on. [updated] re-tags that choice for the fence as it streams: it survives an append (including
+ * the terminal newline a closing fence consumes) and is dropped when the snippet is rewritten.
+ */
 internal data class MarkdownCodeUiState(
   val code: String,
   val language: String,
@@ -280,11 +280,12 @@ internal data class MarkdownCodeUiState(
 private fun MarkdownCodeBlock(block: MdBlock.CodeFence) {
   val clipboard = LocalClipboardManager.current
   var copied by remember(block.code) { mutableStateOf(false) }
-  var codeState by remember { mutableStateOf(MarkdownCodeUiState(block.code, block.language)) }
-  if (codeState.code != block.code || codeState.language != block.language) {
-    // Keep the user's choice during streaming and fence closure; rewritten code starts collapsed.
-    codeState = codeState.updated(block.code, block.language)
-  }
+  // The reader's choice, remembered as the fence it was made on. It survives the code's streamed
+  // appends and is dropped when the snippet is rewritten or another fence takes this slot. The
+  // projection below is pure: nothing is written during composition.
+  var choice by remember { mutableStateOf<MarkdownCodeUiState?>(null) }
+  val codeState = choice?.updated(block.code, block.language)
+    ?: MarkdownCodeUiState(block.code, block.language)
   val lines = remember(block.code) { block.code.split('\n') }
   val collapsed = !codeState.expanded && lines.size > COLLAPSED_CODE_LINES
   val visible = remember(block.code, collapsed) {
@@ -308,8 +309,8 @@ private fun MarkdownCodeBlock(block: MdBlock.CodeFence) {
     Modifier
       .fillMaxWidth()
       .clip(RoundedCornerShape(6.dp))
-      .background(MdCode)
-      .border(1.dp, MdDivider, RoundedCornerShape(6.dp)),
+      .background(PiCodeSurface)
+      .border(1.dp, PiHairline, RoundedCornerShape(6.dp)),
   ) {
     DisableSelection {
       Row(
@@ -321,7 +322,7 @@ private fun MarkdownCodeBlock(block: MdBlock.CodeFence) {
         Text(
           block.language.ifBlank { "Code" },
           style = PiType.Meta,
-          color = MdSecondary,
+          color = PiSecondary,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
           modifier = Modifier.weight(1f),
@@ -341,7 +342,7 @@ private fun MarkdownCodeBlock(block: MdBlock.CodeFence) {
           Text(
             if (copied) "Copied" else "Copy",
             style = PiType.Meta,
-            color = if (copied) Accent else MdSecondary,
+            color = if (copied) PiAccent else PiSecondary,
           )
         }
       }
@@ -354,25 +355,25 @@ private fun MarkdownCodeBlock(block: MdBlock.CodeFence) {
     ) {
       Text(
         annotated,
-        style = PiType.Code.copy(color = MdForeground),
+        style = PiType.Code.copy(color = PiForeground),
         softWrap = false,
       )
     }
     if (lines.size > COLLAPSED_CODE_LINES) {
-      HorizontalDivider(color = MdDivider)
+      HorizontalDivider(color = PiHairline)
       DisableSelection {
         Box(
           Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .clickable(role = Role.Button) { codeState = codeState.copy(expanded = !codeState.expanded) }
+            .clickable(role = Role.Button) { choice = codeState.copy(expanded = !codeState.expanded) }
             .padding(horizontal = 10.dp),
           contentAlignment = Alignment.CenterStart,
         ) {
           Text(
             if (collapsed) "Show all ${lines.size} lines" else "Collapse",
             style = PiType.Meta,
-            color = Accent,
+            color = PiAccent,
           )
         }
       }
@@ -381,14 +382,14 @@ private fun MarkdownCodeBlock(block: MdBlock.CodeFence) {
 }
 
 private fun codeTokenStyle(kind: CodeTokenKind): SpanStyle = when (kind) {
-  CodeTokenKind.KEYWORD -> SpanStyle(color = MdForeground, fontWeight = FontWeight.SemiBold)
-  CodeTokenKind.TYPE -> SpanStyle(color = MdSecondary)
-  CodeTokenKind.STRING -> SpanStyle(color = Accent)
-  CodeTokenKind.COMMENT -> SpanStyle(color = MdMuted, fontStyle = FontStyle.Italic)
-  CodeTokenKind.NUMBER -> SpanStyle(color = MdSecondary)
-  CodeTokenKind.META -> SpanStyle(color = MdMuted)
-  CodeTokenKind.ADDED -> SpanStyle(color = Accent)
-  CodeTokenKind.REMOVED -> SpanStyle(color = Error)
+  CodeTokenKind.KEYWORD -> SpanStyle(color = PiForeground, fontWeight = FontWeight.SemiBold)
+  CodeTokenKind.TYPE -> SpanStyle(color = PiSecondary)
+  CodeTokenKind.STRING -> SpanStyle(color = PiAccent)
+  CodeTokenKind.COMMENT -> SpanStyle(color = PiMuted, fontStyle = FontStyle.Italic)
+  CodeTokenKind.NUMBER -> SpanStyle(color = PiSecondary)
+  CodeTokenKind.META -> SpanStyle(color = PiMuted)
+  CodeTokenKind.ADDED -> SpanStyle(color = PiAccent)
+  CodeTokenKind.REMOVED -> SpanStyle(color = PiError)
 }
 
 @Composable
@@ -409,12 +410,12 @@ private fun MarkdownTable(block: MdBlock.Table, muted: Boolean) {
   ) {
     Column(Modifier.width(totalWidth).padding(vertical = 2.dp)) {
       MarkdownTableRow(block.headers, widths, block.alignments, header = true, muted = muted)
-      HorizontalDivider(color = MdDivider, modifier = Modifier.padding(vertical = 6.dp))
+      HorizontalDivider(color = PiHairline, modifier = Modifier.padding(vertical = 6.dp))
       block.rows.forEachIndexed { index, row ->
         MarkdownTableRow(row, widths, block.alignments, header = false, muted = muted)
         if (index < block.rows.lastIndex) {
           HorizontalDivider(
-            color = MdDivider.copy(alpha = 0.5f),
+            color = PiHairline.copy(alpha = 0.5f),
             modifier = Modifier.padding(vertical = 4.dp),
           )
         }
@@ -438,7 +439,7 @@ private fun MarkdownTableRow(
       Box(Modifier.width(width).padding(vertical = if (header) 0.dp else 3.dp)) {
         MarkdownInlineText(
           inlines,
-          color = if (muted) MdSecondary else MdForeground,
+          color = if (muted) PiSecondary else PiForeground,
           fontSize = 12.sp,
           lineHeight = 17.sp,
           fontWeight = if (header) FontWeight.SemiBold else null,
@@ -525,7 +526,7 @@ internal fun inlineAnnotated(
       when (node) {
         is MdInline.Text -> append(node.value)
         is MdInline.Code -> withStyle(
-          SpanStyle(fontFamily = Mono, color = MdForeground, background = MdCode),
+          SpanStyle(fontFamily = Mono, color = PiForeground, background = PiCodeSurface),
         ) { append(node.value) }
         is MdInline.Strong -> withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { emit(node.children) }
         is MdInline.Emphasis -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { emit(node.children) }
@@ -539,8 +540,8 @@ internal fun inlineAnnotated(
               LinkAnnotation.Url(
                 node.url,
                 TextLinkStyles(
-                  style = SpanStyle(textDecoration = TextDecoration.Underline, color = MdLink),
-                  focusedStyle = SpanStyle(background = MdCode),
+                  style = SpanStyle(textDecoration = TextDecoration.Underline, color = PiAccent),
+                  focusedStyle = SpanStyle(background = PiCodeSurface),
                 ),
               ) { link ->
                 val url = (link as LinkAnnotation.Url).url
@@ -555,7 +556,7 @@ internal fun inlineAnnotated(
             emit(node.label)
           }
         }
-        is MdInline.ImageRef -> withStyle(SpanStyle(color = MdSecondary)) {
+        is MdInline.ImageRef -> withStyle(SpanStyle(color = PiSecondary)) {
           append(if (node.alt.isNotBlank()) "[image: ${node.alt}]" else "[image]")
         }
       }

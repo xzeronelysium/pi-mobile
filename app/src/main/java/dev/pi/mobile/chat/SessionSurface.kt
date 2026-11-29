@@ -1,7 +1,6 @@
 package dev.pi.mobile.chat
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -24,23 +22,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import dev.pi.mobile.ComposerAction
-import dev.pi.mobile.PiAccent
-import dev.pi.mobile.PiBackground
-import dev.pi.mobile.PiError
-import dev.pi.mobile.PiForeground
-import dev.pi.mobile.PiHairline
-import dev.pi.mobile.PiSecondary
+import dev.pi.mobile.theme.PiAccent
+import dev.pi.mobile.theme.PiBackground
+import dev.pi.mobile.theme.PiError
+import dev.pi.mobile.theme.PiForeground
 import dev.pi.mobile.theme.PiGeometry
+import dev.pi.mobile.theme.PiDialog
 import dev.pi.mobile.theme.PiRule
+import dev.pi.mobile.theme.PiSecondary
 import dev.pi.mobile.theme.PiSpace
 import dev.pi.mobile.theme.PiType
 
@@ -52,8 +47,8 @@ import dev.pi.mobile.theme.PiType
 /**
  * The one bottom dock. It is deliberately small: a contextual status line (only when something
  * needs attention), staged files, the input row, and the shared bottom bar supplied by the caller.
- * Everything the old session client kept here permanently — model, effort, usage, queue, settings —
- * now lives behind MORE, so an ordinary chat is just a transcript and one input.
+ * Model, effort, usage, queue and settings all live behind MORE, so an ordinary chat is just a
+ * transcript and one input.
  *
  * A blank draft while a reply streams turns the send control into stop; a non-blank draft queues
  * the message, which is what a message to a teammate does. The insets are consumed here so the
@@ -112,7 +107,7 @@ internal fun ComposerDock(
     Column(Modifier.fillMaxWidth()) {
       PiRule()
       Row(
-        Modifier.fillMaxWidth().heightIn(min = PiGeometry.Row).padding(horizontal = PiSpace.x2),
+        Modifier.fillMaxWidth().heightIn(min = PiSpace.Row).padding(horizontal = PiSpace.x2),
         verticalAlignment = Alignment.CenterVertically,
       ) {
         AttachControl(enabled = !busy, onAttach = onAttach)
@@ -160,17 +155,11 @@ internal fun QueueDialog(
   onRefresh: () -> Unit,
   onDismiss: () -> Unit,
 ) {
-  AlertDialog(
+  PiDialog(
     onDismissRequest = onDismiss,
-    shape = RectangleShape,
-    containerColor = PiBackground,
-    tonalElevation = 0.dp,
-    modifier = Modifier.border(PiSpace.Hairline, PiHairline),
-    titleContentColor = PiForeground,
-    textContentColor = PiSecondary,
-    title = { Text("Pending messages") },
+    title = "Pending messages",
     text = {
-      Column(Modifier.fillMaxWidth().heightIn(max = PiGeometry.SheetMax).verticalScroll(rememberScrollState())) {
+      Column(Modifier.fillMaxWidth().heightIn(max = PiSpace.SheetMax).verticalScroll(rememberScrollState())) {
         val sections = SessionDialogsReducer.queueSections(inbox)
         if (sections.all { it.rows.isEmpty() }) {
           Text("Nothing is queued for this conversation.", color = PiSecondary, style = PiType.Meta)
@@ -229,15 +218,9 @@ internal fun ContextDialog(
   onDismiss: () -> Unit,
 ) {
   val canCompact = SessionDialogsReducer.canCompact(busy, ready)
-  AlertDialog(
+  PiDialog(
     onDismissRequest = onDismiss,
-    shape = RectangleShape,
-    containerColor = PiBackground,
-    tonalElevation = 0.dp,
-    modifier = Modifier.border(PiSpace.Hairline, PiHairline),
-    titleContentColor = PiForeground,
-    textContentColor = PiSecondary,
-    title = { Text("Context") },
+    title = "Context",
     text = {
       Column {
         Text(
@@ -271,19 +254,12 @@ internal fun ContextDialog(
   )
 }
 
-/** One name, one line, and the session it renames. */
 /** A plain notice: an export's path, or something the user must read before it is dismissed. */
 @Composable
 internal fun NoticeDialog(title: String, message: String, onClose: () -> Unit) {
-  AlertDialog(
+  PiDialog(
     onDismissRequest = onClose,
-    shape = RectangleShape,
-    containerColor = PiBackground,
-    tonalElevation = 0.dp,
-    modifier = Modifier.border(PiSpace.Hairline, PiHairline),
-    titleContentColor = PiForeground,
-    textContentColor = PiSecondary,
-    title = { Text(title, fontWeight = FontWeight.Normal) },
+    title = title,
     text = {
       Column(verticalArrangement = Arrangement.spacedBy(PiSpace.x2)) {
         StatusTag("NOTICE", PiAccent)
@@ -294,9 +270,5 @@ internal fun NoticeDialog(title: String, message: String, onClose: () -> Unit) {
   )
 }
 
-/** A tree row on the path to the current conversation: brighter than the rest, dimmer than the leaf. */
-private val TREE_ON_PATH = Color(0xFFC6C6C6)
-
+/** The transcript export the app offers: the runtime's own markdown writer. */
 internal const val EXPORT_MARKDOWN = "markdown"
-internal const val EXPORT_HTML = "html"
-internal const val EXPORT_JSONL = "jsonl"

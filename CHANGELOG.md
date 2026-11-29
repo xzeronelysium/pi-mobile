@@ -4,13 +4,57 @@ Notable changes to Pi for Android are documented here. Entries are grouped by re
 
 ## Unreleased
 
-- Phone-first marketplace: a local catalog of installable teammates, skills and MCP presets —
-  bundled seed plus `<workspace>/.pi-marketplace/*.json` side-loads, with no downloads, no server
-  and no Computer Use. Installing copies the template (never conversations, memories, models or
-  files): an agent becomes a bot with its own folder and chat, a skill becomes a `.pi-skills/*.md`
-  file, an extension becomes a stored MCP server to connect in Settings → MCP. Share a bot or
-  skill as JSON through the share sheet; importing validates before anything is written, and one
-  bad file never blanks the rest.
+- The whole app was reviewed and refactored for clarity and upkeep, with no change to what it does.
+  Highlights: one colour vocabulary (the theme's `Pi*` tokens — the eight dead aliases and the two
+  parallel names for every colour are gone, and nothing outside `theme/Color.kt` declares a colour);
+  spacing and object sizes each live in the file that owns their kind (`PiSpace` for rhythm and
+  block sizes, `PiGeometry` for glyphs, avatars and bars), with the unused tokens deleted; the
+  duplicated dialogs, panel headers and startup notices are each one shared helper (`PiDialog`,
+  `PanelHeader`, `requireRuntime`) instead of five or six copies; the transcript's code-fence state
+  is projected instead of written during composition; the MORE footnote prints the app's real
+  version rather than a stale `0.1.0`; the settings index no longer lists the same sheet twice
+  ("Integrations" and "Workspace" both opened "Workspace & resources"); and the phone-first
+  marketplace — its screen, catalog, side-loads, share/import plumbing, seed asset, FileProvider
+  and the `core-ktx` dependency it required — is gone. Bots, skills in `.pi-skills`, the command
+  catalog and MCP in Settings are untouched.
+- Build hygiene: the four dependencies the code was already using transitively (Compose foundation
+  and runtime, `core-ktx`, `lifecycle-runtime-ktx`) are declared, `kotlinOptions` is replaced with
+  the `kotlin.compilerOptions` DSL for Gradle 9, the AGP-8 defaults that were spelled out twice are
+  dropped, an ignored `windowSoftInputMode` on `<application>` and a ProGuard rule for `java.lang.Process`
+  (a boot-classpath class R8 never touches) are removed, and `targetSdk = 33` now says in the file
+  why it is deliberately below `compileSdk`.
+- Fixed: a failed bind of a workspace folder now says the persisted grant was refused (it used to be
+  swallowed, so the folder silently reverted on the next launch). A `sql.close` from the agent's
+  runtime now drops the closed database handle, so the next query opens a fresh one instead of
+  failing against a closed connection. A sandbox page that failed to load is rebuilt instead of
+  being reused, which used to burn a whole run's timeout on every later call. A timed-out native
+  browser run is killed by `close()` and its script file is deleted on every path, not just the
+  success path. The device id the ChatGPT sign-in sends is committed synchronously, as its own
+  contract already claimed.
+- Removed dead code the app no longer reaches: the session-drawer presentation helpers (search,
+  relative time, age bands), the composer's old chevron menu state, the HTML export constant the
+  runtime never offered, and unused repository accessors. `SessionListReducer`,
+  `SettingsUiReducer`, `BotList` and `SessionDialogsReducer` are now only what the current screens
+  read.
+- Build hygiene: the four dependencies the code was already using transitively (Compose foundation
+  and runtime, `core-ktx`, `lifecycle-runtime-ktx`) are declared, `kotlinOptions` is replaced with
+  the `kotlin.compilerOptions` DSL for Gradle 9, the AGP-8 defaults that were spelled out twice are
+  dropped, an ignored `windowSoftInputMode` on `<application>` and a ProGuard rule for `java.lang.Process`
+  (a boot-classpath class R8 never touches) are removed, and `targetSdk = 33` now says in the file
+  why it is deliberately below `compileSdk`.
+- Fixed: a failed bind of a workspace folder now says the persisted grant was refused (it used to be
+  swallowed, so the folder silently reverted on the next launch). A `sql.close` from the agent's
+  runtime now drops the closed database handle, so the next query opens a fresh one instead of
+  failing against a closed connection. A sandbox page that failed to load is rebuilt instead of
+  being reused, which used to burn a whole run's timeout on every later call. A timed-out native
+  browser run is killed by `close()` and its script file is deleted on every path, not just the
+  success path. The device id the ChatGPT sign-in sends is committed synchronously, as its own
+  contract already claimed.
+- Removed dead code the app no longer reaches: the session-drawer presentation helpers (search,
+  relative time, age bands), the composer's old chevron menu state, the HTML export constant the
+  runtime never offered, and unused repository accessors. `SessionListReducer`,
+  `SettingsUiReducer`, `BotList` and `SessionDialogsReducer` are now only what the current screens
+  read.
 - Every provider is dynamically discovered now, not just Radius. Each static built-in catalog keeps
   its curated rows, and a per-provider refresh unions in whatever the account's list endpoint
   serves that the frozen catalog lacks (OpenAI-compatible `GET /models` with an origin fallback,

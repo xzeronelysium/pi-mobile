@@ -13,14 +13,14 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import dev.pi.mobile.chat.DurableRuntimeScripts
-import org.json.JSONArray
-import org.json.JSONObject
 import java.io.Closeable
 import java.io.File
 import java.net.BindException
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import org.json.JSONArray
+import org.json.JSONObject
 
 /** App-private store of the configured MCP servers (`mcp.servers` / `mcp.save`). */
 private const val MCP_STORE_NAME = "mcp-servers.json"
@@ -401,8 +401,12 @@ class NativeRuntimeHost(
           try {
             val result = when {
               operation.startsWith("sql.") -> {
-                if (storage == null) storage = NativeStorage(context, databaseName)
-                storage!!.dispatch(operation, args)
+                // `sql.close` ends the connection for good: drop the handle too, so the next call
+                // opens a fresh database instead of talking to a closed one.
+                val store = storage ?: NativeStorage(context, databaseName).also { storage = it }
+                val result = store.dispatch(operation, args)
+                if (operation == "sql.close") storage = null
+                result
               }
               operation.startsWith("credential.") -> dispatchCredential(operation, args)
               else -> dispatchIo(operation, args)
@@ -463,6 +467,18 @@ class NativeRuntimeHost(
     else -> error("Unsupported credential operation: $operation")
   }
 
+  /**
+   * The files a sandbox request declares under [key] (`inputs` or `outputs`), resolved through the
+   * router so a path outside the workspace is refused before the sandbox ever sees it.
+   */
+  private fun declaredFiles(args: JSONObject, key: String): List<File> {
+    val array = args.optJSONArray(key) ?: return emptyList()
+    return (0 until array.length()).map { index ->
+      val routed = io.confine(array.getString(index))
+      File(routed.root, routed.path).absoluteFile
+    }
+  }
+
   private fun dispatchIo(operation: String, args: JSONObject): Any? = when (operation) {
     "shell.exec" -> {
       // The cwd and environment are resolved before the command is registered, so a denial or a
@@ -518,14 +534,6 @@ class NativeRuntimeHost(
       val code = args.optString("code")
       if (code.isBlank()) throw NativeFailure("invalid", "JS code required")
       val imports = args.optJSONObject("imports") ?: JSONObject()
-      fun files(key: String): List<File> {
-        val array = args.optJSONArray(key) ?: return emptyList()
-        return (0 until array.length()).map { index ->
-          val path = array.getString(index)
-          val routed = io.confine(path)
-          File(routed.root, routed.path).absoluteFile
-        }
-      }
       val timeoutMs = args.optLong("timeoutMs", 60_000L).coerceIn(1L, 180_000L)
       val modules = moduleSources(args.optJSONArray("modules"))
       val aliases = moduleAliases(args.optJSONArray("moduleAliases"), modules)
@@ -536,7 +544,7 @@ class NativeRuntimeHost(
           fallbacks[name] = (0 until arr.length()).mapNotNull { arr.optString(it).takeIf { s -> s.isNotBlank() } }
         }
       }
-      val report = sandbox.run(requestId, code, imports, files("inputs"), files("outputs"), timeoutMs, modules, aliases, importFallbacks = fallbacks)
+      val report = sandbox.run(requestId, code, imports, declaredFiles(args, "inputs"), declaredFiles(args, "outputs"), timeoutMs, modules, aliases, importFallbacks = fallbacks)
       finalizeSandboxReport(report, modules)
       report
     }
@@ -551,25 +559,19 @@ class NativeRuntimeHost(
       if (code.isBlank()) throw NativeFailure("invalid", "Python code required")
       val imports = args.optJSONArray("imports") ?: JSONArray()
       val pyodide = args.optJSONObject("pyodide")
-      fun files(key: String): List<File> {
-        val array = args.optJSONArray(key) ?: return emptyList()
-        return (0 until array.length()).map { index ->
-          val path = array.getString(index)
-          val routed = io.confine(path)
-          File(routed.root, routed.path).absoluteFile
-        }
-      }
       val timeoutMs = args.optLong("timeoutMs", 120_000L).coerceIn(1L, 180_000L)
       val prebuilt = (args.optJSONArray("prebuilt")?.let { arr -> (0 until arr.length()).mapNotNull { arr.optString(it).takeIf { s -> s.isNotBlank() } } } ?: emptyList())
       val pyFallbacks = (pyodide?.optJSONArray("fallbacks")?.let { arr ->
         (0 until arr.length()).mapNotNull { i ->
           val o = arr.optJSONObject(i) ?: return@mapNotNull null
-          mapOf("url" to o.optString("url"), "indexUrl" to o.optString("indexUrl")).takeIf { it["url"]!!.isNotBlank() }
+          val url = o.optString("url")
+          if (url.isBlank()) return@mapNotNull null
+          mapOf("url" to url, "indexUrl" to o.optString("indexUrl"))
         }
       } ?: emptyList())
       val report = sandbox.run(
         requestId, code,
-        imports, files("inputs"), files("outputs"), timeoutMs,
+        imports, declaredFiles(args, "inputs"), declaredFiles(args, "outputs"), timeoutMs,
         kind = "py",
         pyodideUrl = pyodide?.optString("url") ?: "",
         pyodideIndexUrl = pyodide?.optString("indexUrl") ?: "",
@@ -663,8 +665,12 @@ class NativeRuntimeHost(
     "auth.dismissPrompt" -> { cancelPrompt(args.getString("requestId")); null }
     // Legacy single-shot read kept for the hand-rolled durable tools; superseded by
     // file.readRange/openBinaryReader in the ExecutionEnv contract.
-    "file.read" -> file(args.getString("path")).let { require(it.length() <= 1_000_000) { "File exceeds read limit" }; it.readText() }
-    "file.info" -> file(args.getString("path")).let { JSONObject().put("exists", it.exists()).put("size", it.length()).put("kind", if (it.isDirectory) "directory" else "file") }
+    "file.read" -> file(args.getString("path")).let {
+      if (it.length() > MAX_READ_BYTES) {
+        throw NativeFailure("too_large", "File exceeds the $MAX_READ_BYTES-byte read limit")
+      }
+      it.readText()
+    }
     // The MCP server list, app-side: a JSON file beside the other app-private state, never a
     // workspace file the agent would see and never a table in the conversation database.
     "mcp.servers" -> JSONObject().put("servers", JSONArray(readMcpServers().toString()))
@@ -969,6 +975,9 @@ class NativeRuntimeHost(
 
     /** Ceiling on the temp/spill root (32 MB), so a chatty command cannot fill the cache dir. */
     const val TEMP_MAX_TOTAL_BYTES: Long = 32L * 1024L * 1024L
+
+    /** The whole-file read ceiling of the legacy `file.read` bridge call (1 MB). */
+    const val MAX_READ_BYTES: Long = 1024L * 1024L
 
     /** How often a long-lived runtime re-applies the policy (6 h). */
     const val TEMP_PRUNE_INTERVAL_MILLIS: Long = 6L * 60L * 60L * 1000L

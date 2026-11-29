@@ -69,7 +69,7 @@ class WorkspaceBinding(
             )
           }
         }
-        val kind = if (stored.safUri != null && isUnder(root, File(filesDir, "workspace-mirrors"))) {
+        val kind = if (stored.safUri != null && root.isUnder(File(filesDir, "workspace-mirrors"))) {
           Kind.SAF_MIRROR
         } else {
           Kind.CUSTOM
@@ -147,10 +147,10 @@ class WorkspaceBinding(
 
   fun validateAllowed(target: File): Result<File> {
     val canonical = target.canonicalFile
-    if (isUnder(canonical, filesDir.canonicalFile)) return Result.success(canonical)
-    externalFilesDir?.canonicalFile?.let { if (isUnder(canonical, it)) return Result.success(canonical) }
+    if (canonical.isUnder(filesDir.canonicalFile)) return Result.success(canonical)
+    externalFilesDir?.canonicalFile?.let { if (canonical.isUnder(it)) return Result.success(canonical) }
     val shared = sharedStorageRoot?.canonicalFile
-    if (shared != null && isUnder(canonical, shared)) {
+    if (shared != null && canonical.isUnder(shared)) {
       return if (isAllFilesAccess()) Result.success(canonical)
       else Result.failure(
         IllegalStateException(
@@ -178,12 +178,6 @@ class WorkspaceBinding(
 
   private fun externalRoot(): File? =
     externalFilesDir?.let { File(it, "workspace").apply { mkdirs() }.canonicalFile }
-
-  private fun isUnder(child: File, root: File): Boolean {
-    val c = child.canonicalFile
-    val r = root.canonicalFile
-    return c == r || c.path.startsWith(r.path + File.separator)
-  }
 
   companion object {
     const val PREFS = "workspace-binding"

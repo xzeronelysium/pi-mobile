@@ -3,6 +3,7 @@ package dev.pi.mobile.chat
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -98,16 +99,6 @@ class BotListReducerTest {
   }
 
   @Test
-  fun `search matches the name and the role, and a blank query keeps everything`() {
-    val list = BotListReducer.fromValue(
-      payload(row(id = "a", name = "Nova", role = "prices"), row(id = "b", name = "Echo", role = "inbox")),
-    )
-    assertEquals(list.rows, BotListReducer.search(list, "  "))
-    assertEquals(listOf("a"), BotListReducer.search(list, "nov").map { it.id })
-    assertEquals(listOf("b"), BotListReducer.search(list, "INBOX").map { it.id })
-  }
-
-  @Test
   fun `subtitle falls back from role to model to empty`() {
     assertEquals("", BotListReducer.subtitle(BotRow(id = "x", name = "N")))
     assertEquals("p/m", BotListReducer.subtitle(BotRow(id = "x", name = "N", provider = "p", modelId = "m")))
@@ -116,24 +107,24 @@ class BotListReducerTest {
 
   @Test
   fun `every level of the runtime's ladder survives the payload`() {
-    for (mode in listOf("ask", "auto", "full")) {
-      assertEquals(mode, BotListReducer.fromValue(payload(row(approvalMode = mode))).rows.single().approvalMode)
+    for (mode in ApprovalMode.entries) {
+      assertEquals(mode, BotListReducer.fromValue(payload(row(approvalMode = mode.wire))).rows.single().approvalMode)
     }
     // A level this build does not know is read as `ask`: it must never be displayed as permission.
-    assertEquals("ask", BotListReducer.fromValue(payload(row(approvalMode = "whatever"))).rows.single().approvalMode)
+    assertEquals(ApprovalMode.Ask, BotListReducer.fromValue(payload(row(approvalMode = "whatever"))).rows.single().approvalMode)
     // A record written before the ladder had `full` still reads as something valid.
-    assertEquals("ask", BotListReducer.fromValue(payload(row(approvalMode = ""))).rows.single().approvalMode)
+    assertEquals(ApprovalMode.Ask, BotListReducer.fromValue(payload(row(approvalMode = ""))).rows.single().approvalMode)
   }
 }
 
 /** The dialog's transitions: what opens, what is saveable, and exactly what a save sends. */
 class BotDialogReducerTest {
   @Test
-  fun `create starts empty and at full access, the app's own default`() {
+  fun `create starts empty and at the app's own default level`() {
     val state = BotDialogReducer.create()
     assertTrue(state.isOpen)
     assertFalse(state.isEditing)
-    assertEquals("full", state.draft?.approvalMode)
+    assertEquals(ApprovalMode.Full, state.draft?.approvalMode)
     assertFalse("a nameless bot cannot be saved", BotDialogReducer.canSave(state, busy = false))
     assertNull("create has no update payload", BotDialogReducer.updatePayload(state))
   }
@@ -145,13 +136,13 @@ class BotDialogReducerTest {
       name = "Nova",
       role = "prices",
       instructions = "You are Nova.",
-      approvalMode = "auto",
+      approvalMode = ApprovalMode.Auto,
     )
     val state = BotDialogReducer.edit(row)
     assertTrue(state.isEditing)
     assertEquals("bot_9", state.draft?.editingId)
     assertEquals("Nova", state.draft?.name)
-    assertEquals("auto", state.draft?.approvalMode)
+    assertEquals(ApprovalMode.Auto, state.draft?.approvalMode)
     val payload = BotDialogReducer.updatePayload(state)!!
     assertEquals("bot_9", payload.getString("id"))
     assertEquals("Nova", payload.getString("name"))
@@ -179,15 +170,15 @@ class BotDialogReducerTest {
   }
 
   @Test
-  fun `the approval choice only takes the modes the runtime stores`() {
-    var state = BotDialogReducer.setApprovalMode(BotDialogReducer.create(), "auto")
-    assertEquals("auto", BotDialogReducer.approvalMode(state))
-    state = BotDialogReducer.setApprovalMode(state, "ask")
-    assertEquals("ask", BotDialogReducer.approvalMode(state))
-    state = BotDialogReducer.setApprovalMode(state, "full")
-    assertEquals("full", BotDialogReducer.approvalMode(state))
-    state = BotDialogReducer.setApprovalMode(state, "sometimes")
-    assertEquals("full", BotDialogReducer.approvalMode(state))
+  fun `the approval choice is one of the ladder's rungs`() {
+    var state = BotDialogReducer.setApprovalMode(BotDialogReducer.create(), ApprovalMode.Auto)
+    assertEquals(ApprovalMode.Auto, BotDialogReducer.approvalMode(state))
+    state = BotDialogReducer.setApprovalMode(state, ApprovalMode.Ask)
+    assertEquals(ApprovalMode.Ask, BotDialogReducer.approvalMode(state))
+    state = BotDialogReducer.setApprovalMode(state, ApprovalMode.Full)
+    assertEquals(ApprovalMode.Full, BotDialogReducer.approvalMode(state))
+    // A draft that never chose reads as the safe rung, not the widest one.
+    assertEquals(ApprovalMode.Ask, BotDialogReducer.approvalMode(BotDialogReducer.close()))
   }
 
   @Test
@@ -227,7 +218,7 @@ class ApprovalReducerTest {
   fun `the card says who is asking and what the call is`() {
     val state = ApprovalReducer.fromValue(frame().optJSONObject("value"))
     val card = state.card!!
-    assertTrue(state.isOpen)
+    assertNotNull(state.card)
     assertEquals("ap_1", card.requestId)
     assertEquals("shell", card.tool)
     assertEquals("Nova wants to run shell", card.title)
@@ -242,8 +233,8 @@ class ApprovalReducerTest {
 
   @Test
   fun `a frame with no id or tool renders nothing rather than a blank card`() {
-    assertFalse(ApprovalReducer.fromValue(JSONObject()).isOpen)
-    assertFalse(ApprovalReducer.fromValue(JSONObject().put("requestId", "ap_1")).isOpen)
+    assertNull(ApprovalReducer.fromValue(JSONObject()).card)
+    assertNull(ApprovalReducer.fromValue(JSONObject().put("requestId", "ap_1")).card)
     // A missing summary falls back to the tool name: the card must never say nothing.
     val card = ApprovalReducer.fromValue(frame(summary = "").optJSONObject("value")).card!!
     assertEquals("shell  ·  execute", card.body)
@@ -253,11 +244,11 @@ class ApprovalReducerTest {
   fun `settling clears only the card it names`() {
     val state = ApprovalReducer.fromValue(frame().optJSONObject("value"))
     // The card that was answered goes away.
-    assertFalse(ApprovalReducer.settled(state, "ap_1").isOpen)
+    assertNull(ApprovalReducer.settled(state, "ap_1").card)
     // A settle for some other request leaves this one alone.
     assertEquals(state, ApprovalReducer.settled(state, "ap_other"))
     // A settle with no id is the gate's own timeout: nothing on screen is waiting any more.
-    assertFalse(ApprovalReducer.settled(state, null).isOpen)
+    assertNull(ApprovalReducer.settled(state, null).card)
   }
 
   @Test
@@ -293,14 +284,14 @@ class HumanAskReducerTest {
   @Test fun `choices are trimmed and a card needs a question`() {
     val choices = org.json.JSONArray().put("  Yes  ").put("").put("No")
     assertEquals(listOf("Yes", "No"), HumanAskReducer.fromValue(frame(choices = choices)).card!!.choices)
-    assertFalse(HumanAskReducer.fromValue(frame(question = "  ")).isOpen)
-    assertFalse(HumanAskReducer.fromValue(null).isOpen)
+    assertNull(HumanAskReducer.fromValue(frame(question = "  ")).card)
+    assertNull(HumanAskReducer.fromValue(null).card)
   }
 
   @Test fun `settling clears the card and the typed text goes with it`() {
     val state = HumanAskReducer.setTyped(HumanAskReducer.fromValue(frame()), "maybe tomorrow")
     val settled = HumanAskReducer.settled(state, "hq_1")
-    assertFalse(settled.isOpen)
+    assertNull(settled.card)
     assertEquals("", settled.typed)
     // A settle for another card leaves this one on screen.
     assertEquals(state, HumanAskReducer.settled(state, "hq_other"))
@@ -338,12 +329,9 @@ class HumanAskReducerTest {
     val waiting = BotRow(id = "e", name = "Echo", role = "inbox", activity = "waiting-on-you")
     val ordered = BotListReducer.attentionFirst(listOf(idle, working, waiting))
     assertEquals(listOf("e", "n", "q"), ordered.map { it.id })
-    assertEquals("Needs you · inbox", BotListReducer.listLine(waiting))
-    assertEquals("Working · mug prices", BotListReducer.listLine(working))
-    assertEquals("drafts", BotListReducer.listLine(idle))
-    assertEquals("Ask first", BotListReducer.approvalLabel("ask"))
-    assertEquals("Full access", BotListReducer.approvalLabel("full"))
-    assertEquals("Ask first", BotListReducer.approvalLabel("nope"))
+    assertEquals("Ask first", ApprovalMode.Ask.label)
+    assertEquals("Full access", ApprovalMode.Full.label)
+    assertEquals("Ask first", ApprovalMode.ofWire("nope").label)
   }
 
   @Test fun `the home summary counts the team and names who needs a person`() {

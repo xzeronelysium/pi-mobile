@@ -5,9 +5,9 @@ package dev.pi.mobile.chat
  *
  * Two rules drive everything here:
  *
- * 1. **One surface at a time.** The composer chevron opens a compact menu whose entries are only
- *    Workspace, Model and Effort; an entry closes the menu and opens exactly one swipe-up sheet.
- *    The Model sheet's plus opens Connect — it does not stack a second sheet on top.
+ * 1. **One surface at a time.** Opening a sheet replaces whatever was open instead of stacking on
+ *    it; a detail reached from a sheet keeps its parent in `sheetUnder`, which is what Back returns
+ *    to. The Model sheet's plus opens Connect on top of Model, not beside it.
  * 2. **A sign-in is owned by the generation that started it.** pi-ai's flows are upstream code that
  *    keeps running after the sheet closes, so every callback carries the generation it belongs to
  *    and a callback from an abandoned flow is dropped instead of mutating a later session.
@@ -31,12 +31,6 @@ enum class PickerSheet {
   Templates,
   Extensions,
   Mcp,
-  ;
-
-  companion object {
-    /** The chevron menu is exactly these three, in this order. */
-    val menuEntries: List<PickerSheet> = listOf(Workspace, Model, Effort)
-  }
 }
 
 /** Everything the Connect sheet renders for one in-flight sign-in. */
@@ -108,7 +102,6 @@ data class ConnectGroup(val title: String, val rows: List<ConnectChoice>)
  * so every transition is unit-testable without a device.
  */
 data class SettingsUiState(
-  val menuOpen: Boolean = false,
   val sheet: PickerSheet? = null,
   /**
    * Sheets this one was opened on top of, oldest first. Back returns to the last of them.
@@ -142,20 +135,10 @@ object SettingsUiReducer {
 
   // ------------------------------------------------------------------ menu and sheets
 
-  /**
-   * The composer chevron. It points down while the menu or a sheet is open and closes whatever is
-   * open. The decision comes from the pre-tap state, so a sheet's own dismiss handler running on
-   * the same tap cannot re-open the menu.
-   */
-  fun toggleChevron(state: SettingsUiState): SettingsUiState =
-    if (state.menuOpen || state.sheet != null) dismissSheet(state)
-    else state.copy(menuOpen = true)
-
-  /** Open exactly one sheet: the menu closes and any other sheet is replaced, never stacked. */
+  /** Open exactly one sheet: any other sheet is replaced, never stacked. */
   fun openSheet(state: SettingsUiState, sheet: PickerSheet): SettingsUiState {
     val base = if (state.sheet != sheet) dismissSheet(state) else state
     return base.copy(
-      menuOpen = false,
       sheet = sheet,
       sheetUnder = if (state.sheet == sheet) state.sheetUnder else emptyList(),
     )
@@ -169,13 +152,13 @@ object SettingsUiReducer {
   fun pushSheet(state: SettingsUiState, sheet: PickerSheet): SettingsUiState {
     if (state.sheet == null || state.sheet == sheet) return openSheet(state, sheet)
     val under = state.sheetUnder + state.sheet
-    return dismissSheet(state).copy(menuOpen = false, sheet = sheet, sheetUnder = under)
+    return dismissSheet(state).copy(sheet = sheet, sheetUnder = under)
   }
 
   /** Back on a sheet opened from another one. A root sheet closes. */
   fun popSheet(state: SettingsUiState): SettingsUiState {
     val parent = state.sheetUnder.lastOrNull() ?: return dismissSheet(state)
-    return dismissSheet(state).copy(menuOpen = false, sheet = parent, sheetUnder = state.sheetUnder.dropLast(1))
+    return dismissSheet(state).copy(sheet = parent, sheetUnder = state.sheetUnder.dropLast(1))
   }
 
   /**
@@ -184,7 +167,6 @@ object SettingsUiReducer {
    * abort the upstream flow too.
    */
   fun dismissSheet(state: SettingsUiState): SettingsUiState = state.copy(
-    menuOpen = false,
     sheet = null,
     sheetUnder = emptyList(),
     editingProvider = null,
@@ -307,7 +289,6 @@ object SettingsUiReducer {
     return state.copy(
       loginGeneration = state.loginGeneration + 1,
       sheet = PickerSheet.Connect,
-      menuOpen = false,
       signIn = SignInSessionState(provider = provider, name = name, authType = authType, subscription = subscription),
     )
   }

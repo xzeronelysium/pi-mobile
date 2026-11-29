@@ -138,7 +138,7 @@ class NativeIoRouter(
     val canonical = runCatching { File(raw).canonicalFile }.getOrElse {
       throw NativeFailure("permission_denied", "Working directory is not a usable path: $raw")
     }
-    if (allowedRoots.none { isUnder(canonical, it) }) {
+    if (allowedRoots.none { canonical.isUnder(it) }) {
       throw NativeFailure("permission_denied", "Working directory is outside the allowed workspace: $raw")
     }
     return canonical
@@ -226,7 +226,7 @@ class NativeIoRouter(
       ?: throw NativeFailure("permission_denied", "Path is outside the allowed workspace: $path")
     val relative = when {
       canonical.path == root.path -> ""
-      parent != null && isUnder(parent, root) -> File(parent.path.removePrefix(root.path), lexical.name).path
+      parent != null && parent.isUnder(root) -> File(parent.path.removePrefix(root.path), lexical.name).path
       else -> canonical.path.removePrefix(root.path)
     }
     // `File("", name)` resolves to "/name" on a POSIX JVM; the contract is the root's own
@@ -243,7 +243,7 @@ class NativeIoRouter(
 
   /** The innermost file root containing [directory], so a nested root is not shadowed. */
   private fun rootContaining(directory: File): File? =
-    fileRoots.filter { isUnder(directory, it) }.maxByOrNull { it.path.length }
+    fileRoots.filter { directory.isUnder(it) }.maxByOrNull { it.path.length }
 
   /** The one line the console tag carries: the effective roots and whether the grant widened them. */
   private fun rootsLine(): String {
@@ -263,12 +263,6 @@ class NativeIoRouter(
   /** [File.canonicalFile], falling back to the absolute path so an odd path cannot break the list. */
   private fun canonicalOrSelf(file: File): File =
     runCatching { file.canonicalFile }.getOrElse { file.absoluteFile }
-
-  private fun isUnder(child: File, root: File): Boolean {
-    val resolved = child.canonicalFile
-    val base = root.canonicalFile
-    return resolved.path == base.path || resolved.path.startsWith(base.path + File.separator)
-  }
 
   companion object {
     /** `adb logcat -s PiRuntimeConsole | grep -F 'io.roots'` is the whole root-discovery filter. */

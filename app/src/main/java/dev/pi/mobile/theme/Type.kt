@@ -63,14 +63,12 @@ val Typography = Typography(
 
 /**
  * The roles the screens actually use. Sizes are a small fixed set; a new size is a design change,
- * not a local decision. `Label` is the only role that may be 10 sp, and only in uppercase.
+ * not a local decision. [Label] is the uppercase micro-label and the smallest size in the app.
  */
 object PiType {
-  val Display = sans(28, FontWeight.SemiBold, 36, -0.5f)
   /** The quiet voice of an empty screen: large, light, unhurried. */
   val QuietDisplay = sans(28, FontWeight.Light, 38, -0.2f)
   val Title = sans(24, FontWeight.SemiBold, 32, -0.3f)
-  val Heading = sans(18, FontWeight.Medium, 26)
   val Header = sans(18, FontWeight.Medium, 24, -0.1f)
   val Ui = sans(15, FontWeight.Medium, 21)
   val UiSmall = sans(14, FontWeight.Normal, 20)

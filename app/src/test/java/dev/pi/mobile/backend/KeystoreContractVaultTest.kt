@@ -1,16 +1,10 @@
 package dev.pi.mobile.backend
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertThrows
-import org.junit.Assert.assertTrue
-import org.junit.Test
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.file.Files
 import java.security.AlgorithmParameters
 import java.security.InvalidAlgorithmParameterException
-import java.security.InvalidKeyException
 import java.security.Key
 import java.security.Provider
 import java.security.SecureRandom
@@ -22,6 +16,10 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
 
 /**
  * A JCE provider whose AES/GCM cipher enforces the Android Keystore's `randomizedEncryptionRequired`

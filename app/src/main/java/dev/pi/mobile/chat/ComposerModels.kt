@@ -3,11 +3,9 @@ package dev.pi.mobile.chat
 /**
  * Minimal composer draft / attachment model.
  *
- * NOTE: the durable cut deleted the CLI attachment subsystem. The pure composer-draft
- * reconciliation that survives ([ComposerSnapshotReconciler]) still operates on the draft/chip
- * shapes below, so they live here in their minimal form — only the fields that reducer reads. The
- * rest of the attachment subsystem (limits, classifier, sanitiser, protocol encoding) is
- * intentionally NOT resurrected; a later wave owns the real staging/transport pipeline.
+ * The draft and chip shapes the composer and [ComposerSnapshotReconciler] share. Limits, the
+ * classifier and the name sanitiser live in `AttachmentModels.kt`; staging on disk lives in
+ * `AttachmentStaging.kt`; this file holds only the values that cross between them.
  */
 
 /** Staged attachment class. Binary files are tool-accessible via path, never pretended as

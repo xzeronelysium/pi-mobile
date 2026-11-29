@@ -1,7 +1,5 @@
 package dev.pi.mobile.chat
 
-import org.json.JSONArray
-import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -30,30 +28,10 @@ class SettingsUiReducerTest {
     provider("xai", "xAI", apiKey = false, oauth = true, oauthSubscription = false),
   )
 
-  // ------------------------------------------------------------------ chevron + sheets
+  // ------------------------------------------------------------------ sheets
 
-  @Test fun theChevronOpensTheMenuAndClosesWhateverIsOpen() {
-    val base = SettingsUiState()
-    val opened = SettingsUiReducer.toggleChevron(base)
-    assertTrue(opened.menuOpen)
-    // Tapping again closes it — decided from the pre-tap state, so a dismiss handler cannot
-    // re-open it.
-    assertFalse(SettingsUiReducer.toggleChevron(opened).menuOpen)
-    // While a sheet is open the same control closes it instead of opening the menu.
-    val sheet = SettingsUiReducer.openSheet(SettingsUiReducer.toggleChevron(base), PickerSheet.Model)
-    assertFalse(sheet.menuOpen)
-    assertEquals(PickerSheet.Model, sheet.sheet)
-    val closed = SettingsUiReducer.toggleChevron(sheet)
-    assertNull(closed.sheet)
-    assertFalse(closed.menuOpen)
-    // And from a closed menu a sheet entry opens exactly one sheet.
-    val reopened = SettingsUiReducer.toggleChevron(closed)
-    assertTrue(reopened.menuOpen)
-  }
-
-  @Test fun openingASheetClosesTheMenuAndNeverStacksSheets() {
-    var state = SettingsUiReducer.openSheet(SettingsUiReducer.toggleChevron(SettingsUiState()), PickerSheet.Model)
-    assertFalse(state.menuOpen)
+  @Test fun openingASheetNeverStacksSheets() {
+    var state = SettingsUiReducer.openSheet(SettingsUiState(), PickerSheet.Model)
     assertEquals(PickerSheet.Model, state.sheet)
     // The Model sheet's plus opens Connect; the Model sheet goes away.
     state = SettingsUiReducer.openSheet(state, PickerSheet.Connect)
@@ -168,7 +146,7 @@ class SettingsUiReducerTest {
   @Test fun everyExitFromConnectInvalidatesTheLoginAndClearsItsDraft() {
     val running = SettingsUiReducer.setApiKeyDraft(started(), "secret")
     val exits = listOf(
-      SettingsUiReducer.toggleChevron(running),
+      SettingsUiReducer.dismissSheet(running),
       SettingsUiReducer.openSheet(running, PickerSheet.Index),
       SettingsUiReducer.openSheet(running, PickerSheet.Model),
     )
@@ -384,12 +362,10 @@ class SettingsUiReducerTest {
 
   // ------------------------------------------------------------------ operations sheet
 
-  @Test fun theOperationsSheetIsReachableWithoutTouchingTheThreeMenuEntries() {
-    // Workspace → Images & classifier keeps the images/classifier testing surface reachable
-    // without adding a fourth entry to the Workspace/Model/Effort menu.
-    val state = SettingsUiReducer.openSheet(SettingsUiReducer.toggleChevron(SettingsUiState()), PickerSheet.Workspace)
+  @Test fun theOperationsSheetIsOneStepBehindItsParent() {
+    // Workspace → Images & classifier keeps the images/classifier testing surface off the index.
+    val state = SettingsUiReducer.openSheet(SettingsUiState(), PickerSheet.Workspace)
     assertEquals(PickerSheet.Workspace, state.sheet)
-    assertEquals(PickerSheet.Operations, SettingsUiReducer.openSheet(state, PickerSheet.Operations).sheet)
-    assertEquals(listOf("Workspace", "Model", "Effort"), PickerSheet.menuEntries.map { it.name })
+    assertEquals(PickerSheet.Operations, SettingsUiReducer.pushSheet(state, PickerSheet.Operations).sheet)
   }
 }

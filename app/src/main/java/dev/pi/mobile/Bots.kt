@@ -1,10 +1,11 @@
 package dev.pi.mobile
 
+import dev.pi.mobile.chat.ApprovalMode
 import dev.pi.mobile.chat.ApprovalReducer
-import dev.pi.mobile.chat.HumanAskReducer
 import dev.pi.mobile.chat.BotDialogReducer
 import dev.pi.mobile.chat.BotRow
 import dev.pi.mobile.chat.ChatModelOption
+import dev.pi.mobile.chat.HumanAskReducer
 import dev.pi.mobile.chat.ModelKind
 import dev.pi.mobile.chat.SettingsUiReducer
 import org.json.JSONObject
@@ -60,10 +61,7 @@ private fun MainActivity.botModelOption(row: BotRow): ChatModelOption? {
 internal fun MainActivity.saveBot(): Boolean {
   val state = botDialog
   if (!BotDialogReducer.canSave(state, busy)) return false
-  if (runtime == null || !ready) {
-    noticeDialog = "The runtime is still starting."
-    return false
-  }
+  if (!requireRuntime()) return false
   if (state.draft?.editingId != null) {
     BotDialogReducer.updatePayload(state)?.let { runtime?.updateBot(it) }
   } else {
@@ -109,9 +107,8 @@ internal fun MainActivity.assignBotModel(row: BotRow, option: ChatModelOption) {
 }
 
 /** How much this bot may do alone. One field, so the job and the model stay as they are. */
-internal fun MainActivity.setBotApprovalMode(row: BotRow, mode: String) {
-  if (mode != "ask" && mode != "auto" && mode != "full") return
-  runtime?.updateBot(JSONObject().put("id", row.id).put("approvalMode", mode))
+internal fun MainActivity.setBotApprovalMode(row: BotRow, mode: ApprovalMode) {
+  runtime?.updateBot(JSONObject().put("id", row.id).put("approvalMode", mode.wire))
 }
 
 /**
@@ -124,10 +121,7 @@ internal fun MainActivity.setBotApprovalMode(row: BotRow, mode: String) {
  */
 internal fun MainActivity.openBot(row: BotRow): Boolean {
   if (busy) return false
-  if (runtime == null || !ready) {
-    noticeDialog = "The runtime is still starting."
-    return false
-  }
+  if (!requireRuntime()) return false
   resetForSessionChange()
   runtime?.openBot(row.id)
   requestSessionSurface()

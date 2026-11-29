@@ -17,6 +17,7 @@
 
 import { section } from '@earendil-works/pi-durable';
 import { botForConversation } from './approval.mjs';
+import { readRegistry } from './bots.mjs';
 
 /** The standing autonomous rules, in the model's own words. */
 export const AUTONOMY_RULES = [
@@ -37,7 +38,7 @@ export const AUTONOMY_RULES = [
  */
 export function autonomySection({ readBots }) {
   return section('autonomy', async input => {
-    const bots = readBots ? await readBots().catch(() => []) : [];
+    const bots = readBots ? readRegistry(await readBots().catch(() => [])).bots : [];
     const bot = botForConversation(bots, input.conversationId);
     if (!bot) {
       return [

@@ -19,7 +19,9 @@ object DeviceIdentity {
     val preferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     preferences.getString(KEY, null)?.takeIf { it.isNotBlank() }?.let { return it }
     val value = UUID.randomUUID().toString()
-    preferences.edit().putString(KEY, value).apply()
+    // Synchronous on purpose: a flow that reads the id before the write lands would persist a
+    // different one, and every later call would be rejected.
+    preferences.edit().putString(KEY, value).commit()
     return value
   }
 }

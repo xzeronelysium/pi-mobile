@@ -1,7 +1,7 @@
 package dev.pi.mobile.chat
 
-import org.json.JSONObject
 import java.util.UUID
+import org.json.JSONObject
 
 /**
  * The JavaScript calls the Kotlin host makes into the durable runtime (`runtime/src/index.mjs`).
@@ -89,7 +89,7 @@ object DurableRuntimeScripts {
   // numeric string travels as a number and anything else travels as text, which the runtime rejects
   // rather than acting on the wrong conversation.
 
-  /** The `conversations` frame the history drawer renders. */
+  /** The `conversations` frame: every conversation in storage, newest activity first. */
   fun sessions(): String = guard("window.PiNative.sessions()")
 
   /** The `tree` frame: fork edges, with no depth — `ConversationTreeReducer` computes it. */
@@ -175,32 +175,6 @@ object DurableRuntimeScripts {
 
   fun mcpDisconnect(id: String): String =
     guard("window.PiNative.mcpDisconnect(${JSONObject().put("id", id)})")
-
-  // ------------------------------------------------------------ marketplace
-  //
-  // The phone-first marketplace: the local catalog (bundled seed plus workspace side-loads) and
-  // what installing, sharing and importing mean with no server. Installs copy the template —
-  // never conversations, memories, models or files — and every call answers as a frame the UI
-  // reads (`marketplace`, `marketplace.result`, `marketplace.export`), so nothing is returned here.
-
-  /** The catalog: bundled seed first, side-loaded files after, with per-file errors. */
-  fun marketplace(): String = guard("window.PiNative.listings()")
-
-  /** Install one listing by the id the catalog row carries. */
-  fun marketplaceInstall(kind: String, id: String): String =
-    guard("window.PiNative.install(${JSONObject().put("kind", kind).put("id", id)})")
-
-  /** Share one installed bot as a template file for the share sheet. */
-  fun marketplaceExportAgent(botId: String): String =
-    guard("window.PiNative.exportAgent(${JSONObject().put("id", botId)})")
-
-  /** Share one installed skill as a template file for the share sheet. */
-  fun marketplaceExportSkill(name: String): String =
-    guard("window.PiNative.exportSkill(${JSONObject().put("name", name)})")
-
-  /** Validate shared bytes and side-load them into the workspace catalog. */
-  fun marketplaceImport(filename: String, text: String): String =
-    guard("window.PiNative.importListing(${JSONObject().put("filename", filename).put("text", text)})")
 
   // ------------------------------------------------------------------ flows
   //

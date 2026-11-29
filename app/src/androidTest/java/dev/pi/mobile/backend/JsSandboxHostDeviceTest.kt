@@ -1,8 +1,10 @@
 package dev.pi.mobile.backend
 
+import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import android.content.Context
+import java.io.File
+import java.util.UUID
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.AfterClass
@@ -10,8 +12,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
-import java.util.UUID
 
 /**
  * The isolated JS sandbox, on a real WebView.
@@ -262,7 +262,7 @@ class JsSandboxHostDeviceTest {
       )
       assertEquals("the Python run failed: $result", true, result.optBoolean("ok"))
       assertEquals("{\"len\":5,\"sample\":\"hello world\"}", result.optString("result"))
-      assertTrue(result.optJSONArray("logs").toString().contains("pyboot"))
+      assertTrue(result.optJSONArray("logs")?.toString().orEmpty().contains("pyboot"))
       assertEquals("HELLO", output.readText())
     } finally {
       root.deleteRecursively()

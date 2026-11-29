@@ -1,14 +1,11 @@
 package dev.pi.mobile.chat
 
 /**
- * Attachment data layer: hard limits plus name sanitization and content classification.
+ * Attachment data layer: hard limits, name sanitisation and content classification.
  *
- * NOTE (attachment slice): the shared attachment value shapes ([AttachmentKind],
- * [PendingAttachment], [ComposerDraft]) live in the composer-draft slice
- * (`ComposerModels.kt`), which the pre-cut `AttachmentModels.kt` also carried. This file owns
- * the rest of that file's content: the limits and the name/type classification that keep
- * attachments honest general files (never an image-only picker, never a fake PDF/Office
- * text extractor).
+ * The value shapes a chip carries ([AttachmentKind], [PendingAttachment], [ComposerDraft]) live in
+ * `ComposerModels.kt`; this file owns the limits and the classification that keep attachments
+ * honest general files — never an image-only picker, never a fake PDF/Office text extractor.
  */
 
 /** Hard limits for staged composer attachments. */

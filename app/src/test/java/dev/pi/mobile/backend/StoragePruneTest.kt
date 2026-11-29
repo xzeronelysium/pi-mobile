@@ -1,12 +1,12 @@
 package dev.pi.mobile.backend
 
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.io.File
 
 /**
  * The one age/size policy behind both directories that are written and never read again: the

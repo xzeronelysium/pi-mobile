@@ -85,6 +85,7 @@ export function formatMemoryBlock({ notes = '', memory = '' } = {}) {
 
 import { section } from '@earendil-works/pi-durable';
 import { botForConversation } from './approval.mjs';
+import { readRegistry } from './bots.mjs';
 
 /**
  * The `memory` section: persistent memory, always active.
@@ -97,7 +98,7 @@ import { botForConversation } from './approval.mjs';
  */
 export function memorySection({ readBots, readNotes, readMemory }) {
   return section('memory', async input => {
-    const bots = await readBots();
+    const bots = readRegistry(await readBots()).bots;
     const bot = botForConversation(bots, input.conversationId);
     if (!bot) return undefined;
     const [notes, memory] = await Promise.all([
@@ -122,7 +123,7 @@ export function memorySection({ readBots, readNotes, readMemory }) {
  * runs a turn, so looking something up costs nothing and disturbs nobody.
  */
 export function createMemoryTools({ readBots, recallMemory }) {
-  const self = async conversationId => botForConversation(await readBots(), conversationId);
+  const self = async conversationId => botForConversation(readRegistry(await readBots()).bots, conversationId);
   return [
     {
       name: 'recall_memory',

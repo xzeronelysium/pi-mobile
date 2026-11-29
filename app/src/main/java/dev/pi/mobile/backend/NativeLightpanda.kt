@@ -39,6 +39,8 @@ internal class NativeLightpanda(private val context: Context) : Closeable {
   private val prepared = AtomicBoolean(false)
   private val lock = Any()
   @Volatile private var proxy: NativeBrowserProxy? = null
+  /** The engine a call is currently waiting on, so [close] can end it rather than leak it. */
+  @Volatile private var running: Process? = null
   @Volatile private var closed = false
 
   private val shim = File(lib, "liblightpanda_shim.so")
@@ -75,12 +77,8 @@ internal class NativeLightpanda(private val context: Context) : Closeable {
     Os.symlink(File(lib, from).absolutePath, target.absolutePath)
   }
 
-  private fun proxyPort(): Int {
-    proxy?.let { return it.port }
-    synchronized(lock) {
-      if (proxy == null) proxy = NativeBrowserProxy()
-      return proxy!!.port
-    }
+  private fun proxyPort(): Int = synchronized(lock) {
+    (proxy ?: NativeBrowserProxy().also { proxy = it }).port
   }
 
   /**
@@ -96,17 +94,19 @@ internal class NativeLightpanda(private val context: Context) : Closeable {
       return error("too_large", "The script exceeds $MAX_SCRIPT_BYTES bytes")
     }
     val budget = timeoutMs.coerceIn(1_000L, 180_000L)
+    var job: File? = null
     return try {
       prepare()
       val port = proxyPort()
-      val job = File(root, "job-${UUID.randomUUID().toString().take(8)}.js")
-      job.writeText(script)
+      val scriptFile = File(root, "job-${UUID.randomUUID().toString().take(8)}.js")
+      job = scriptFile
+      scriptFile.writeText(script)
       val command = listOf(
         shim.absolutePath,
         loader.absolutePath,
         "--library-path", root.absolutePath,
         File(root, "lightpanda").absolutePath,
-        "run", job.name,
+        "run", scriptFile.name,
         "--http-proxy", "http://127.0.0.1:$port",
         "--ca-path", "/system/etc/security/cacerts",
         "--log-level", "warn",
@@ -123,6 +123,7 @@ internal class NativeLightpanda(private val context: Context) : Closeable {
         }
       }
       val process = builder.start()
+      running = process
       process.outputStream.close()
       // Read on a separate thread so a full pipe can never block the engine; the buffer is only
       // read back after the reader has joined, and both sides synchronize on it.
@@ -157,7 +158,6 @@ internal class NativeLightpanda(private val context: Context) : Closeable {
       }
       if (!finished) process.destroy()
       reader.join(2_000)
-      job.delete()
       val outcome = synchronized(captured) {
         String(captured.toByteArray(), Charsets.UTF_8) to captured.size()
       }
@@ -171,6 +171,13 @@ internal class NativeLightpanda(private val context: Context) : Closeable {
     } catch (error: Exception) {
       Log.println(Log.WARN, ConsoleRedaction.TAG, "browser.engine failed: ${error.message}")
       error("failed", error.message ?: "The native browser could not run")
+    } finally {
+      // One script per run, deleted even when the engine never started; and an engine still alive
+      // when the call unwinds is abandoned work, not something to leave running in the background.
+      val child = running
+      running = null
+      if (child != null) runCatching { child.destroy() }
+      job?.delete()
     }
   }
 
@@ -182,6 +189,9 @@ internal class NativeLightpanda(private val context: Context) : Closeable {
 
   override fun close() {
     closed = true
+    // A run in flight is not left to finish after its runtime is gone; the child dies with it.
+    running?.let { child -> runCatching { child.destroy() } }
+    running = null
     proxy?.close()
     proxy = null
     // A timed-out run can leave its script behind; the next launch must not see stale jobs.

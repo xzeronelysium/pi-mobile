@@ -2,14 +2,10 @@ package dev.pi.mobile.chat
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -22,7 +18,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
@@ -33,21 +31,21 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import dev.pi.mobile.PiAccent
-import dev.pi.mobile.PiBackground
-import dev.pi.mobile.PiForeground
-import dev.pi.mobile.PiHairline
 import dev.pi.mobile.PiIcons
 import dev.pi.mobile.PiLogo
-import dev.pi.mobile.PiMuted
-import dev.pi.mobile.PiSecondary
+import dev.pi.mobile.theme.PiAccent
+import dev.pi.mobile.theme.PiBackground
+import dev.pi.mobile.theme.PiForeground
 import dev.pi.mobile.theme.PiGeometry
+import dev.pi.mobile.theme.PiHairline
 import dev.pi.mobile.theme.PiLabel
+import dev.pi.mobile.theme.PiMuted
 import dev.pi.mobile.theme.PiRule
+import dev.pi.mobile.theme.PiScrim
+import dev.pi.mobile.theme.PiSecondary
 import dev.pi.mobile.theme.PiSpace
 import dev.pi.mobile.theme.PiType
 
@@ -56,26 +54,18 @@ import dev.pi.mobile.theme.PiType
 // ---------------------------------------------------------------------------
 
 /**
- * The chat header: the genuine Pi mark at the left as the way home, the conversation's identity in
- * the middle, and the surface's own glyphs opposite it.
+ * The chat header: the conversation's identity, and the surface's own glyphs opposite it.
  *
- * The mark is drawn at the logo's own size, with no tile, button background or outline, but its hit
- * area is the full accessible touch target, so an 18 dp glyph is never an 18 dp target. An avatar
- * is optional: the session surface has none, a bot chat puts its initial beside the name.
- *
- * This is the header both the session surface and a bot chat render, so the two screens cannot
- * drift into two different chat designs again.
+ * An avatar is optional: a bot chat puts its initials beside the name. The bottom bar owns
+ * navigation, so the header is identity only — it never draws a way out.
  */
 @Composable
 internal fun ChatHeader(
   title: String,
   modifier: Modifier = Modifier,
-  /** Null on a screen that is already home — the bottom bar owns navigation there. */
-  onHome: (() -> Unit)? = null,
   subtitle: String? = null,
   subtitleColor: Color = PiSecondary,
   avatar: (@Composable () -> Unit)? = null,
-  trailing: @Composable RowScope.() -> Unit = {},
 ) {
   Row(
     modifier
@@ -83,30 +73,12 @@ internal fun ChatHeader(
       .heightIn(min = PiSpace.Header)
       .padding(
         top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + PiSpace.x1,
-        start = PiSpace.x1,
+        start = PiSpace.Screen,
         end = PiSpace.x1,
         bottom = PiSpace.x1,
       ),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    val home = onHome
-    if (home != null) {
-      Column(
-        Modifier
-          .widthIn(min = PiSpace.Touch)
-          .height(PiSpace.Touch)
-          .semantics(mergeDescendants = true) { contentDescription = "Home" }
-          .clickable(onClick = home),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-      ) {
-        PiLogo(Modifier.size(PiGeometry.IconLg))
-        Text("HOME", style = PiType.Nano, color = PiSecondary, maxLines = 1, softWrap = false)
-      }
-      Spacer(Modifier.width(PiSpace.x2))
-    } else {
-      Spacer(Modifier.width(PiSpace.Screen - PiSpace.x1))
-    }
     if (avatar != null) {
       avatar()
       Spacer(Modifier.width(PiSpace.x3))
@@ -129,11 +101,9 @@ internal fun ChatHeader(
         )
       }
     }
-    trailing()
   }
 }
 
-/** One header glyph with its 8 sp label; the hit area is the full accessible touch target. */
 /**
  * The mark as a masthead: one quiet Pi glyph at the size the screen asks for, with an optional
  * status dot at its corner. No wordmark, no count, no sentence — the dot is the whole state of the
@@ -191,7 +161,7 @@ internal fun LiveRule(live: Boolean, modifier: Modifier = Modifier) {
   }
 }
 
-/** The two places the bottom bar moves between. */
+/** The two places the bottom bar can say you are; MORE is a door, not a place. */
 internal enum class PiNavTab { Team, Chat }
 
 /**
@@ -211,7 +181,7 @@ internal fun PiBottomNav(
     Row(
       Modifier
         .fillMaxWidth()
-        .height(PiGeometry.Nav)
+        .height(PiSpace.Nav)
         .background(PiBackground),
       verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -227,7 +197,7 @@ private fun NavTab(label: String, icon: Int, selected: Boolean, onClick: () -> U
   val tint = if (selected) PiAccent else PiSecondary
   Column(
     modifier
-      .height(PiGeometry.Nav)
+      .height(PiSpace.Nav)
       .clickable(onClick = onClick),
   ) {
     // One 2 dp accent line marks the current place; the other two tabs keep a clean edge.
@@ -264,8 +234,8 @@ internal fun piFootnote(
   headline: String,
   state: String,
   workspace: String,
+  version: String,
   detail: String = "",
-  version: String = "0.1.0",
 ): String = listOf(headline, detail, state, workspace, version)
   .filter { it.isNotBlank() }
   .joinToString(" · ")
@@ -326,7 +296,7 @@ internal fun PiMoreSheet(
     Box(
       Modifier
         .fillMaxSize()
-        .background(Color(0xB3000000))
+        .background(PiScrim)
         .clickable(onClick = onDismiss),
     )
     Column(
@@ -386,7 +356,7 @@ internal fun ChatActionRow(action: ChatAction, horizontalPadding: Dp = 0.dp) {
   Row(
     Modifier
       .fillMaxWidth()
-      .heightIn(min = PiGeometry.Row)
+      .heightIn(min = PiSpace.Row)
       .clickable(onClick = action.onClick)
       .padding(horizontal = horizontalPadding, vertical = PiSpace.x2),
     verticalAlignment = Alignment.CenterVertically,

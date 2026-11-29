@@ -130,6 +130,13 @@ test('a bot is found by its conversation; an ordinary session has no policy of i
   assert.equal(botForConversation(bots, 9).id, 'bot_2');
   assert.equal(botForConversation(bots, 10), undefined);
   assert.equal(botForConversation(null, 9), undefined);
+  // An id that arrives as a numeric string is the same conversation: the bridge and the storage
+  // layer disagree about the type, and a bot that cannot be found is a bot without identity.
+  assert.equal(botForConversation(bots, '9').id, 'bot_2');
+  assert.equal(botForConversation([{ id: 'bot_3', threadId: '9' }], 9).id, 'bot_3');
+  // Anything that is not a conversation number is nobody's.
+  assert.equal(botForConversation(bots, 'nine'), undefined);
+  assert.equal(botForConversation(bots, undefined), undefined);
 });
 
 // ---------------------------------------------------------------------------------------------

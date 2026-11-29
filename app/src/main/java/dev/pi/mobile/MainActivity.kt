@@ -18,15 +18,17 @@ import dev.pi.mobile.backend.WorkspaceBinding
 import dev.pi.mobile.backend.WorkspaceIdentity
 import dev.pi.mobile.backend.hasAllFilesAccess
 import dev.pi.mobile.backend.workspaceBinding
-import dev.pi.mobile.chat.AttachmentController
-import dev.pi.mobile.chat.BotDialogReducer
 import dev.pi.mobile.chat.ApprovalState
-import dev.pi.mobile.chat.HumanAskReducer
-import dev.pi.mobile.chat.HumanAskState
-import dev.pi.mobile.chat.BotDialogState
-import dev.pi.mobile.chat.BotList
+import dev.pi.mobile.chat.AttachmentController
 import dev.pi.mobile.chat.AttachmentLifecycle
 import dev.pi.mobile.chat.AuthBrowserHandoff
+import dev.pi.mobile.chat.BotChatScreen
+import dev.pi.mobile.chat.BotDialog
+import dev.pi.mobile.chat.BotDialogReducer
+import dev.pi.mobile.chat.BotDialogState
+import dev.pi.mobile.chat.BotList
+import dev.pi.mobile.chat.BotListReducer
+import dev.pi.mobile.chat.BotsHome
 import dev.pi.mobile.chat.ChatEntry
 import dev.pi.mobile.chat.ChatModelOption
 import dev.pi.mobile.chat.CommandCatalog
@@ -34,9 +36,12 @@ import dev.pi.mobile.chat.ComposerDockState
 import dev.pi.mobile.chat.ComposerDraft
 import dev.pi.mobile.chat.ConversationTree
 import dev.pi.mobile.chat.DurableEvent
+import dev.pi.mobile.chat.HumanAskReducer
+import dev.pi.mobile.chat.HumanAskState
 import dev.pi.mobile.chat.InboxState
 import dev.pi.mobile.chat.McpState
 import dev.pi.mobile.chat.ModelKind
+import dev.pi.mobile.chat.NoticeDialog
 import dev.pi.mobile.chat.PendingAttachment
 import dev.pi.mobile.chat.PickerSheet
 import dev.pi.mobile.chat.SessionDialogsReducer
@@ -47,6 +52,7 @@ import dev.pi.mobile.chat.TranscriptFoldReducer
 import dev.pi.mobile.chat.TranscriptFoldState
 import dev.pi.mobile.chat.UsageState
 import dev.pi.mobile.chat.activeSessionStore
+import dev.pi.mobile.chat.settingsStore
 import dev.pi.mobile.theme.PiAITheme
 
 /**
@@ -60,15 +66,14 @@ import dev.pi.mobile.theme.PiAITheme
  * reducer behind the transcript.
  *
  * The Activity drives Pi Durable through [DurableRuntime] and renders the transcript rows the host
- * projects (`runtime/src/ui.mjs` → `DurableTranscriptReducer`). All settings chrome — the composer
- * chevron, its Workspace/Model/Effort menu, the sheets behind it and the live sign-in session — is
- * state in [SettingsUiState] with its transitions in [SettingsUiReducer], so every rule the UI
- * depends on is testable off-device.
+ * projects (`runtime/src/ui.mjs` → `DurableTranscriptReducer`). All settings chrome — the sheets,
+ * their stack and the live sign-in session — is state in [SettingsUiState] with its transitions in
+ * [SettingsUiReducer], so every rule the UI depends on is testable off-device.
  *
- * The session surface is the same shape: the right-edge history drawer, the composer dock and the
- * queue/context dialogs read [SessionList], [ConversationTree], [UsageState] and [InboxState] from
- * the host's events, and every decision they make (when the drawer may open, which section is
- * expanded, what is sendable, where an export lands) lives in a pure reducer under `chat/`.
+ * The rest of the surface has the same shape: the composer dock and the queue/context dialogs read
+ * [SessionList], [UsageState] and [InboxState] from the host's events, and every decision they make
+ * (what is sendable, which section is expanded, where an export lands) lives in a pure reducer
+ * under `chat/`.
  *
  * Provider sign-in is real: the `auth.*` events come from pi-ai's own flows running inside the
  * hidden WebView, and the Connect sheet only renders them and answers their prompts.
@@ -126,14 +131,6 @@ class MainActivity : ComponentActivity() {
     )
   }
 
-  /** The phone-first marketplace catalog, refreshed when the screen opens and on every frame. */
-  internal var marketplace by mutableStateOf(dev.pi.mobile.chat.MarketplaceState())
-
-  /** Picks one JSON template file to validate and side-load into the workspace catalog. */
-  internal val templatePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-    if (uri != null) importMarketplaceFile(uri)
-  }
-
   /**
    * The general-file picker: any document type, picked through the system UI and staged into the
    * workspace. Registered before `onCreate` returns, as the activity-result API requires.
@@ -153,7 +150,9 @@ class MainActivity : ComponentActivity() {
   internal val openWorkspaceTree = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
     if (uri == null) return@registerForActivityResult
     val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-    runCatching { contentResolver.takePersistableUriPermission(uri, flags) }
+    // The grant must outlive this process or the folder silently reverts at the next launch, so a
+    // refusal is reported rather than swallowed.
+    val persisted = runCatching { contentResolver.takePersistableUriPermission(uri, flags) }.isSuccess
     val docId = runCatching { DocumentsContract.getTreeDocumentId(uri) }.getOrNull()
     if (docId == null) {
       noticeDialog = "Could not read the picked folder."
@@ -164,8 +163,10 @@ class MainActivity : ComponentActivity() {
       onSuccess = { resolved ->
         // `startRuntime` resolves and installs the new workspace; assigning it here would make the
         // reset delete staged chips against the new directory instead of the one they live in.
-        noticeDialog = when (resolved.kind) {
-          WorkspaceBinding.Kind.SAF_MIRROR ->
+        noticeDialog = when {
+          !persisted ->
+            "Folder bound for this session only: Android refused the persistent grant, so it will not survive a restart."
+          resolved.kind == WorkspaceBinding.Kind.SAF_MIRROR ->
             "Folder bound as an app-private mirror (no stable path). Enable all files access to use primary storage paths directly."
           else -> "Workspace: ${resolved.root.path}"
         }
@@ -175,7 +176,7 @@ class MainActivity : ComponentActivity() {
     )
   }
 
-  private val preferences by lazy { dev.pi.mobile.chat.settingsStore(this) }
+  private val preferences by lazy { settingsStore(this) }
   private var settingsState by mutableStateOf(SettingsUiState())
   internal var settings: SettingsUiState
     get() = settingsState
@@ -195,7 +196,7 @@ class MainActivity : ComponentActivity() {
   internal var classifyState by mutableStateOf("""{"text":"hello"}""")
   internal var classifyQuestion by mutableStateOf("Is this a greeting?")
 
-  /** The conversation the host is reading, as it reports it; what the drawer marks as current. */
+  /** The conversation the host is reading, as it reports it; what the roster marks as current. */
   internal var activeConversationId: Long? = null
 
   /**
@@ -261,39 +262,37 @@ class MainActivity : ComponentActivity() {
     workspace = binding.resolve()
     setContent {
       PiAITheme {
+        // One projection of the roster per frame: the home, the chat header and the switcher must
+        // all read the same "who is open" answer.
+        val roster = BotListReducer.select(bots, sessions.currentId)
         // The front of the app is the team; a conversation is what a row of it opens.
         when (screen) {
           HomeScreen.Home -> {
-            dev.pi.mobile.chat.BotsHome(
-              bots = dev.pi.mobile.chat.BotListReducer.select(bots, sessions.currentId),
+            BotsHome(
+              bots = roster,
               hidden = hiddenBots,
               ready = ready,
-              workspaceLabel = workspace?.label ?: "app private",
+              workspaceLabel = workspaceLabel(workspace),
               onOpenBot = { if (openBot(it)) screen = HomeScreen.Chat },
               onNewBot = { newBot() },
-              onOpenModels = { settings = dev.pi.mobile.chat.SettingsUiReducer.openSheet(settings, dev.pi.mobile.chat.PickerSheet.Model) },
+              onOpenModels = { settings = SettingsUiReducer.openSheet(settings, PickerSheet.Model) },
               onOpenChat = {
                 // Resume the open conversation; if no bot owns the current session, open the first
                 // teammate so the Chat tab never lands on an empty "New bot" screen.
-                val roster = dev.pi.mobile.chat.BotListReducer.select(bots, sessions.currentId)
                 val target = roster.current ?: roster.rows.firstOrNull()
                 if (target != null && roster.current == null) openBot(target)
                 screen = HomeScreen.Chat
               },
               onOpenSettings = { settings = SettingsUiReducer.openSheet(settings, PickerSheet.Index) },
-              onOpenMarketplace = {
-                requestMarketplace()
-                screen = HomeScreen.Marketplace
-              },
               onRestore = ::restoreBot,
             )
             noticeDialog?.let { message ->
-              dev.pi.mobile.chat.NoticeDialog("Notice", message) { noticeDialog = null }
+              NoticeDialog("Notice", message) { noticeDialog = null }
             }
           }
           HomeScreen.Chat -> {
-            val openBot = dev.pi.mobile.chat.BotListReducer.select(bots, sessions.currentId).current
-            dev.pi.mobile.chat.BotChatScreen(
+            val openBot = roster.current
+            BotChatScreen(
               bot = openBot,
               transcript = transcript,
               fold = transcriptFold,
@@ -316,10 +315,10 @@ class MainActivity : ComponentActivity() {
                 usage = usage,
                 inbox = inbox,
               ),
-              bots = dev.pi.mobile.chat.BotListReducer.select(bots, sessions.currentId),
+              bots = roster,
               hidden = hiddenBots,
               compactInstructions = compactInstructions,
-              workspaceLabel = workspace?.label ?: "app private",
+              workspaceLabel = workspaceLabel(workspace),
               onDraft = { draft = it },
               onSend = ::sendToBot,
               onStop = { runtime?.abort() },
@@ -346,7 +345,7 @@ class MainActivity : ComponentActivity() {
               onApprove = { always -> answerApproval(approved = true, always = always) },
               onDeny = { answerApproval(approved = false, always = false) },
               onAnswerHuman = { text -> answerHuman(text) },
-              onHumanTyped = { humanAsk = dev.pi.mobile.chat.HumanAskReducer.setTyped(humanAsk, it) },
+              onHumanTyped = { humanAsk = HumanAskReducer.setTyped(humanAsk, it) },
               onDeclineHuman = { answerHuman(null) },
               onDismissNotice = { noticeDialog = null },
               onChevron = { settings = SettingsUiReducer.openSheet(settings, PickerSheet.Index) },
@@ -361,27 +360,11 @@ class MainActivity : ComponentActivity() {
                 compactInstructions = ""
               },
               onResetContext = { runtime?.resetSession(null) },
-              onShare = { exportMarketplaceAgent(it.id) },
-            )
-          }
-          HomeScreen.Marketplace -> {
-            dev.pi.mobile.chat.MarketplaceScreen(
-              state = marketplace,
-              installedSkills = commands.skills,
-              mcp = mcp,
-              notice = noticeDialog,
-              onBack = { screen = HomeScreen.Home },
-              onTab = { tab -> marketplace = dev.pi.mobile.chat.MarketplaceReducer.selectTab(marketplace, tab) },
-              onSelect = { id -> marketplace = dev.pi.mobile.chat.MarketplaceReducer.select(marketplace, id) },
-              onInstall = { kind, id -> installMarketplaceListing(kind, id) },
-              onImport = { templatePicker.launch(arrayOf("application/json")) },
-              onShareSkill = { name -> exportMarketplaceSkill(name) },
-              onDismissNotice = { noticeDialog = null },
             )
           }
         }
         if (botDialog.isOpen) {
-          dev.pi.mobile.chat.BotDialog(
+          BotDialog(
             state = botDialog,
             busy = busy,
             onName = { text -> botDialog = BotDialogReducer.setName(botDialog, text) },
@@ -403,7 +386,6 @@ class MainActivity : ComponentActivity() {
     onBackPressedDispatcher.addCallback(this) {
       when {
         screen == HomeScreen.Chat -> screen = HomeScreen.Home
-        screen == HomeScreen.Marketplace -> screen = HomeScreen.Home
         else -> finish()
       }
     }
@@ -416,7 +398,7 @@ class MainActivity : ComponentActivity() {
     // All-files access or the bound folder itself can change while the app is in the background.
     // The runtime was opened for the previous resolution, so a different cwd is a different
     // workspace — and therefore a different session store. Restart rather than let the tools and
-    // the session list keep pointing at a workspace the drawer no longer names.
+    // the session list keep pointing at a workspace the chrome no longer names.
     val changed = workspace?.let { WorkspaceIdentity.key(it.root.path) != WorkspaceIdentity.key(resolved.root.path) } == true
     // A restart clears staged files against the workspace being left; installing the new
     // resolution first would make that cleanup look in the wrong directory.
@@ -433,7 +415,7 @@ class MainActivity : ComponentActivity() {
   /** One runtime per workspace; a restart bumps [runtimeEpoch] so stale events are ignored. */
   internal fun startRuntime() {
     // Nothing on screen belongs to the workspace being left: its transcript, queue, tree, usage,
-    // session list, staged files and file drawer are all cleared while the old workspace is still
+    // session list and staged files are all cleared while the old workspace is still
     // known, so cleanup uses the directory those files really live in. The new runtime re-reads its own.
     resetForWorkspaceChange()
     val resolved = binding.resolve()

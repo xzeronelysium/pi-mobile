@@ -50,7 +50,9 @@ test('every tool this app installs is classified, and an unknown name is never a
     js_info: 'read',
     // The team layer: asking is free, remembering is a write, delegation spends.
     // True multi-agent teamwork adds fan-out, broadcast and ephemeral workers (all spend);
-    // introspection and memory recall are free reads.
+    // introspection and memory recall are free reads. Self-management spends like delegation —
+    // the approval setting is the gate — and the skill library reads free while its writes
+    // ride with the other file writes.
     ask_human: 'read',
     remember: 'write',
     message_bot: 'execute',
@@ -58,8 +60,14 @@ test('every tool this app installs is classified, and an unknown name is never a
     delegate_parallel: 'execute',
     broadcast: 'execute',
     spawn_subagent: 'execute',
+    update_self: 'execute',
+    create_bot: 'execute',
     team_status: 'read',
     recall_memory: 'read',
+    list_local_skills: 'read',
+    read_local_skill: 'read',
+    create_skill: 'write',
+    revise_skill: 'write',
     // A server's tools arrive under their own names: nothing about them is known here.
     someMcpTool: 'unknown',
     '': 'unknown',

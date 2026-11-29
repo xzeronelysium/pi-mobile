@@ -40,6 +40,7 @@ test('a record is built from what was typed, with the caps enforced rather than 
   assert.deepEqual(bot, {
     id: 'bot_1',
     name: 'Nova',
+    avatar: '',
     role: 'prices',
     // Instructions keep their own line breaks: collapsing them would rewrite the person's job description.
     instructions: 'Line one.\n\nLine two.',
@@ -134,7 +135,8 @@ test('createBot makes the folder first, then the conversation, then the record',
   try {
     const bot = await host.createBot({ name: 'Nova', role: 'mug prices', instructions: 'You are Nova.', model: { provider: 'anthropic', modelId: 'claude-sonnet' } });
     // The folder exists before anything was recorded: a bot is never created without its computer.
-    assert.deepEqual(native.madeFolders, [`${BOTS_ROOT}/${bot.id}`]);
+    // The shared folder teammates hand files through is ensured alongside it (best-effort).
+    assert.deepEqual(native.madeFolders, [`${BOTS_ROOT}/${bot.id}`, `${BOTS_ROOT}/shared`]);
     assert.equal(bot.folder, `${BOTS_ROOT}/${bot.id}`);
     assert.equal(Number.isInteger(bot.threadId), true);
     assert.notEqual(bot.threadId, ready.conversationId);

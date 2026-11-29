@@ -149,7 +149,12 @@ export function autoSkillPrompt(prompt, skills) {
  */
 export function skillsSection({ listSkills }) {
   return section('skills-auto', async () => {
-    const skills = typeof listSkills === 'function' ? await listSkills().catch(() => []) : [];
+    let skills = [];
+    try {
+      skills = typeof listSkills === 'function' ? await listSkills() : [];
+    } catch {
+      skills = [];
+    }
     const rows = Array.isArray(skills) ? skills : [];
     if (rows.length === 0) return undefined;
     return [

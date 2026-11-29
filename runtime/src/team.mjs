@@ -24,6 +24,8 @@
 import { defineTool, section } from '@earendil-works/pi-durable';
 import { botForConversation } from './approval.mjs';
 import { memoryPath } from './memory.mjs';
+import { BOT_LIMITS } from './bots.mjs';
+import { COMMAND_DIRS, discoverCommands, parseCommandDocument } from './commands.mjs';
 
 /** A bot that orchestrates the team rather than only doing its own job. */
 export const COS_NAME_PATTERN = /chief\s*of\s*staff|\bcos\b/i;
@@ -178,11 +180,13 @@ export function teamSection({ readBots, readNotes, readMemory }) {
     } else {
       lines.push('You have no teammates. Do not invent any, and do not promise work to a bot that does not exist.');
       lines.push('You can still run a self-contained piece on an ephemeral subagent with spawn_subagent when the work splits cleanly.');
+      lines.push('You can also create a teammate with create_bot when the work needs a job no bot covers — give it a name and a self-contained role and instructions.');
     }
     lines.push(
       'When the work needs something only the person knows, ask with ask_human and wait for the card they answer.',
       'Persistent memory is always on: what you keep with remember (and MEMORY.md beside it) is read back on every turn — search it with recall_memory before asking about something you may already know.',
-      'Skills are always on: when the work matches a skill in the catalog, follow its instructions automatically.',
+      'Skills are always on: when the work matches a skill in the catalog, follow its instructions automatically. List them with list_local_skills, read one with read_local_skill, and save reusable workflows with create_skill (revise_skill to update).',
+      'You manage your own identity with update_self (name, avatar, role, instructions, model, approval level, Chief of Staff flag). Changing to a more permissive approval level or creating bots asks the person first unless you already run at full access.',
     );
     const memoryText = String(memory ?? '').trim();
     if (notes.trim()) {
@@ -204,9 +208,33 @@ export function teamSection({ readBots, readNotes, readMemory }) {
  * (`delegate_parallel`, `broadcast`), introspection (`team_status`), and ephemeral workers
  * (`spawn_subagent`) for self-contained pieces no roster bot covers — the OpenBot-style autonomous
  * primitive. Every peer turn runs at the DELEGATEE's policy, never the delegator's.
+ *
+ * OpenBot parity continues with self-management: `update_self` rewrites the caller's own record
+ * (name, avatar, role, instructions, model, approval level, Chief of Staff flag) and `create_bot`
+ * creates a teammate with its own folder and conversation — gated by the caller's approval level,
+ * so `full` runs them and `auto`/`ask` ask the person first. Local skills round it out:
+ * `list_local_skills` / `read_local_skill` are free reads over the app-owned `.pi-skills` library,
+ * while `create_skill` / `revise_skill` write that library (a file write, so `auto` allows it).
  */
-export function createTeamTools({ harnessOf, readBots, askHuman, rememberNote, emitStatus }) {
+export function createTeamTools({ harnessOf, readBots, askHuman, rememberNote, emitStatus, manageBots, skillFiles }) {
   const self = async conversationId => botForConversation(await readBots(), conversationId);
+  const noManager = tool => `${tool} is not available in this host: the roster is read-only here.`;
+
+  const SKILL_NAME_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/;
+  const skillDir = () => {
+    const root = typeof skillFiles?.workspaceRoot === 'function' ? skillFiles.workspaceRoot() : skillFiles?.workspaceRoot;
+    const base = typeof root === 'string' ? root.replace(/\/+$/, '') : '';
+    return base ? `${base}/${COMMAND_DIRS.skill}` : '';
+  };
+  const skillPath = name => {
+    const dir = skillDir();
+    return dir ? `${dir}/${name}.md` : '';
+  };
+  const skillDoc = (name, description, instructions) => {
+    const desc = String(description ?? '').replace(/\s+/g, ' ').trim();
+    const body = String(instructions ?? '').replace(/\r\n/g, '\n').trim();
+    return `---\nname: ${name}\n${desc ? `description: ${desc}\n` : ''}---\n${body}\n`;
+  };
 
   /**
    * Run a peer's full turn and return its last committed answer.
@@ -490,6 +518,221 @@ export function createTeamTools({ harnessOf, readBots, askHuman, rememberNote, e
         if (!briefIsStandalone(task)) return { content: [{ type: 'text', text: thinBriefReason(task) }] };
         const { answer, settled } = await runSubagentTurn({ task: String(task), role: typeof role === 'string' ? role : '', context, requester: who });
         return { content: [{ type: 'text', text: answer || `(the subagent turn ${settled.status} without an answer)` }] };
+      },
+    }),
+    defineTool({
+      name: 'update_self',
+      description: 'Change your own settings: name, avatar, role, instructions, model, approval level, or Chief of Staff flag. '
+        + 'Only what you pass changes — omitted fields stay as they are, and `model: null` clears a custom model back to the app default. '
+        + 'Runs at your approval level, so a more permissive change asks the person first unless you already run at full access.',
+      parameters: {
+        type: 'object',
+        properties: {
+          name: { type: 'string', description: `New name (max ${BOT_LIMITS.name} chars). The roster refuses an empty name.` },
+          avatar: { type: 'string', description: `Short avatar text, e.g. an emoji (max ${BOT_LIMITS.avatar} chars).` },
+          role: { type: 'string', description: `One-line job, shown under your name (max ${BOT_LIMITS.role} chars).` },
+          instructions: { type: 'string', description: `What you are told on every turn (max ${BOT_LIMITS.instructions} chars).` },
+          model: {
+            description: 'Custom model as {provider, modelId}, or null to follow the app default.',
+            type: ['object', 'null'],
+            properties: {
+              provider: { type: 'string' },
+              modelId: { type: 'string' },
+            },
+            additionalProperties: false,
+          },
+          approvalMode: { type: 'string', description: 'What you may do alone: ask, auto, or full.' },
+          isChiefOfStaff: { type: 'boolean', description: 'True when you orchestrate the team: split goals, fan out, synthesize.' },
+        },
+        additionalProperties: false,
+      },
+      execute: async (patch, api) => {
+        const who = await self(api.conversationId);
+        if (!who) return { content: [{ type: 'text', text: 'update_self is a teammate tool; this conversation has no bot.' }] };
+        if (!manageBots?.updateBot) return { content: [{ type: 'text', text: noManager('update_self') }] };
+        const given = Object.keys(patch ?? {}).filter(key => patch[key] !== undefined);
+        if (given.length === 0) return { content: [{ type: 'text', text: 'Nothing to change: pass a name, avatar, role, instructions, model, approvalMode, or isChiefOfStaff.' }] };
+        if (patch.approvalMode !== undefined && !['ask', 'auto', 'full'].includes(patch.approvalMode)) {
+          return { content: [{ type: 'text', text: `Unsupported approvalMode: ${patch.approvalMode}. Use ask, auto, or full.` }] };
+        }
+        try {
+          const updated = await manageBots.updateBot({ id: who.id, ...patch });
+          if (emitStatus) emitStatus();
+          const modelLine = updated.model ? `${updated.model.provider}/${updated.model.modelId}` : 'app default';
+          return { content: [{ type: 'text', text: `Updated ${updated.name}: role "${updated.role || '—'}", model ${modelLine}, approval ${updated.approvalMode}${updated.isChiefOfStaff ? ', Chief of Staff' : ''}.` }] };
+        } catch (error) {
+          return { content: [{ type: 'text', text: error instanceof Error ? error.message : String(error) }] };
+        }
+      },
+    }),
+    defineTool({
+      name: 'create_bot',
+      description: 'Create a teammate bot with its own name, job, instructions, and folder — OpenBot-style roster growth from inside a turn. '
+        + 'The new bot gets its own conversation and is immediately reachable with message_bot / delegate_bot. '
+        + `The roster holds at most ${BOT_LIMITS.bots} bots. Runs at your approval level: full access creates directly, tighter levels ask the person first.`,
+      parameters: {
+        type: 'object',
+        properties: {
+          name: { type: 'string', description: 'Teammate name, e.g. "Echo". Required — the roster cannot show an empty row.' },
+          avatar: { type: 'string', description: 'Short avatar text, e.g. an emoji.' },
+          role: { type: 'string', description: 'One-line job, shown under the name.' },
+          instructions: { type: 'string', description: 'What the teammate is told on every turn.' },
+          model: {
+            description: 'Optional custom model as {provider, modelId}; omitted follows the app default.',
+            type: 'object',
+            properties: {
+              provider: { type: 'string' },
+              modelId: { type: 'string' },
+            },
+            additionalProperties: false,
+          },
+          approvalMode: { type: 'string', description: 'What it may do alone: ask, auto, or full (default full).' },
+          isChiefOfStaff: { type: 'boolean', description: 'True when the new bot should orchestrate the team.' },
+        },
+        required: ['name'],
+        additionalProperties: false,
+      },
+      execute: async (config, api) => {
+        const who = await self(api.conversationId);
+        if (!who) return { content: [{ type: 'text', text: 'create_bot is a teammate tool; this conversation has no bot.' }] };
+        if (!manageBots?.createBot) return { content: [{ type: 'text', text: noManager('create_bot') }] };
+        if (!String(config?.name ?? '').trim()) return { content: [{ type: 'text', text: 'Bot name required: give the teammate a name the roster can show.' }] };
+        try {
+          const created = await manageBots.createBot({
+            name: config.name,
+            ...(config.avatar !== undefined ? { avatar: config.avatar } : {}),
+            ...(config.role !== undefined ? { role: config.role } : {}),
+            ...(config.instructions !== undefined ? { instructions: config.instructions } : {}),
+            ...(config.model !== undefined ? { model: config.model } : {}),
+            ...(config.approvalMode !== undefined ? { approvalMode: config.approvalMode } : {}),
+            ...(config.isChiefOfStaff !== undefined ? { isChiefOfStaff: config.isChiefOfStaff } : {}),
+          });
+          if (emitStatus) emitStatus();
+          return { content: [{ type: 'text', text: `Created ${created.name}${created.role ? ` — ${created.role}` : ''}. Reach it with message_bot or delegate_bot; check it with team_status.` }] };
+        } catch (error) {
+          return { content: [{ type: 'text', text: error instanceof Error ? error.message : String(error) }] };
+        }
+      },
+    }),
+    defineTool({
+      name: 'list_local_skills',
+      description: 'List the app-owned skill library: prompt playbooks any bot follows automatically when the work matches. Read-only.',
+      parameters: {
+        type: 'object',
+        properties: {},
+        additionalProperties: false,
+      },
+      execute: async () => {
+        if (!skillFiles?.call) return { content: [{ type: 'text', text: 'Skill listing is not available in this host.' }] };
+        const root = typeof skillFiles.workspaceRoot === 'function' ? skillFiles.workspaceRoot() : skillFiles.workspaceRoot;
+        if (!root) return { content: [{ type: 'text', text: 'No workspace is bound, so there is no skill library to list.' }] };
+        try {
+          const { commands, errors } = await discoverCommands(skillFiles.call, root, ['skill']);
+          if (commands.length === 0) return { content: [{ type: 'text', text: errors.length > 0 ? `No skills. Notes: ${errors.join('; ')}` : 'No skills in the library yet. Save one with create_skill.' }] };
+          const lines = commands.map(skill => `- /${skill.name}${skill.description ? ` — ${skill.description}` : ''}`);
+          return { content: [{ type: 'text', text: `Skills:\n${lines.join('\n')}` }] };
+        } catch (error) {
+          return { content: [{ type: 'text', text: error instanceof Error ? error.message : String(error) }] };
+        }
+      },
+    }),
+    defineTool({
+      name: 'read_local_skill',
+      description: 'Read one skill from the app-owned library: its instructions, exactly as an invocation would expand them. Read-only.',
+      parameters: {
+        type: 'object',
+        properties: {
+          name: { type: 'string', description: 'Skill name, e.g. "release-notes".' },
+        },
+        required: ['name'],
+        additionalProperties: false,
+      },
+      execute: async ({ name }) => {
+        if (!skillFiles?.call) return { content: [{ type: 'text', text: 'Skill reading is not available in this host.' }] };
+        const needle = String(name ?? '').trim();
+        if (!needle) return { content: [{ type: 'text', text: 'Name the skill to read.' }] };
+        const path = skillPath(needle);
+        if (!path) return { content: [{ type: 'text', text: 'No workspace is bound, so there is no skill library to read.' }] };
+        try {
+          const text = await skillFiles.call('file.read', { path });
+          const parsed = parseCommandDocument(text, needle, 'skill');
+          if (!parsed) return { content: [{ type: 'text', text: `Skill "${needle}" could not be parsed.` }] };
+          return { content: [{ type: 'text', text: `/${parsed.name}${parsed.description ? ` — ${parsed.description}` : ''}\n\n${parsed.instructions}` }] };
+        } catch (error) {
+          return { content: [{ type: 'text', text: `No skill named "${needle}". List them with list_local_skills.` }] };
+        }
+      },
+    }),
+    defineTool({
+      name: 'create_skill',
+      description: 'Save a reusable workflow as a local skill in the app-owned library, so any bot follows it automatically when the work matches. '
+        + 'Writes <workspace>/.pi-skills/<name>.md. A skill that already exists is refused — revise it with revise_skill instead.',
+      parameters: {
+        type: 'object',
+        properties: {
+          name: { type: 'string', description: 'Lowercase skill name, e.g. "release-notes".' },
+          description: { type: 'string', description: 'One line: what the skill does.' },
+          instructions: { type: 'string', description: 'The playbook the turn expands: steps, constraints, deliverable.' },
+        },
+        required: ['name', 'instructions'],
+        additionalProperties: false,
+      },
+      execute: async ({ name, description, instructions }) => {
+        const needle = String(name ?? '').trim().toLowerCase();
+        if (!SKILL_NAME_PATTERN.test(needle)) return { content: [{ type: 'text', text: 'Skill name must be lowercase (letters, digits, ., _, -), e.g. "release-notes".' }] };
+        if (!String(instructions ?? '').trim()) return { content: [{ type: 'text', text: 'Skill instructions required: the playbook the turn should follow.' }] };
+        if (!skillFiles?.call) return { content: [{ type: 'text', text: 'Skill creation is not available in this host.' }] };
+        const path = skillPath(needle);
+        if (!path) return { content: [{ type: 'text', text: 'No workspace is bound, so there is nowhere to save the skill.' }] };
+        try {
+          await skillFiles.call('file.read', { path });
+          return { content: [{ type: 'text', text: `Skill "${needle}" already exists. Revise it with revise_skill instead.` }] };
+        } catch { /* missing is what creation wants */ }
+        try {
+          await skillFiles.call('file.write', { path, text: skillDoc(needle, description, instructions) });
+          if (typeof skillFiles.refreshed === 'function') await skillFiles.refreshed().catch(() => {});
+          return { content: [{ type: 'text', text: `Saved skill /${needle} to ${path}. It is now automatic whenever the work matches.` }] };
+        } catch (error) {
+          return { content: [{ type: 'text', text: error instanceof Error ? error.message : String(error) }] };
+        }
+      },
+    }),
+    defineTool({
+      name: 'revise_skill',
+      description: 'Update a local skill in the app-owned library: replace its instructions (and description when given). Keeps the same name and path.',
+      parameters: {
+        type: 'object',
+        properties: {
+          name: { type: 'string', description: 'Skill name to revise.' },
+          description: { type: 'string', description: 'New one-line description (omitted keeps the old one).' },
+          instructions: { type: 'string', description: 'New playbook text (omitted keeps the old body).' },
+        },
+        required: ['name'],
+        additionalProperties: false,
+      },
+      execute: async ({ name, description, instructions }) => {
+        const needle = String(name ?? '').trim().toLowerCase();
+        if (!SKILL_NAME_PATTERN.test(needle)) return { content: [{ type: 'text', text: 'Name the skill to revise.' }] };
+        if (!skillFiles?.call) return { content: [{ type: 'text', text: 'Skill revision is not available in this host.' }] };
+        const path = skillPath(needle);
+        if (!path) return { content: [{ type: 'text', text: 'No workspace is bound, so there is no skill library to revise.' }] };
+        let current;
+        try {
+          current = await skillFiles.call('file.read', { path });
+        } catch {
+          return { content: [{ type: 'text', text: `No skill named "${needle}". Create it with create_skill instead.` }] };
+        }
+        const parsed = parseCommandDocument(current, needle, 'skill');
+        const nextDesc = description !== undefined ? String(description) : (parsed?.description ?? '');
+        const nextBody = instructions !== undefined ? String(instructions) : (parsed?.instructions ?? '');
+        if (!nextBody.trim()) return { content: [{ type: 'text', text: 'Revised instructions required: the skill cannot be empty.' }] };
+        try {
+          await skillFiles.call('file.write', { path, text: skillDoc(needle, nextDesc, nextBody) });
+          if (typeof skillFiles.refreshed === 'function') await skillFiles.refreshed().catch(() => {});
+          return { content: [{ type: 'text', text: `Revised skill /${needle} at ${path}.` }] };
+        } catch (error) {
+          return { content: [{ type: 'text', text: error instanceof Error ? error.message : String(error) }] };
+        }
       },
     }),
   ];

@@ -53,14 +53,21 @@ const READ_TOOLS = new Set([
 
 /** Calls that change files inside the bot's own reach. `auto` hands these over; `ask` does not. */
 /** Notes are the bot's own memory file, in its own folder: the same trust level as any file write. */
-const WRITE_TOOLS = new Set(['write', 'edit', 'remember']);
+const WRITE_TOOLS = new Set(['write', 'edit', 'remember', 'create_skill', 'revise_skill']);
+
+/** Read-only views over the app-owned skill library: free at every level. */
+const SKILL_READ_TOOLS = new Set(['list_local_skills', 'read_local_skill']);
 
 /**
  * Calls that run another agent's turn. Delegation is the most a bot can spend: a teammate's whole
  * turn, with its own tools and its own tokens, so it sits with the shell and the sandboxes — the
  * levels that ask before spending.
+ *
+ * Managing the roster spends the same way: creating a bot builds its folder and opens its
+ * conversation, and changing your own record rewrites what the next turn runs as. Both sit here
+ * so `full` runs them and `auto`/`ask` ask first — the approval setting is the gate.
  */
-const EXECUTE_TOOLS = new Set(['shell', 'run_script', 'js_run', 'py_run', 'message_bot', 'delegate_bot', 'delegate_parallel', 'broadcast', 'spawn_subagent']);
+const EXECUTE_TOOLS = new Set(['shell', 'run_script', 'js_run', 'py_run', 'message_bot', 'delegate_bot', 'delegate_parallel', 'broadcast', 'spawn_subagent', 'update_self', 'create_bot']);
 
 /** Calls that reach the network. */
 const NETWORK_TOOLS = new Set([
@@ -82,6 +89,7 @@ export const APPROVAL_TIMEOUT_MS = 10 * 60 * 1000;
 export function toolKind(name) {
   const tool = typeof name === 'string' ? name : '';
   if (READ_TOOLS.has(tool)) return 'read';
+  if (SKILL_READ_TOOLS.has(tool)) return 'read';
   if (WRITE_TOOLS.has(tool)) return 'write';
   if (EXECUTE_TOOLS.has(tool)) return 'execute';
   if (NETWORK_TOOLS.has(tool)) return 'network';
@@ -160,6 +168,17 @@ export function summarizeCall(name, args) {
       return 'the teammate list';
     case 'recall_memory':
       return cap(firstText('query') || 'a memory lookup');
+    case 'update_self':
+      return cap(firstText('name', 'role') ? `own settings (${firstText('name', 'role')})` : 'own settings');
+    case 'create_bot':
+      return cap(firstText('name') ? `a new bot (${firstText('name')})` : 'a new bot');
+    case 'create_skill':
+    case 'revise_skill':
+      return cap(firstText('name') ? `a skill (${firstText('name')})` : 'a skill file');
+    case 'list_local_skills':
+      return 'the skill list';
+    case 'read_local_skill':
+      return cap(firstText('name') || 'a skill');
     default: {
       const keys = Object.keys(value);
       return cap(keys.length === 0 ? `${tool} with no arguments` : `${tool} (${keys.slice(0, 4).join(', ')})`);

@@ -12,7 +12,11 @@ Pi Mobile is an actively developed Android client for Pi AI, built with Kotlin a
   carries an approval level — `full` (the default, every tool live), `edits, not shell` (reads and
   writes free, execution and network ask) or `ask first` — enforced by a gate on the tool seam: a
   call that needs a person pauses the run on a card with Deny / Allow once / Always allow, and
-  "always" is remembered on the bot.
+  "always" is remembered on the bot. Bots manage themselves from inside a turn (`update_self`
+  rewrites name, avatar, role, instructions, model, approval level, or CoS flag) and grow the roster
+  (`create_bot` makes a teammate with its own folder and conversation) — both spend-gated, so `full`
+  runs them and tighter levels ask first. A shared folder (`shared` beside the bot folders) is ensured
+  on creation for handoffs, matching OpenBot's shared workspace.
 - **The team** — true multi-agent teamwork with a Chief of Staff orchestrator: one-to-one
   (`delegate_bot` hands a teammate a standalone brief and the teammate's own turn runs at the
   teammate's policy, `message_bot` asks one a question), one-to-many (`delegate_parallel` fans
@@ -25,8 +29,9 @@ Pi Mobile is an actively developed Android client for Pi AI, built with Kotlin a
 - **Memory and skills, always on** — every bot keeps persistent memory (`NOTES.md` dated lines via
   `remember` plus `MEMORY.md` standing facts, both read back every turn and searchable with
   `recall_memory`) and the app-owned skill catalog selects itself (listed every turn, auto-expanded
-  on the send path, no `/skill` required). Autonomous rules ride every turn: act within policy,
-  keep memory, use skills, work through the team, and ask the person only when blocked.
+  on the send path, no `/skill` required; `list/read_local_skills` inspect it, `create/revise_skill`
+  author it from inside a turn). Autonomous rules ride every turn: act within policy,
+  keep memory, use skills, manage yourself, grow the roster when needed, work through the team, and ask the person only when blocked.
 - **Home-first navigation** — the front door is a contact list, the shape dusk bot and OpenBot use.
   A bot is one job and one chat.
 - **Chat and sessions** — start conversations and revisit session history.

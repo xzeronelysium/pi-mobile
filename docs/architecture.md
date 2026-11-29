@@ -123,6 +123,20 @@ True multi-agent teamwork, including the Chief of Staff (CoS) orchestrator role:
 - **`spawn_subagent`** — run a self-contained piece on an ephemeral subagent: a full agent turn
   on a throwaway conversation with no roster entry, inheriting the requester's folder, then its
   answer returns verbatim. OpenBot-style autonomy for pieces no roster bot covers.
+- **`update_self`** — change your own settings mid-turn: name, avatar, role, instructions, model,
+  approval level, or Chief of Staff flag. Only what you pass changes; `model: null` clears back to
+  the app default. Runs at your own approval level, so a more permissive change asks the person
+  first unless you already run at full access.
+- **`create_bot`** — create a teammate from inside a turn, with its own folder and conversation:
+  name required, role and instructions self-contained, immediately reachable with `message_bot` /
+  `delegate_bot`. Same 24-bot cap and folder-then-thread-then-record order as the UI path, but no
+  screen switch. `full` creates directly; `auto` / `ask` ask the person first — the approval
+  setting is the gate.
+- **`list_local_skills` / `read_local_skill`** — read the app-owned `.pi-skills` library (free at
+  every approval level, like `team_status` and `recall_memory`).
+- **`create_skill` / `revise_skill`** — save a reusable workflow as a local skill, or update one.
+  Writes `<workspace>/.pi-skills/<name>.md`; a duplicate name is refused in favour of `revise_skill`.
+  File writes, so `auto` allows them and `ask` asks first — OpenBot's local-skill authoring without a new authority.
 - **`ask_human`** — pause the run on a question card (choices or free text). Held across the
   bridge exactly like an approval; dismissed and timed-out cards are real answers, never implicit
   ones. A bot is never asked for permission to ask — asking costs the person's attention, not the
@@ -138,6 +152,10 @@ True multi-agent teamwork, including the Chief of Staff (CoS) orchestrator role:
 
 OpenBot-style autonomous capabilities are always active, not opt-in:
 
+- **Self-management always on** (`update_self` / `create_bot`): a bot rewrites its own name, avatar,
+  role, instructions, model, approval level, or CoS flag, and grows the roster when no bot covers a
+  job. Both are spend-gated (`execute`): `full` runs them, `auto` / `ask` hold an approval card first.
+  The shared folder (`<botsRoot>/shared`) teammates hand files through is ensured on creation.
 - **Persistent memory always on** (`runtime/src/memory.mjs`): every bot owns `NOTES.md` (dated
   one-liners via `remember`) plus `MEMORY.md` (standing facts a person can edit directly). Both
   are read back into every request; `recall_memory` searches both. Nothing is cached past a
@@ -146,11 +164,14 @@ OpenBot-style autonomous capabilities are always active, not opt-in:
   rides every request as the `skills-auto` section, and plain language that clearly matches a
   skill is auto-expanded on the send path (`autoSkillPrompt`) exactly as an explicit `/skill`
   would be. The model is told to follow the matching skill without waiting to be told.
+- **Skill authoring always on** (`create_skill` / `revise_skill` + reads): any bot can save a
+  reusable workflow to `<workspace>/.pi-skills/<name>.md` and revise it, exactly OpenBot's local
+  skills — writes ride with the other file writes, reads are free.
 - **Autonomous teamwork always on** (`runtime/src/autonomy.mjs` + team tools): the `autonomy`
   section keeps the standing rules in front of the model on every turn — act within policy, keep
-  memory, use skills automatically, fan work out through the team, ask the person only when
-  blocked — backed by the primitives that make it real (delegation, fan-out, broadcast,
-  ephemeral subagents, flows).
+  memory, use skills automatically, manage yourself, grow the roster when needed, fan work out
+  through the team, ask the person only when blocked — backed by the primitives that make it real
+  (self-edits, creation, delegation, fan-out, broadcast, ephemeral subagents, flows).
 
 The roster's status chips (`working` / `waiting-on-you` / `idle`) come from the harness's own live
 task list — the one source that cannot lie — with a held card (an approval or a question) winning

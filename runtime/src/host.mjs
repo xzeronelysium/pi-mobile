@@ -235,11 +235,25 @@ export function createPiNative(bridge, options = {}) {
   // spend; a note is a write; a question is free, because a bot must never be blocked from asking).
   // The surface also owns persistent memory (NOTES.md + MEMORY.md) and its recall tool, so memory
   // stays active without any one bot having to ask for it.
+  //
+  // OpenBot parity: the same surface carries self-management (`update_self`), roster growth
+  // (`create_bot`) and the local skill library (`list/read/create/revise_skill`). Creation and
+  // self-edits reuse the bot surface so the registry, folder, thread and agent document stay in
+  // agreement; skill writes re-read the workspace library so the next turn sees them.
   const teamSurface = createTeamSurface({
     bridge,
     context,
     harnessOf,
     readBots: botSurface.read,
+    manageBots: {
+      createBot: config => botSurface.api.createBotRecord(config),
+      updateBot: config => botSurface.api.updateBot(config),
+    },
+    skillFiles: {
+      workspaceRoot: () => state.workspaceRoot,
+      call: bridge.call,
+      refreshed: () => commandSurface.commands().catch(() => undefined),
+    },
   });
 
   // The team extension: the tools above and one section. Selected by the default (every

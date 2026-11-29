@@ -23,7 +23,7 @@ export const HUMAN_ASK_TIMEOUT_MS = 15 * 60 * 1000;
 /** The maximum choices one card offers: a phone dialog is answerable in one thumb. */
 const MAX_CHOICES = 4;
 
-export function createTeamSurface({ bridge, context, harnessOf, readBots }) {
+export function createTeamSurface({ bridge, context, harnessOf, readBots, manageBots, skillFiles }) {
   /** Conversations with a card a person must answer: approvals mark this too. */
   const waitingFor = new Set();
 
@@ -135,6 +135,8 @@ export function createTeamSurface({ bridge, context, harnessOf, readBots }) {
       askHuman,
       rememberNote,
       emitStatus: () => void emitRoster().catch(() => {}),
+      manageBots,
+      skillFiles,
     }),
     // Persistent-memory recall: read-only, so it is free at every approval level.
     ...createMemoryTools({ readBots, recallMemory }),

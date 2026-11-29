@@ -33,6 +33,8 @@ export const BOT_LIMITS = Object.freeze({
   role: 120,
   /** The instructions the model reads on every turn. */
   instructions: 8000,
+  /** Short avatar text (emoji or initials), shown when present, initials otherwise. */
+  avatar: 16,
 });
 
 // The ladder lives in `approval.mjs` (one source for the modes, the default and the classification);
@@ -98,6 +100,12 @@ export function botFolder(botsRoot, id) {
   return root ? `${root}/${id}` : '';
 }
 
+/** The folder teammates share: files a bot hands to another bot live here. */
+export function sharedFolder(botsRoot) {
+  const root = isText(botsRoot) ? botsRoot.replace(/[\\/]+$/, '') : '';
+  return root ? `${root}/shared` : '';
+}
+
 /** True when the record marks this bot as the team's Chief of Staff orchestrator. */
 export function normalizeChiefOfStaff(input) {
   if (!input || typeof input !== 'object') return false;
@@ -128,9 +136,11 @@ export function newBot(input = {}, { id, folder, now = Date.now() } = {}) {
   if (!name) throw new Error('Bot name required');
   if (!isText(id) || !id) throw new Error('Bot id required');
   const mode = APPROVAL_MODES.includes(input.approvalMode) ? input.approvalMode : DEFAULT_APPROVAL_MODE;
+  const avatar = normalizeText(input.avatar, BOT_LIMITS.avatar);
   return {
     id,
     name,
+    avatar,
     role: normalizeText(input.role, BOT_LIMITS.role),
     instructions: normalizeInstructions(input.instructions),
     model: normalizeModel(input.model),
@@ -160,6 +170,7 @@ export function patchBot(bot, patch = {}, { now = Date.now() } = {}) {
     next.name = name;
   }
   if (patch.role !== undefined) next.role = normalizeText(patch.role, BOT_LIMITS.role);
+  if (patch.avatar !== undefined) next.avatar = normalizeText(patch.avatar, BOT_LIMITS.avatar);
   if (patch.instructions !== undefined) next.instructions = normalizeInstructions(patch.instructions);
   if (patch.model !== undefined) next.model = patch.model === null ? null : normalizeModel(patch.model);
   if (patch.approvalMode !== undefined) {
@@ -193,6 +204,7 @@ export function projectBot(raw) {
   return {
     id,
     name,
+    avatar: normalizeText(raw.avatar, BOT_LIMITS.avatar),
     role: normalizeText(raw.role, BOT_LIMITS.role),
     instructions: normalizeInstructions(raw.instructions),
     model: normalizeModel(raw.model),

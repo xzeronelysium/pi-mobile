@@ -57,4 +57,12 @@ test('the skills-auto section lists the catalog on every request', async () => {
   assert.ok(text.includes('automatically'));
   const empty = skillsSection({ listSkills: async () => [] });
   assert.equal(await empty.render({}, BACKGROUND_CONTEXT), undefined);
+  // The host passes a sync getter (`commandSurface.skills` returns an array, not a promise):
+  // a sync array, a sync throw and a rejected promise must all render without throwing.
+  const sync = skillsSection({ listSkills: () => [priceSkill, inboxSkill] });
+  assert.ok((await sync.render({}, BACKGROUND_CONTEXT)).includes('/prices'));
+  const syncThrow = skillsSection({ listSkills: () => { throw new Error('no workspace'); } });
+  assert.equal(await syncThrow.render({}, BACKGROUND_CONTEXT), undefined);
+  const rejected = skillsSection({ listSkills: async () => { throw new Error('no workspace'); } });
+  assert.equal(await rejected.render({}, BACKGROUND_CONTEXT), undefined);
 });

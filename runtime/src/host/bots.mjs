@@ -16,6 +16,7 @@ import {
   archivedBots,
   agentChangeFor,
   botFolder,
+  sharedFolder,
   botThread,
   findBot,
   newBot,
@@ -59,6 +60,28 @@ export function createBotSurface({ bridge, context, state, requireOpen, activate
     return updated;
   };
 
+  /**
+   * Build the folder, conversation and record for a new bot, without touching the UI.
+   * Both the person's tap and an agent's `create_bot` call come through here.
+   */
+  const createRecord = async (config = {}) => {
+    requireOpen();
+    const registry = await read();
+    const active = activeBots(registry);
+    if (active.length >= BOT_LIMITS.bots) throw new Error(`A device may keep ${BOT_LIMITS.bots} bots`);
+
+    const id = newBotId();
+    const folder = botFolder(state.botsRoot, id);
+    await makeFolder(folder);
+    // The shared folder teammates hand files through: best-effort, never a creation failure.
+    if (state.botsRoot) await makeFolder(sharedFolder(state.botsRoot)).catch(() => {});
+    const bot = newBot(config, { id, folder });
+    const opened = await botThread(state.harness, bot, context);
+    const created = { ...bot, threadId: opened.conversation.id };
+    await save({ bots: [...registry.bots, created] });
+    return { ...created, conversation: opened.conversation };
+  };
+
   const api = {
     /** The `bots` frame: every active bot, newest first. */
     async bots() {
@@ -76,25 +99,29 @@ export function createBotSurface({ bridge, context, state, requireOpen, activate
      * record is written last, so a half-created bot can never appear in the roster.
      */
     async createBot(config = {}) {
-      requireOpen();
-      const registry = await read();
-      const active = activeBots(registry);
-      if (active.length >= BOT_LIMITS.bots) throw new Error(`A device may keep ${BOT_LIMITS.bots} bots`);
-
-      const id = newBotId();
-      const folder = botFolder(state.botsRoot, id);
-      await makeFolder(folder);
-      const bot = newBot(config, { id, folder });
-      const opened = await botThread(state.harness, bot, context);
-      const created = { ...bot, threadId: opened.conversation.id };
-      await save({ bots: [...registry.bots, created] });
+      const created = await createRecord(config);
       // Creating opens the chat. The home navigates there on the same tap, so the transcript and
       // the next message have to be this bot's, not the conversation that was on screen before.
-      const page = await openDurableSession(state.harness, opened.conversation.id, context);
-      await activate(opened.conversation);
+      const page = await openDurableSession(state.harness, created.threadId, context);
+      await activate(created.conversation);
       if (page) bridge.emit({ type: 'history', value: historyFrame({ items: page.items, ...(page.cursor ? { next: page.cursor } : {}) }) });
       await emitConversations().catch(() => undefined);
-      return created;
+      const { conversation, ...record } = created;
+      return record;
+    },
+
+    /**
+     * Create a bot without opening its chat: the agent path (`create_bot`).
+     *
+     * Same folder-then-conversation-then-record order as the UI path, but no activation and no
+     * history read — a teammate created mid-turn must not steal the screen. The roster and the
+     * session drawer are still re-emitted so the person sees the new bot immediately.
+     */
+    async createBotRecord(config = {}) {
+      const created = await createRecord(config);
+      await emitConversations().catch(() => undefined);
+      const { conversation, ...record } = created;
+      return record;
     },
 
     /**

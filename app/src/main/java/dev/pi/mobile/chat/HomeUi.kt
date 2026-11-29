@@ -65,6 +65,9 @@ internal fun BotsHome(
   hidden: BotList = BotList(),
   ready: Boolean,
   workspaceLabel: String,
+  /** The one line about scheduled work; null hides the band entirely. */
+  jobsLine: String? = null,
+  onOpenJobs: () -> Unit = {},
   onOpenBot: (BotRow) -> Unit,
   onNewBot: () -> Unit,
   onOpenModels: () -> Unit,
@@ -92,6 +95,9 @@ internal fun BotsHome(
     HomeMasthead(status = statusColor)
     // One rule, one place: live while the runtime starts or any teammate is working.
     LiveRule(live = !ready || rows.any { it.isWorking })
+    if (jobsLine != null) {
+      JobsBand(line = jobsLine, onClick = onOpenJobs)
+    }
     LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
       if (rows.isEmpty()) {
         item(key = "no-bots") {
@@ -128,8 +134,16 @@ internal fun BotsHome(
           onNewBot()
           moreOpen = false
         },
+        ChatAction("Jobs", "What the team does on a clock", PiIcons.history) {
+          onOpenJobs()
+          moreOpen = false
+        },
         ChatAction("Model", "What new bots answer with", PiIcons.settings) {
           onOpenModels()
+          moreOpen = false
+        },
+        ChatAction("Jobs", "What the team does on a clock", PiIcons.history) {
+          onOpenJobs()
           moreOpen = false
         },
         ChatAction("Settings", "Providers, workspace and tools", PiIcons.history) {

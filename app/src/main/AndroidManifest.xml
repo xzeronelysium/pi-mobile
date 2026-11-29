@@ -4,6 +4,25 @@
     <!-- Sideload/debug: real-path bind under shared storage. Play policy restricts this. -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
 
+    <!--
+      Always on: a foreground service keeps the durable runtime alive with the screen off, a boot
+      receiver brings it back after a restart, and an alarm is the wake-up for the next job. The
+      notification is what makes the arrangement visible; without POST_NOTIFICATIONS the service
+      still runs, but the person cannot see it.
+    -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!--
+      The next job's wake-up. A sideloaded build declares the exact-alarm permission so a job due at
+      07:00 is not deferred by doze; when the system does not grant it, the app falls back to an
+      inexact while-idle alarm in JobAlarms rather than failing.
+    -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+
     <application
         android:allowBackup="false"
         android:usesCleartextTraffic="false"
@@ -23,5 +42,34 @@
             </intent-filter>
         </activity>
 
+        <!--
+          The runtime's host with the screen off. `specialUse` is honest: Android has no type for
+          "an on-device assistant that runs scheduled work", and this is exactly that. The subtype
+          string is what the system's own UI shows when it explains the service.
+        -->
+        <service
+            android:name=".service.PiService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse"
+            android:stopWithTask="false">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keeps scheduled jobs running with the screen off." />
+        </service>
+
+        <receiver
+            android:name=".service.PiBootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".service.JobAlarmReceiver"
+            android:exported="false" />
+
     </application>
 </manifest>
+

@@ -1,8 +1,14 @@
 package dev.pi.mobile
 
+import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.DocumentsContract
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.addCallback
 import androidx.activity.compose.setContent
@@ -10,10 +16,12 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
 import dev.pi.mobile.backend.CapabilityProbe
 import dev.pi.mobile.backend.DurableRuntime
+import dev.pi.mobile.backend.RuntimeOwner
 import dev.pi.mobile.backend.WorkspaceBinding
 import dev.pi.mobile.backend.WorkspaceIdentity
 import dev.pi.mobile.backend.hasAllFilesAccess
@@ -39,6 +47,10 @@ import dev.pi.mobile.chat.DurableEvent
 import dev.pi.mobile.chat.HumanAskReducer
 import dev.pi.mobile.chat.HumanAskState
 import dev.pi.mobile.chat.InboxState
+import dev.pi.mobile.chat.JobDialog
+import dev.pi.mobile.chat.JobDialogReducer
+import dev.pi.mobile.chat.JobDialogState
+import dev.pi.mobile.chat.JobsScreen
 import dev.pi.mobile.chat.McpState
 import dev.pi.mobile.chat.ModelKind
 import dev.pi.mobile.chat.NoticeDialog
@@ -53,6 +65,9 @@ import dev.pi.mobile.chat.TranscriptFoldState
 import dev.pi.mobile.chat.UsageState
 import dev.pi.mobile.chat.activeSessionStore
 import dev.pi.mobile.chat.settingsStore
+import dev.pi.mobile.jobs.AlwaysOn
+import dev.pi.mobile.jobs.PiJob
+import dev.pi.mobile.service.PiService
 import dev.pi.mobile.theme.PiAITheme
 
 /**
@@ -140,6 +155,20 @@ class MainActivity : ComponentActivity() {
   }
 
   /**
+   * The notification permission the always-on service needs to be visible. A refusal is not fatal:
+   * the service and the jobs still run, and the notice says exactly what is hidden.
+   */
+  internal val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+    if (granted) {
+      // The service may have started its notification while the permission was missing; ask it to
+      // draw the current line now that the person can see it.
+      PiService.refresh(this)
+    } else {
+      noticeDialog = "Notifications are off, so Pi's ongoing status and job cards stay hidden. Scheduled jobs still run."
+    }
+  }
+
+  /**
    * The workspace folder picker: a SAF document tree, whose grant is persisted before it is bound.
    *
    * Binding the tree is what makes the picked directory the real `cwd` the agent's tools run in.
@@ -214,6 +243,15 @@ class MainActivity : ComponentActivity() {
   internal var bots by mutableStateOf(BotList())
   /** Archived teammates. Not deleted: MORE lists these so one tap brings a bot back. */
   internal var hiddenBots by mutableStateOf(BotList())
+  /**
+   * What the team does on a clock: app-level records, like the roster and for the same reason — a
+   * job must survive binding a different project folder. The service owns running them; the screen
+   * only reads and writes the file.
+   */
+  internal var jobs by mutableStateOf<List<PiJob>>(emptyList())
+  internal var jobDialog by mutableStateOf(JobDialogState())
+  internal var alwaysOn by mutableStateOf(true)
+  internal var batteryExempt by mutableStateOf(true)
   internal var tree by mutableStateOf(ConversationTree())
   internal var usage by mutableStateOf(UsageState())
   internal var inbox by mutableStateOf(InboxState())
@@ -254,6 +292,8 @@ class MainActivity : ComponentActivity() {
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+    // This is a screen launch: a due job must not grab the runtime before the person is even on it.
+    RuntimeOwner.setUiVisible(true)
     settingsState = preferences.restore()
     // Edge to edge: transparent system bars and no contrast enforcement, so Compose window
     // insets are the real ones every surface insets against.
@@ -273,6 +313,8 @@ class MainActivity : ComponentActivity() {
               hidden = hiddenBots,
               ready = ready,
               workspaceLabel = workspaceLabel(workspace),
+              jobsLine = if (jobs.isNotEmpty() || alwaysOn) jobsLine() else null,
+              onOpenJobs = ::openJobs,
               onOpenBot = { if (openBot(it)) screen = HomeScreen.Chat },
               onNewBot = { newBot() },
               onOpenModels = { settings = SettingsUiReducer.openSheet(settings, PickerSheet.Model) },
@@ -362,6 +404,38 @@ class MainActivity : ComponentActivity() {
               onResetContext = { runtime?.resetSession(null) },
             )
           }
+          HomeScreen.Jobs -> {
+            JobsScreen(
+              jobs = jobs,
+              bots = roster.rows,
+              alwaysOn = alwaysOn,
+              batteryExempt = batteryExempt,
+              runningJobId = jobs.firstOrNull { it.lastStatus == "running" }?.id,
+              onBack = { screen = HomeScreen.Home },
+              onNewJob = ::newJob,
+              onEditJob = ::editJob,
+              onToggleAlwaysOn = ::setAlwaysOn,
+              onToggleJob = ::toggleJob,
+              onBatterySettings = ::requestBatteryExemption,
+            )
+          }
+        }
+        if (jobDialog.isOpen) {
+          JobDialog(
+            state = jobDialog,
+            bots = roster.rows,
+            onName = { value -> jobDialog = JobDialogReducer.setName(jobDialog, value) },
+            onBot = { id -> jobDialog = JobDialogReducer.setBot(jobDialog, id) },
+            onPrompt = { value -> jobDialog = JobDialogReducer.setPrompt(jobDialog, value) },
+            onKind = { kind -> jobDialog = JobDialogReducer.setKind(jobDialog, kind) },
+            onEvery = { value -> jobDialog = JobDialogReducer.setEvery(jobDialog, value) },
+            onTime = { value -> jobDialog = JobDialogReducer.setTime(jobDialog, value) },
+            onEnabled = { enabled -> jobDialog = JobDialogReducer.setEnabled(jobDialog, enabled) },
+            onSave = ::saveJob,
+            onRun = { jobDialog.draft?.existing?.let { runJobNow(it) } },
+            onDelete = { jobDialog.draft?.existing?.let { deleteJob(it) } },
+            onDismiss = ::closeJobDialog,
+          )
         }
         if (botDialog.isOpen) {
           BotDialog(
@@ -383,12 +457,48 @@ class MainActivity : ComponentActivity() {
       }
     }
     startRuntime()
+    refreshJobs()
+    // Always-on is the default arrangement: bring the service up with the first screen so the
+    // runtime that is already opening is the one the service keeps, not a second one later.
+    if (alwaysOn) {
+      PiService.start(this)
+      requestNotificationPermission()
+    }
+    if (intent?.getBooleanExtra(EXTRA_OPEN_JOBS, false) == true) screen = HomeScreen.Jobs
     onBackPressedDispatcher.addCallback(this) {
-      when {
-        screen == HomeScreen.Chat -> screen = HomeScreen.Home
+      when (screen) {
+        HomeScreen.Chat, HomeScreen.Jobs -> screen = HomeScreen.Home
         else -> finish()
       }
     }
+  }
+
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    setIntent(intent)
+    if (intent.getBooleanExtra(EXTRA_OPEN_JOBS, false)) {
+      refreshJobs()
+      screen = HomeScreen.Jobs
+    }
+  }
+
+  override fun onStart() {
+    super.onStart()
+    RuntimeOwner.setUiVisible(true)
+    // A job may have taken the runtime while this screen was away; the composer must not pretend
+    // it can send into a live turn.
+    busy = RuntimeOwner.turnActive
+    refreshJobs()
+  }
+
+  override fun onStop() {
+    // The daemon reads this: a due job waits while the app is on screen and runs when it is not.
+    RuntimeOwner.setUiVisible(false)
+    // Wake the service's clock now rather than at the next tick: leaving the app is what makes a
+    // waiting job runnable this second. It is already a foreground service while always-on is on,
+    // so a nudge from the background is allowed.
+    PiService.refresh(this)
+    super.onStop()
   }
 
   override fun onResume() {
@@ -403,12 +513,17 @@ class MainActivity : ComponentActivity() {
     // A restart clears staged files against the workspace being left; installing the new
     // resolution first would make that cleanup look in the wrong directory.
     if (changed && runtime != null) startRuntime() else workspace = resolved
+    refreshJobs()
   }
 
   override fun onDestroy() {
     runtimeEpoch++
-    runtime?.close()
+    // The runtime outlives this screen: the service keeps it while always-on is on, and a job that
+    // started before the screen closed is allowed to finish. Only an idle runtime with nobody left
+    // to work for is released here.
+    RuntimeOwner.detach(this)
     runtime = null
+    if (!AlwaysOn.isEnabled(this) && !RuntimeOwner.turnActive) RuntimeOwner.close()
     super.onDestroy()
   }
 
@@ -425,8 +540,6 @@ class MainActivity : ComponentActivity() {
     // own files live inside it, so nothing else bounds them.
     pruneStagedAttachments()
     runtimeEpoch++
-    val epoch = runtimeEpoch
-    runtime?.close()
     ready = false
     busy = false
     // The pre-workspace build kept every conversation in one database. The first workspace this
@@ -439,11 +552,16 @@ class MainActivity : ComponentActivity() {
     // The resume request is scoped to this workspace. The host also reads a workspace-scoped
     // database, so this id can only name a conversation that this workspace actually owns.
     val resume = activeSession.recorded(WorkspaceIdentity.key(resolved.root.path))
-    val next = DurableRuntime(this, resolved.root, resumeConversation = resume) { event ->
+    // The process owns the runtime; this screen attaches to it. When the service already opened the
+    // same workspace, this joins that instance and replays its `ready`, which is what lets the app
+    // come back to a runtime that kept working while the screen was off.
+    val epoch = runtimeEpoch
+    val listener: (DurableEvent) -> Unit = { event ->
       runOnUiThread { if (epoch == runtimeEpoch) handle(event) }
     }
+    val next = RuntimeOwner.open(this, resolved.root, resume, this, listener)
     runtime = next
-    next.start()
+    busy = RuntimeOwner.turnActive
     // Prove what this app's own process can do — which exec routes work for a file it wrote, and which
     // PATH binaries its uid may actually run — from inside its own SELinux domain, then drop the
     // report in the bound workspace for the agent to read. Off the main thread, fire-and-forget; one
@@ -451,5 +569,10 @@ class MainActivity : ComponentActivity() {
     // runtime is really using ([DurableRuntime.reach]), so the report cannot state a root set the app
     // is not routing through.
     CapabilityProbe.forApp(this, resolved.root, reachSource = next::reach).runDetached()
+  }
+
+  companion object {
+    /** A notification's tap asks for the Jobs screen instead of whatever conversation was last open. */
+    const val EXTRA_OPEN_JOBS = "dev.pi.mobile.extra.OPEN_JOBS"
   }
 }

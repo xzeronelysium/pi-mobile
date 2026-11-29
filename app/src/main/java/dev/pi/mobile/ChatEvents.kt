@@ -2,6 +2,7 @@ package dev.pi.mobile
 
 import android.util.Log
 import dev.pi.mobile.backend.ConsoleRedaction
+import dev.pi.mobile.backend.RuntimeOwner
 import dev.pi.mobile.backend.WorkspaceIdentity
 import dev.pi.mobile.chat.ApprovalReducer
 import dev.pi.mobile.chat.BotListReducer
@@ -31,6 +32,8 @@ internal fun MainActivity.handle(event: DurableEvent) {
   is DurableEvent.Loaded -> Unit
   is DurableEvent.Ready -> {
     ready = true
+    // A job may already own the runtime when this screen attaches to it.
+    busy = RuntimeOwner.turnActive
     providers = event.providers
     // Whatever the host actually opened is the conversation this app comes back to next launch:
     // the id it resumed when there was one, and the honest fallback when the recorded one was gone.
@@ -49,9 +52,12 @@ internal fun MainActivity.handle(event: DurableEvent) {
   // The frame carries the rows the UI renders, so it merges them by id instead of re-requesting
   // the whole transcript. `history()` stays the reconciliation read on settle/switch/error.
   is DurableEvent.Message -> mergeMessage(event)
-  is DurableEvent.Submitted -> Unit
+  is DurableEvent.Submitted -> busy = true
   is DurableEvent.Settled -> {
     busy = false
+    // A manual job run finishes in the service, which owns the record; re-read it so the Jobs
+    // screen stops saying "Running" the moment it is not.
+    if (screen == HomeScreen.Jobs) refreshJobs()
     // The run consumed the sent chips; text is cleared only if the field still matches what went
     // out, and a chip the user added after sending is kept.
     settlePendingSend(failed = false)

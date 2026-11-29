@@ -9,7 +9,7 @@ package dev.pi.mobile.chat
  * explicit `/skill:` form, counts as an invocation that could not be resolved.
  */
 sealed interface ComposerDispatch {
-  /** A discovered skill: the raw invocation is sent and the host selects the skill's section. */
+  /** A discovered skill: the host expands the invocation into the turn's prompt (`skills.mjs`). */
   data class Skill(val row: CommandRow, val arguments: String) : ComposerDispatch
 
   /** A template: its prompt text goes into the composer and runs as an ordinary model turn. */

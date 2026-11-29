@@ -22,6 +22,8 @@ data class BotRow(
   val modelId: String? = null,
   /** `ask`, `auto` or `full` — the runtime's ladder, enforced by the tool gate. */
   val approvalMode: String = "full",
+  /** True when this bot orchestrates the team as Chief of Staff. */
+  val isChiefOfStaff: Boolean = false,
   /** The bot's own app-private folder — its computer. Empty when the host was built without one. */
   val folder: String = "",
   /** The conversation its turns land in, as a string like every other session id in the UI. */
@@ -36,6 +38,11 @@ data class BotRow(
   /** The roster dot's colour: honest for each state, quiet when there is nothing to say. */
   val isWorking: Boolean get() = activity == "working"
   val isWaiting: Boolean get() = activity == "waiting-on-you"
+  /** The orchestrator: the explicit flag, or the role text that names it. */
+  val isOrchestrator: Boolean get() = isChiefOfStaff ||
+    role.contains("chief of staff", ignoreCase = true) ||
+    role.contains("\\bcos\\b".toRegex()) ||
+    name.contains("chief of staff", ignoreCase = true)
   /** The model line the roster shows: `provider/model`, or a plain "app default". */
   val modelLine: String
     get() = if (provider.isNullOrBlank() || modelId.isNullOrBlank()) "" else "$provider/$modelId"
@@ -89,6 +96,8 @@ object BotListReducer {
       // An unknown level reads as `ask`: the record is the runtime's, and a level this build does not
       // know is one it cannot safely claim is permissive.
       approvalMode = json.optString("approvalMode").takeIf { it == "auto" || it == "full" || it == "ask" } ?: "ask",
+      // The Chief of Staff orchestrator flag: absent reads as a worker, never as an orchestrator.
+      isChiefOfStaff = json.optBoolean("isChiefOfStaff", false),
       folder = json.optString("folder").trim(),
       threadId = thread,
       current = thread != null && thread == currentThread,
@@ -111,8 +120,10 @@ object BotListReducer {
     }
   }
 
-  /** What the roster says under a bot's name: its role, else its model, else nothing. */
+  /** What the roster says under a bot's name: CoS badge first, then role, else model, else nothing. */
   fun subtitle(row: BotRow): String = when {
+    row.isOrchestrator && row.role.isNotBlank() -> "CoS · ${row.role}"
+    row.isOrchestrator -> "Chief of Staff"
     row.role.isNotBlank() -> row.role
     row.modelLine.isNotBlank() -> row.modelLine
     else -> ""
@@ -134,7 +145,7 @@ object BotListReducer {
 
   /**
    * The home's one-line team state, in the same vocabulary as the roster: how many teammates there
-   * are, who needs a person, and who is at work. Empty and quiet teams say the count only.
+   * are, who needs a person, who is at work, and who orchestrates. Empty and quiet teams say the count only.
    */
   fun teamSummary(rows: List<BotRow>): String {
     if (rows.isEmpty()) return "No teammates yet"
@@ -147,7 +158,8 @@ object BotListReducer {
     }
     val busy = if (working > 0) "$working working" else ""
     val count = "${rows.size} ${if (rows.size == 1) "bot" else "bots"}"
-    return (listOf(count, needs, busy)).filter { it.isNotBlank() }.joinToString(" · ")
+    val chief = rows.firstOrNull { it.isOrchestrator }?.let { "CoS ${it.name}" } ?: ""
+    return (listOf(count, needs, busy, chief)).filter { it.isNotBlank() }.joinToString(" · ")
   }
 
   /**

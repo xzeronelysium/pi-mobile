@@ -32,7 +32,7 @@ function offlineModel() {
 async function openHost() {
   const { createPiNative } = await import('../src/host.mjs');
   const native = createNativeHost();
-  const host = createPiNative(native.bridge, { fetch: offlineModel() });
+  const host = createPiNative(native.bridge, { fetch: offlineModel(), autoRefresh: false });
   await host.init({ probeShell: false });
   return { native, host };
 }

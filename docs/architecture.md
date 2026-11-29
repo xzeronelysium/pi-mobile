@@ -99,12 +99,30 @@ shape dusk bot calls `coordinate_bots` and OpenBot calls `delegate`, built on on
 engine already had: a tool inside one conversation's turn can submit to another conversation and
 await its full agent turn — verified against the real engine before a line of it was written.
 
+True multi-agent teamwork, including the Chief of Staff (CoS) orchestrator role:
+
+- **Chief of Staff** — a bot flagged `isChiefOfStaff` (or whose role names it) orchestrates: it
+  splits a goal into self-contained pieces, fans them out, and synthesizes the answers. The
+  `team` section renders it extra orchestration guidance (`COS_GUIDANCE`) and marks it
+  `(Chief of Staff)` in the roster; workers are told who their CoS is and route cross-team
+  questions through it. The flag lives on the record (`bots.mjs`), is set from the bot dialog,
+  and shows as a `CoS ·` badge in the roster.
 - **`message_bot`** — ask a teammate a question; their own turn runs, their reply returns as-is.
 - **`delegate_bot`** — hand a piece of work over. The brief must stand on its own (at least the
   eighty characters of figures, names, links and constraints the work needs) and is refused when it
   is too thin, because the delegatee cannot see the delegator's conversation. The delegation lands
   as the delegatee's own turn — so it runs at the DELEGATEE's approval level, with the delegatee's
   own tools, cwd and model, gated by the same approval hook as everything else.
+- **`delegate_parallel`** — hand two to four independent pieces to their teammates at once. Each
+  runs its own turn concurrently and the answers return together, named per teammate. The CoS
+  fans work out this way instead of serially.
+- **`broadcast`** — ask every teammate the same self-contained question at once; replies return
+  together, named per teammate. For polls, checks and standups.
+- **`team_status`** — list who exists and what each one does (read-only, no turn runs). Check it
+  before promising work to anyone.
+- **`spawn_subagent`** — run a self-contained piece on an ephemeral subagent: a full agent turn
+  on a throwaway conversation with no roster entry, inheriting the requester's folder, then its
+  answer returns verbatim. OpenBot-style autonomy for pieces no roster bot covers.
 - **`ask_human`** — pause the run on a question card (choices or free text). Held across the
   bridge exactly like an approval; dismissed and timed-out cards are real answers, never implicit
   ones. A bot is never asked for permission to ask — asking costs the person's attention, not the
@@ -112,13 +130,33 @@ await its full agent turn — verified against the real engine before a line of 
 - **`remember`** — one dated line into the bot's own `NOTES.md`, in its own folder, read back into
   every one of its requests by the `team` section. dusk bot's memory, as a file a person can open
   and edit.
-- **The `team` section** — renders each bot its identity, its notes and its teammates, and nothing
-  at all for a conversation no bot owns: an ordinary session never learns the roster exists.
+- **`recall_memory`** — search the bot's own `NOTES.md` + `MEMORY.md` without running a turn.
+  Read-only, so looking something up costs nothing and disturbs nobody.
+- **The `team` section** — renders each bot its identity, its CoS guidance, its notes and
+  long-form memory, its teammates and the fan-out tools, and nothing at all for a conversation
+  no bot owns: an ordinary session never learns the roster exists.
+
+OpenBot-style autonomous capabilities are always active, not opt-in:
+
+- **Persistent memory always on** (`runtime/src/memory.mjs`): every bot owns `NOTES.md` (dated
+  one-liners via `remember`) plus `MEMORY.md` (standing facts a person can edit directly). Both
+  are read back into every request; `recall_memory` searches both. Nothing is cached past a
+  request, so an edit between turns lands in the next turn.
+- **Automatic skill selection always on** (`runtime/src/skills.mjs`): the app-owned skill catalog
+  rides every request as the `skills-auto` section, and plain language that clearly matches a
+  skill is auto-expanded on the send path (`autoSkillPrompt`) exactly as an explicit `/skill`
+  would be. The model is told to follow the matching skill without waiting to be told.
+- **Autonomous teamwork always on** (`runtime/src/autonomy.mjs` + team tools): the `autonomy`
+  section keeps the standing rules in front of the model on every turn — act within policy, keep
+  memory, use skills automatically, fan work out through the team, ask the person only when
+  blocked — backed by the primitives that make it real (delegation, fan-out, broadcast,
+  ephemeral subagents, flows).
 
 The roster's status chips (`working` / `waiting-on-you` / `idle`) come from the harness's own live
 task list — the one source that cannot lie — with a held card (an approval or a question) winning
-over working. The tools sit in the approval ladder where their cost puts them: delegation with the
-shell and the sandboxes (it runs a turn, which is spend), notes with the file writes, questions free.
+over working. The tools sit in the approval ladder where their cost puts them: delegation,
+fan-out, broadcast and subagents with the shell and the sandboxes (each runs a turn, which is
+spend), notes with the file writes, questions, team status and memory recall free.
 
 Not built yet, deliberately: rooms (several bots sharing one thread) and an org chart of who may
 delegate to whom. Delegation is already safe to leave open because a delegation costs the

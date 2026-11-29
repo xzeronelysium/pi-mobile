@@ -129,7 +129,7 @@ sealed class DurableEvent {
   data class Tree(val tree: ConversationTree) : DurableEvent()
 
   /**
-   * The app-owned commands the host discovered and parsed: skills (durable extensions) and
+   * The app-owned commands the host discovered and parsed: skills (prompt expansions) and
    * templates. Nothing is expanded here — the rows are what the pickers render.
    */
   data class Commands(val catalog: CommandCatalog) : DurableEvent()

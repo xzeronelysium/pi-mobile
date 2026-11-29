@@ -19,6 +19,7 @@ import { defineExtension, defineTool } from '@earendil-works/pi-durable';
 import { resolve as resolvePath } from './path.mjs';
 import { outputRecords, renderOutputBlock } from './sandbox-shared.mjs';
 import { SANDBOX_CAPABILITIES_TOOL_NAME } from './sandbox-info.mjs';
+import { JS_PINNED, jsFallbackUrls } from './stack.mjs';
 
 export const JS_SEARCH_TOOL_NAME = 'js_search';
 export const JS_INFO_TOOL_NAME = 'js_info';
@@ -344,13 +345,15 @@ export function createJsTools({ transport, call, workspaceRoot } = {}) {
       const doc = await npmDoc(getJson, name, timeoutMs);
       const chosen = chooseVersion(doc, version, range);
       const summary = packageSummary(doc, chosen);
+      const fallbacks = jsFallbackUrls(name.trim(), chosen);
       return {
         ...summary,
         version: chosen,
         source: 'npm',
-        esm: `${ESM_SH}/${name}@${chosen}`,
-        jsdelivr: `${JSDELIVR_CDN}/${name}@${chosen}/+esm`,
-        unpkg: `${UNPKG}/${name}@${chosen}/package.json`,
+        esm: `${ESM_SH}/${name.trim()}@${chosen}`,
+        jsdelivr: `${JSDELIVR_CDN}/${name.trim()}@${chosen}/+esm`,
+        unpkg: `${UNPKG}/${name.trim()}@${chosen}/package.json`,
+        fallbacks,
       };
     } catch (npmError) {
       // A cdnjs-only classic library is a legitimate source too. Only fall through for "not found";
@@ -389,6 +392,7 @@ export function createJsTools({ transport, call, workspaceRoot } = {}) {
         integrity: entry.integrity,
         license: entry.license,
         browserCompatible: entry.browserCompatible,
+        ...(Array.isArray(entry.fallbacks) && entry.fallbacks.length > 0 ? { fallbacks: entry.fallbacks } : {}),
       };
     }
     // Workspace modules the run loaded, hashed by the host: this is what makes the reused code
@@ -445,6 +449,7 @@ export function createJsTools({ transport, call, workspaceRoot } = {}) {
           integrity: entry.integrity ?? null,
           license: entry.license ?? null,
           browserCompatible: entry.browserCompatible ?? null,
+          fallbacks: Array.isArray(entry.fallbacks) ? entry.fallbacks : undefined,
           reused: true,
         };
       }
@@ -458,9 +463,10 @@ export function createJsTools({ transport, call, workspaceRoot } = {}) {
       + `Use it to discover a browser library for a task (PDF, OCR, DOCX, XLSX, archives, etc.). `
       + `Results are candidates, not guarantees: inspect one with ${JS_INFO_TOOL_NAME} before running it. `
       + `npm packages that need Node built-ins or native binaries will not work in the sandbox. `
-      + `Known-good browser packages include pdfjs-dist (PDF text/render), pdf-lib (PDF create/edit), `
-      + `tesseract.js (OCR), mammoth (DOCX), SheetJS (XLSX) and jszip (archives); searching for the `
-      + `package name directly is often better than a broad capability phrase. `
+      + `Embedded stack replacements (pinned, CDN-fallback, auto-updated): pdf-lib (PDF create/edit), `
+      + `pdfjs-dist (PDF text), tesseract.js (OCR), mammoth (DOCX read), docx (DOCX write), `
+      + `xlsx/SheetJS (sheets), pptxgenjs (slides), jszip (archives), mermaid (diagrams), jimp (images). `
+      + `Searching the package name directly is often better than a broad phrase. `
       + `Skip this tool when you already know the package name: go straight to ${JS_RESOLVE_TOOL_NAME}, `
       + `or ${JS_INFO_TOOL_NAME} first when compatibility details matter.`,
     parameters: {
@@ -555,7 +561,8 @@ export function createJsTools({ transport, call, workspaceRoot } = {}) {
     description: `Resolve a package name/range to an exact version and browser ESM URLs. Prefers `
       + `esm.sh, with jsDelivr as a fallback, and cdnjs for classic libraries. Returns the integrity `
       + `and browser warnings; ${JS_RUN_TOOL_NAME}'s imports consume the resolved URL, which the run `
-      + `body then reaches as piImports[name].`,
+      + `body then reaches as piImports[name]. The Worker retries each fallback URL in order, so a `
+      + `single dead CDN never fails the run. Pinned stack versions: ${Object.entries(JS_PINNED).map(([k, v]) => `${k}@${v}`).join(', ')}.`,
     parameters: {
       type: 'object',
       properties: {
@@ -644,9 +651,11 @@ export function createJsTools({ transport, call, workspaceRoot } = {}) {
       // Resolve every import before starting the sandbox; a failed resolution must not leave a
       // WebView running. A plain name first stands on the lockfile: the last good run's pin is
       // reusable without a network round trip. Only a name the lock does not hold — or a spec with
-      // an explicit version — goes to the registry.
+      // an explicit version — goes to the registry. Every resolved package carries CDN fallbacks
+      // (esm.sh → jsDelivr → unpkg) so one dead CDN never fails the run.
       const resolved = [];
       const importMap = {};
+      const importFallbacks = {};
       for (const spec of imports) {
         const parsed = parseImport(spec);
         if (parsed.version === undefined || parsed.version === '') {
@@ -654,6 +663,9 @@ export function createJsTools({ transport, call, workspaceRoot } = {}) {
           if (locked !== null) {
             resolved.push(locked);
             importMap[parsed.name] = locked.esm;
+            importFallbacks[parsed.name] = Array.isArray(locked.fallbacks) && locked.fallbacks.length > 0
+              ? locked.fallbacks
+              : jsFallbackUrls(parsed.name, locked.version);
             api.diagnostic({
               severity: 'info',
               code: 'lock_reuse',
@@ -661,10 +673,29 @@ export function createJsTools({ transport, call, workspaceRoot } = {}) {
             });
             continue;
           }
+          // No lock entry: prefer the embedded stack pin for known replacements so a bare
+          // `imports:["xlsx"]` resolves to a tested version even offline-first.
+          if (JS_PINNED[parsed.name] !== undefined) {
+            try {
+              const info = await resolvePackage(parsed.name, JS_PINNED[parsed.name], undefined, undefined);
+              resolved.push(info);
+              importMap[parsed.name] = info.esm;
+              importFallbacks[parsed.name] = info.fallbacks;
+              api.diagnostic({
+                severity: 'info',
+                code: 'stack_pin',
+                message: `${parsed.name} resolved from the embedded stack at ${info.version}`,
+              });
+              continue;
+            } catch {
+              // Fall through to the registry latest below; the pin is a preference, not a gate.
+            }
+          }
         }
         const info = await resolvePackage(parsed.name, parsed.version, undefined, undefined);
         resolved.push(info);
         importMap[parsed.name] = info.esm;
+        importFallbacks[parsed.name] = info.fallbacks ?? jsFallbackUrls(parsed.name, info.version);
       }
 
       const requestId = `js-run-${++nextRun}`;
@@ -677,6 +708,7 @@ export function createJsTools({ transport, call, workspaceRoot } = {}) {
         value = await call('js.run', {
           code,
           imports: importMap,
+          importFallbacks,
           inputs: inputPaths,
           outputs: outputPaths,
           modules: modulePaths,

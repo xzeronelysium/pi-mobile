@@ -11,7 +11,7 @@ import { WORKSPACE_PROBE_FLOW_NAME } from '../src/flow-example.mjs';
 async function openHost(options = {}) {
   const { createPiNative } = await import('../src/host.mjs');
   const native = createNativeHost();
-  const host = createPiNative(native.bridge, options);
+  const host = createPiNative(native.bridge, { ...options, autoRefresh: false });
   await host.init({ workspace: '/workspace' });
   return { native, host };
 }

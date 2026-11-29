@@ -136,8 +136,8 @@ class DurableRuntime(
   fun bots() = host.evaluate(DurableRuntimeScripts.bots())
 
   /** Create a bot with its own folder and conversation; the record arrives as a `bots` frame. */
-  fun createBot(name: String, role: String, instructions: String, model: JSONObject? = null, approvalMode: String = "ask") =
-    host.evaluate(DurableRuntimeScripts.createBot(name, role, instructions, model, approvalMode))
+  fun createBot(name: String, role: String, instructions: String, model: JSONObject? = null, approvalMode: String = "ask", isChiefOfStaff: Boolean = false) =
+    host.evaluate(DurableRuntimeScripts.createBot(name, role, instructions, model, approvalMode, isChiefOfStaff))
 
   /** Change a bot. Only the fields in [config] change; the rest keep what they had. */
   fun updateBot(config: JSONObject) = host.evaluate(DurableRuntimeScripts.updateBot(config))

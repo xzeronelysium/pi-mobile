@@ -341,9 +341,10 @@ internal fun UserMessageBubble(
   showRole: Boolean = true,
 ) {
   val presentation = remember(entry.text) { UserMessagePresenter.present(entry.text) }
-  // A turn that invoked a skill stored the raw invocation, and the instructions travelled in that
-  // turn's prompt section. The badge is the projection: the invocation and the user's own words,
-  // never the expansion and never the raw slash command printed twice.
+  // A turn that invoked a skill stored the `<skill>` block the host expanded into the prompt, and
+  // the presenter splits it out. Entries stored before the host expanded skills carry the raw
+  // invocation instead, so the badge falls back to matching that — the user's own words in both
+  // cases, never the expansion and never the raw slash command printed twice.
   val badge = remember(entry.text, skills) {
     if (presentation.skills.isEmpty()) ComposerSkillUiPolicy.skillBadge(entry.text, skills) else null
   }

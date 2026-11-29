@@ -38,7 +38,7 @@ test('every advertised OAuth provider has a source-reviewed transport entry', as
   const { createPiNative } = await import('../src/host.mjs');
   const { OAUTH_MECHANISMS } = await import('../src/providers.mjs');
   const native = fakeNative();
-  const host = createPiNative(native.bridge);
+  const host = createPiNative(native.bridge, { autoRefresh: false });
   const catalog = await host.providers();
   assert.equal(catalog.length, 43);
   const withOAuth = catalog.filter(row => row.oauth);
@@ -68,7 +68,7 @@ test('every advertised OAuth provider has a source-reviewed transport entry', as
 test('auth status reports configured providers without resolving secrets', async () => {
   const { createPiNative } = await import('../src/host.mjs');
   const native = fakeNative();
-  const host = createPiNative(native.bridge);
+  const host = createPiNative(native.bridge, { autoRefresh: false });
   await host.init();
   try {
     const before = await host.authState();
@@ -88,7 +88,7 @@ test('auth status reports configured providers without resolving secrets', async
 test('image generation reaches the provider and projects the result', async () => {
   const { createPiNative } = await import('../src/host.mjs');
   const native = fakeNative();
-  const host = createPiNative(native.bridge);
+  const host = createPiNative(native.bridge, { autoRefresh: false });
   await host.init();
   const originalFetch = globalThis.fetch;
   const calls = [];
@@ -142,7 +142,7 @@ test('image generation reaches the provider and projects the result', async () =
 test('classification reports unknown models and never rejects on a provider failure', async () => {
   const { createPiNative } = await import('../src/host.mjs');
   const native = fakeNative();
-  const host = createPiNative(native.bridge);
+  const host = createPiNative(native.bridge, { autoRefresh: false });
   await host.init();
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => { throw new Error('TEST_TRANSPORT_OFFLINE'); };
@@ -170,7 +170,7 @@ test('classification reports unknown models and never rejects on a provider fail
 test('deferred operations are absent, not silently faked', async () => {
   const { createPiNative } = await import('../src/host.mjs');
   const native = fakeNative();
-  const host = createPiNative(native.bridge);
+  const host = createPiNative(native.bridge, { autoRefresh: false });
   await host.init();
   try {
     await assert.rejects(host.fetchDeferred({ provider: 'openai', modelId: 'gpt-4.1', handle: {} }), /Deferred handle required/);

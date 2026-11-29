@@ -32,7 +32,7 @@ function fakeNative(db = new DatabaseSync(':memory:')) {
 test('real Pi harness persists application probe across reopen without model generation', async () => {
   const { createPiNative } = await import('../src/host.mjs');
   const native = fakeNative();
-  const host = createPiNative(native.bridge);
+  const host = createPiNative(native.bridge, { autoRefresh: false });
   const ready = await host.init({ probeShell: true });
   assert.equal(ready.ready, true);
   assert.equal(ready.probe.kind, 'app.native.probe');
@@ -48,7 +48,7 @@ test('real Pi harness persists application probe across reopen without model gen
   assert.equal(native.events.some(e => e.event === 'message' && 'events' in e), false,
     'the raw durable events must not ride the frame: the projection is the whole payload');
   await host.close();
-  const reopened = createPiNative(native.bridge);
+  const reopened = createPiNative(native.bridge, { autoRefresh: false });
   const second = await reopened.init();
   assert.equal(second.previousProbe.id, ready.probe.id);
   assert.equal((await reopened.history()).items.length, 2);
@@ -73,7 +73,7 @@ test('refreshed provider catalog survives a runtime restart offline before ready
   };
   let host;
   try {
-    host = createPiNative(native.bridge);
+    host = createPiNative(native.bridge, { autoRefresh: false });
     await host.init();
     await host.setKey({ provider: 'radius', apiKey: 'catalog-secret' });
     assert.deepEqual((await host.refresh({ provider: 'radius', force: true })).errors, []);
@@ -84,7 +84,7 @@ test('refreshed provider catalog survives a runtime restart offline before ready
     // A restart must restore even without credentials, with no network check or graceful save.
     native.vault.clear();
     globalThis.fetch = async () => { networkCalls++; throw new Error('OFFLINE'); };
-    host = createPiNative(native.bridge);
+    host = createPiNative(native.bridge, { autoRefresh: false });
     const ready = await host.init();
     assert.deepEqual(await host.models({ provider: 'radius' }), refreshed);
     assert.equal(ready.providers.find(provider => provider.id === 'radius').counts.chat, 1);
@@ -98,7 +98,7 @@ test('refreshed provider catalog survives a runtime restart offline before ready
     globalThis.fetch = async () => Response.json({ baseUrl: 'https://catalog.test/v1', models: [] });
     assert.deepEqual((await host.refresh({ provider: 'radius', force: true })).errors, []);
     await host.close();
-    host = createPiNative(native.bridge);
+    host = createPiNative(native.bridge, { autoRefresh: false });
     await host.init();
     assert.deepEqual((await host.models({ provider: 'radius' })).models, []);
     assert.equal((await host.providers()).find(provider => provider.id === 'radius').counts.total, 0);
@@ -111,7 +111,7 @@ test('refreshed provider catalog survives a runtime restart offline before ready
 
 test('send rejects missing credentials, uses in-memory OpenAI auth and exposes provider failures', async () => {
   const { createPiNative } = await import('../src/host.mjs');
-  const native = fakeNative(); const host = createPiNative(native.bridge);
+  const native = fakeNative(); const host = createPiNative(native.bridge, { autoRefresh: false });
   await host.init();
   await assert.rejects(host.send({ modelId: 'gpt-4.1', prompt: 'hello', requestId: 'missing' }), /API key/);
   assert.equal((await host.history()).items.length, 1);
@@ -137,7 +137,7 @@ test('send rejects missing credentials, uses in-memory OpenAI auth and exposes p
 
 test('shell capability probe checks exit status and exact native output', async () => {
   const { createPiNative } = await import('../src/host.mjs');
-  const native = fakeNative(); const host = createPiNative(native.bridge);
+  const native = fakeNative(); const host = createPiNative(native.bridge, { autoRefresh: false });
   const result = await host.probe();
   assert.equal(result.shell.stdout, 'native-shell-ok');
   assert.deepEqual(native.requests.at(-1).args, { command: 'printf native-shell-ok', timeoutMs: 2000, requestId: 'capability-probe' });
@@ -149,7 +149,7 @@ test('shell capability probe checks exit status and exact native output', async 
 test('provider catalog is the built-in pi-ai set and a key is scoped to that provider', async () => {
   const { createPiNative } = await import('../src/host.mjs');
   const native = fakeNative();
-  const host = createPiNative(native.bridge);
+  const host = createPiNative(native.bridge, { autoRefresh: false });
   const ready = await host.init();
   const ids = ready.providers.map(provider => provider.id);
   for (const id of ['openai', 'anthropic', 'google', 'xai', 'openrouter']) {
@@ -193,7 +193,7 @@ test('provider catalog is the built-in pi-ai set and a key is scoped to that pro
     const saved = await host.setKey({ provider: 'openai', apiKey: 'stored-openai-key' });
     assert.equal(saved.type, 'api_key');
     await host.close();
-    const again = createPiNative(native.bridge);
+    const again = createPiNative(native.bridge, { autoRefresh: false });
     await again.init();
     const originalFetch = globalThis.fetch;
     let authorization;
@@ -214,7 +214,7 @@ test('provider catalog is the built-in pi-ai set and a key is scoped to that pro
 test('a message frame carries the incremental rows the UI renders, not a change count alone', async () => {
   const { createPiNative } = await import('../src/host.mjs');
   const native = fakeNative();
-  const host = createPiNative(native.bridge);
+  const host = createPiNative(native.bridge, { autoRefresh: false });
   await host.init();
   // The first frame is the snapshot: a full projection, so the UI is never behind before `ready`.
   const seed = native.events.find(e => e.event === 'message');
@@ -251,7 +251,7 @@ test('the host offers the fetch_url tool, so a send carries it to the model', as
   // never registered would be absent from this list.
   const { createPiNative } = await import('../src/host.mjs');
   const native = fakeNative();
-  const host = createPiNative(native.bridge);
+  const host = createPiNative(native.bridge, { autoRefresh: false });
   await host.init();
   const originalFetch = globalThis.fetch;
   let body;
@@ -273,6 +273,13 @@ test('the host offers the fetch_url tool, so a send carries it to the model', as
   assert.ok(body.includes('js_run'), 'the isolated JS sandbox tool is offered');
   assert.ok(body.includes('py_resolve'), 'the PyPI resolver is offered alongside');
   assert.ok(body.includes('py_run'), 'and the Python sandbox tool is offered');
+  // True multi-agent teamwork reaches the model too: fan-out, broadcast, introspection and
+  // ephemeral workers — plus persistent-memory recall — alongside the one-to-one tools.
+  for (const tool of ['"delegate_bot"', '"delegate_parallel"', '"broadcast"', '"team_status"', '"spawn_subagent"', '"recall_memory"', '"remember"']) {
+    assert.ok(body.includes(tool), `the team tool ${tool} is offered`);
+  }
+  // Automatic skills and autonomy ride every request as sections, not tools: the bundle carries
+  // the sections even when no skill document exists yet.
 });
 
 test('initialization failure emits error and does not claim readiness', async () => {
@@ -293,7 +300,7 @@ test('initialization failure emits error and does not claim readiness', async ()
 test('close() really closes the runtime, and a second close is a no-op', async () => {
   const { createPiNative } = await import('../src/host.mjs');
   const native = fakeNative();
-  const host = createPiNative(native.bridge);
+  const host = createPiNative(native.bridge, { autoRefresh: false });
   await host.init();
   assert.equal((await host.history()).items.length, 1);
 
@@ -312,17 +319,17 @@ test('close() before init is a no-op, and a runtime started after a close still 
   const { createPiNative } = await import('../src/host.mjs');
   const native = fakeNative();
   // A WebView that never finished loading still has a host, and the app still closes it.
-  const never = createPiNative(native.bridge);
+  const never = createPiNative(native.bridge, { autoRefresh: false });
   await never.close();
   await never.close();
 
   // The restart path: a new runtime over the same storage starts, reads and closes cleanly.
-  const first = createPiNative(native.bridge);
+  const first = createPiNative(native.bridge, { autoRefresh: false });
   const ready = await first.init();
   await first.close();
   await assert.rejects(first.history(), /not initialized/i);
 
-  const second = createPiNative(native.bridge);
+  const second = createPiNative(native.bridge, { autoRefresh: false });
   const reopened = await second.init();
   assert.equal(reopened.ready, true);
   assert.equal(reopened.previousProbe.id, ready.probe.id);
@@ -344,7 +351,7 @@ test('a failing teardown step is reported, not thrown, so the release still fini
     if (failing && String(op).startsWith('sql.')) throw new Error('SQLITE_GONE');
     return original(op, args);
   };
-  const host = createPiNative(native.bridge);
+  const host = createPiNative(native.bridge, { autoRefresh: false });
   await host.init();
   failing = true;
 
@@ -360,7 +367,7 @@ test('a failing teardown step is reported, not thrown, so the release still fini
 test('close() tolerates storage that has already gone away', async () => {
   const { createPiNative } = await import('../src/host.mjs');
   const native = fakeNative();
-  const host = createPiNative(native.bridge);
+  const host = createPiNative(native.bridge, { autoRefresh: false });
   await host.init();
   native.db.close();
   await host.close();

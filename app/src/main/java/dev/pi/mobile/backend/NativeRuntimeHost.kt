@@ -529,7 +529,14 @@ class NativeRuntimeHost(
       val timeoutMs = args.optLong("timeoutMs", 60_000L).coerceIn(1L, 180_000L)
       val modules = moduleSources(args.optJSONArray("modules"))
       val aliases = moduleAliases(args.optJSONArray("moduleAliases"), modules)
-      val report = sandbox.run(requestId, code, imports, files("inputs"), files("outputs"), timeoutMs, modules, aliases)
+      val fallbacks = mutableMapOf<String, List<String>>()
+      args.optJSONObject("importFallbacks")?.let { obj ->
+        obj.keys().forEach { name ->
+          val arr = obj.optJSONArray(name) ?: return@forEach
+          fallbacks[name] = (0 until arr.length()).mapNotNull { arr.optString(it).takeIf { s -> s.isNotBlank() } }
+        }
+      }
+      val report = sandbox.run(requestId, code, imports, files("inputs"), files("outputs"), timeoutMs, modules, aliases, importFallbacks = fallbacks)
       finalizeSandboxReport(report, modules)
       report
     }
@@ -553,12 +560,21 @@ class NativeRuntimeHost(
         }
       }
       val timeoutMs = args.optLong("timeoutMs", 120_000L).coerceIn(1L, 180_000L)
+      val prebuilt = (args.optJSONArray("prebuilt")?.let { arr -> (0 until arr.length()).mapNotNull { arr.optString(it).takeIf { s -> s.isNotBlank() } } } ?: emptyList())
+      val pyFallbacks = (pyodide?.optJSONArray("fallbacks")?.let { arr ->
+        (0 until arr.length()).mapNotNull { i ->
+          val o = arr.optJSONObject(i) ?: return@mapNotNull null
+          mapOf("url" to o.optString("url"), "indexUrl" to o.optString("indexUrl")).takeIf { it["url"]!!.isNotBlank() }
+        }
+      } ?: emptyList())
       val report = sandbox.run(
         requestId, code,
         imports, files("inputs"), files("outputs"), timeoutMs,
         kind = "py",
         pyodideUrl = pyodide?.optString("url") ?: "",
         pyodideIndexUrl = pyodide?.optString("indexUrl") ?: "",
+        prebuilt = prebuilt,
+        pyodideFallbacks = pyFallbacks,
       )
       finalizeSandboxReport(report)
       report

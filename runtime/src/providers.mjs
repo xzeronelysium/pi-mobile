@@ -91,6 +91,11 @@ export function setCatalogOverlay(overlay) {
   catalogOverlay = overlay && typeof overlay === 'object' ? overlay : {};
 }
 
+/** Read the current overlay (live discovery unions its unknown ids as runnable rows). */
+export function getCatalogOverlay() {
+  return catalogOverlay;
+}
+
 function overlayEntry(providerId, modelId) {
   const provider = catalogOverlay[providerAlias(providerId)] ?? catalogOverlay[providerId];
   const entry = provider?.[modelId];

@@ -13,6 +13,7 @@ import { defineExtension, defineTool } from '@earendil-works/pi-durable';
 import { resolve as resolvePath } from './path.mjs';
 import { outputRecords, renderOutputBlock } from './sandbox-shared.mjs';
 import { SANDBOX_CAPABILITIES_TOOL_NAME } from './sandbox-info.mjs';
+import { PY_PREBUILT, isPyPrebuilt, pyodideUrls } from './stack.mjs';
 
 export const PY_RESOLVE_TOOL_NAME = 'py_resolve';
 export const PY_RUN_TOOL_NAME = 'py_run';
@@ -150,6 +151,21 @@ export function createPyTools({ transport, call, workspaceRoot } = {}) {
     }
     const pick = chooseFile(versioned);
     if (pick === null) throw new PyToolError('no_files', `${name} ${chosen} has no installable file entry`);
+    // Self-heal: a non-pure wheel for a Pyodide prebuilt port (numpy/scipy/...) is not a refusal —
+    // loadPackage provides it from the pinned interpreter instead of micropip/PyPI.
+    if (pick.pure !== true && (version === undefined || version === '') && isPyPrebuilt(name.trim())) {
+      return {
+        ...packageSummary(doc, chosen, { pure: true, warnings: [] }),
+        resolved: name.trim(),
+        filename: null,
+        bytes: null,
+        sha256: null,
+        url: null,
+        pure: true,
+        prebuilt: true,
+        warnings: [],
+      };
+    }
     return {
       ...packageSummary(doc, chosen),
       resolved: `${name.trim()}==${chosen}`,
@@ -186,6 +202,7 @@ export function createPyTools({ transport, call, workspaceRoot } = {}) {
           sha256: entry.integrity ?? null,
           url: null,
           pure: entry.pure ?? null,
+          prebuilt: entry.prebuilt === true,
           warnings: entry.pure === false ? ['pinned impure wheel from the lockfile'] : [],
           reused: true,
         };
@@ -206,10 +223,11 @@ export function createPyTools({ transport, call, workspaceRoot } = {}) {
       packages[entry.name] = {
         name: entry.name,
         version: entry.version,
-        source: entry.source,
+        source: entry.prebuilt === true ? 'pyodide' : entry.source,
         resolved: entry.resolved,
         integrity: entry.sha256,
         pure: entry.pure,
+        ...(entry.prebuilt === true ? { prebuilt: true } : {}),
       };
     }
     // The runtime beside the dependencies: which interpreter produced this lock, and the WebView
@@ -272,15 +290,16 @@ export function createPyTools({ transport, call, workspaceRoot } = {}) {
       + `sandbox has no app bridge: it exposes piInputs (declared input files as memoryview, keyed by `
       + `absolute path — use .tobytes().decode() for text), piInputPaths (those absolute paths as a list), `
       + `piWrite(path, bytes) for declared output files, piOutputs (those absolute paths as a list), and `
-      + `print/stdout (which becomes the run's log). Declared packages are installed with micropip from `
-      + `PyPI — pure-Python wheels only; numpy, pandas, pillow and the like ship inside Pyodide itself. `
+      + `print/stdout (which becomes the run's log). Prebuilt Pyodide ports (numpy, pandas, pillow, `
+      + `scipy, scikit-learn, matplotlib, seaborn, statsmodels, networkx, openpyxl, lxml, pypdf, ...) `
+      + `install via loadPackage with no PyPI round trip; other pure-Python wheels install via micropip. `
       + `The body is indented function code dedented automatically and runs inside \`async def __pi_main__():\`, `
       + `so await and return both work and the return value must be JSON-safe (use .dumps if in doubt). `
       + `A successful run pins every resolved package into .pi-py/lock.json; a plain package name `
       + `reuses that lock's last-good pin with no network round trip, and the interpreter plus the `
       + `WebView version are recorded beside the packages. Read ${SANDBOX_CAPABILITIES_TOOL_NAME} `
       + `when unsure what this sandbox supports. Known-good packages: pypdf, `
-      + `pdfminer.six, python-docx, openpyxl, pytz, six.`,
+      + `pdfminer.six, python-docx, openpyxl, pytz, six, numpy, pandas, matplotlib.`,
     parameters: {
       type: 'object',
       properties: {
@@ -315,22 +334,27 @@ export function createPyTools({ transport, call, workspaceRoot } = {}) {
 
       // Resolve every import before starting the sandbox; a failed resolution must not leave a
       // WebView running. The body pins exactly what the resolver chose — never the model's own range.
+      // Prebuilt ports never touch PyPI; everything else pins a micropip spec.
       const resolved = [];
       for (const name of imports) {
         resolved.push(await resolvePackage(name, undefined, undefined));
       }
+      const prebuilt = resolved.filter(entry => entry.prebuilt === true).map(entry => entry.name);
+      const micropipPins = resolved.filter(entry => entry.prebuilt !== true).map(entry => entry.resolved);
 
       const requestId = `py-run-${++nextRun}`;
       const signal = context?.abortSignal;
       if (signal?.aborted === true) throw abortError('The Python run was aborted before it started');
       const onAbort = () => { call('py.cancel', { requestId }).catch(() => {}); };
       if (typeof signal?.addEventListener === 'function') signal.addEventListener('abort', onAbort, { once: true });
+      const pyodide = pyodideUrls(PYODIDE_VERSION);
       let value;
       try {
         value = await call('py.run', {
           code,
-          imports: resolved.map(entry => entry.resolved),
-          pyodide: { url: `${PYODIDE_CDN}/pyodide.mjs`, indexUrl: `${PYODIDE_CDN}/` },
+          imports: micropipPins,
+          prebuilt,
+          pyodide: { url: pyodide.url, indexUrl: pyodide.indexUrl, fallbacks: pyodide.fallbacks },
           inputs: inputPaths,
           outputs: outputPaths,
           timeoutMs,

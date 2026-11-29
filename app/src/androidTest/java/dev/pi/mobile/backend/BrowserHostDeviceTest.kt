@@ -75,6 +75,35 @@ class BrowserHostDeviceTest {
   }
 
   @Test
+  fun backAfterAClickReturnsToThePageItLeft() {
+    // Opening a page pushes a history entry; the click pushes the page it lands on. Back must undo
+    // the click, not skip over the page that was open when it happened.
+    assertEquals(true, host.open("https://example.com", 45_000).optBoolean("ok"))
+    val clicked = host.act("click", "a[href]", null, null, 45_000)
+    assertEquals(clicked.toString(), true, clicked.optBoolean("ok"))
+    val landed = clicked.optJSONObject("navigation")
+    assertNotNull("the click did not report its navigation: $clicked", landed)
+    assertTrue(landed!!.optString("url").contains("iana.org"))
+    val back = host.history("back", 45_000)
+    assertEquals(back.toString(), true, back.optBoolean("ok"))
+    assertEquals("the click's page replaced the entry it was clicked from", "https://example.com/", back.optString("url"))
+  }
+
+  @Test
+  fun enterSubmitsAFormAndBackReturnsToTheForm() {
+    assertEquals(true, host.open("https://httpbin.org/forms/post", 45_000).optBoolean("ok"))
+    assertEquals(true, host.act("fill", "input[name=custname]", "Browser Test", null, 20_000).optBoolean("ok"))
+    val pressed = host.act("press", "input[name=custname]", null, "Enter", 45_000)
+    assertEquals(pressed.toString(), true, pressed.optBoolean("ok"))
+    val landed = pressed.optJSONObject("navigation")
+    assertNotNull("the submit did not report its navigation: $pressed", landed)
+    assertTrue(landed!!.optString("url").contains("httpbin.org/post"))
+    val back = host.history("back", 45_000)
+    assertEquals(back.toString(), true, back.optBoolean("ok"))
+    assertTrue("back skipped the form it was submitted from: $back", back.optString("url").contains("httpbin.org/forms/post"))
+  }
+
+  @Test
   fun aMissingSelectorIsAResultNotAThrow() {
     assertEquals(true, host.open("https://example.com", 45_000).optBoolean("ok"))
     val clicked = host.act("click", "#this-does-not-exist", null, null, 10_000)

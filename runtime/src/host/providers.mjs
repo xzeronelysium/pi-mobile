@@ -17,9 +17,16 @@ import {
   summarizeMessage,
 } from './util.mjs';
 
-export function createProviderSurface({ bridge, models, credentials, catalog, catalogSync, requireOpen }) {
+export function createProviderSurface({ bridge, models, credentials, catalog, catalogSync, requireOpen, autoRefresh = true, autoRefreshIntervalMs = 15 * 60 * 1000 } = {}) {
   /** One sign-in at a time: the flow is interactive, so a second one would race the first's prompts. */
   let login = null;
+  /**
+   * Automatic discovery throttle. The picker reads `models`/`available` on every sheet open, so a
+   * stale catalog kicks one background refresh there; sign-ins kick their own provider. Manual
+   * refreshes also reset the clock, and only one background refresh runs at a time.
+   */
+  let lastKick = 0;
+  let backgroundInFlight = false;
 
   const providerOf = id => {
     const providerId = typeof id === 'string' ? id.trim() : '';
@@ -39,6 +46,7 @@ export function createProviderSurface({ bridge, models, credentials, catalog, ca
     capabilities() { return capabilityRows(catalog); },
 
     async models(query = {}) {
+      maybeBackgroundRefresh();
       const providerId = typeof query.provider === 'string' && query.provider ? query.provider : undefined;
       const type = typeof query.type === 'string' && query.type ? query.type : 'chat';
       const value = { provider: providerId ?? null, type, models: modelRows(listOf(type, providerId)) };
@@ -47,6 +55,7 @@ export function createProviderSurface({ bridge, models, credentials, catalog, ca
     },
 
     async available(query = {}) {
+      maybeBackgroundRefresh();
       const providerId = typeof query.provider === 'string' && query.provider ? query.provider : undefined;
       const type = typeof query.type === 'string' && query.type ? query.type : 'chat';
       const list = type === 'chat'
@@ -85,6 +94,8 @@ export function createProviderSurface({ bridge, models, credentials, catalog, ca
       if (typeof config.apiKey !== 'string' || !config.apiKey.trim()) throw new Error(`${provider.name} API key required`);
       await rememberKey(credentials, provider.id, config.apiKey.trim());
       bridge.emit({ type: 'auth.state', value: { provider: provider.id, type: AUTH_TYPE_API_KEY, configured: true } });
+      // A new key may unlock models the frozen catalog never listed: discover them now.
+      backgroundRefresh({ provider: provider.id });
       return { provider: provider.id, type: AUTH_TYPE_API_KEY };
     },
 
@@ -152,6 +163,8 @@ export function createProviderSurface({ bridge, models, credentials, catalog, ca
         const summary = describeCredential(credential);
         const value = { provider: provider.id, authType: type, credential: summary };
         bridge.emit({ type: 'auth.settled', ...value, value });
+        // A fresh subscription may serve models the frozen catalog never listed: discover them now.
+        backgroundRefresh({ provider: provider.id });
         return value;
       } catch (error) {
         const cancelled = controller.signal.aborted;
@@ -185,6 +198,7 @@ export function createProviderSurface({ bridge, models, credentials, catalog, ca
     },
 
     async refresh(query = {}) {
+      lastKick = Date.now();
       const controller = new AbortController();
       const allowNetwork = query.allowNetwork !== false;
       const force = query.force === true;
@@ -308,6 +322,24 @@ export function createProviderSurface({ bridge, models, credentials, catalog, ca
       return { provider: provider.id, cancelled: true };
     },
   };
+
+  /** Fire-and-forget discovery: a failure rides the `refresh` event, never the caller. */
+  function backgroundRefresh(query = {}) {
+    if (!autoRefresh || backgroundInFlight) return false;
+    backgroundInFlight = true;
+    // `api.refresh` resets the throttle clock on entry, manual or background alike.
+    void api.refresh(query)
+      .catch(error => bridge.emit({ type: 'error', operation: 'models.refresh', message: message(error) }))
+      .finally(() => { backgroundInFlight = false; });
+    return true;
+  }
+
+  /** The picker reads the catalog on every open: refresh behind it when the last kick went stale. */
+  function maybeBackgroundRefresh() {
+    if (!autoRefresh || backgroundInFlight) return;
+    if (Date.now() - lastKick < autoRefreshIntervalMs) return;
+    backgroundRefresh({});
+  }
 
   return { providerOf, defaultModelId, api };
 }

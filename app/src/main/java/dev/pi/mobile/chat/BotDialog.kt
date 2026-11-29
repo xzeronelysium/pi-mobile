@@ -15,6 +15,8 @@ data class BotDraft(
   val role: String = "",
   val instructions: String = "",
   val approvalMode: String = "full",
+  /** True when this bot orchestrates the team as Chief of Staff: split, fan out, synthesize. */
+  val isChiefOfStaff: Boolean = false,
   /** True while the save is in flight, so a double tap cannot create two bots. */
   val saving: Boolean = false,
 )
@@ -45,6 +47,7 @@ object BotDialogReducer {
       role = row.role,
       instructions = row.instructions,
       approvalMode = row.approvalMode,
+      isChiefOfStaff = row.isChiefOfStaff,
     ),
   )
 
@@ -65,6 +68,11 @@ object BotDialogReducer {
     return state.copy(draft = draft.copy(approvalMode = mode))
   }
 
+  fun setChiefOfStaff(state: BotDialogState, chief: Boolean): BotDialogState {
+    val draft = state.draft ?: return state
+    return state.copy(draft = draft.copy(isChiefOfStaff = chief))
+  }
+
   /** A save is allowed while the dialog is open, the name is real text, and nothing is in flight. */
   fun canSave(state: BotDialogState, busy: Boolean): Boolean {
     val draft = state.draft ?: return false
@@ -80,6 +88,8 @@ object BotDialogReducer {
 
   fun approvalMode(state: BotDialogState): String = state.draft?.approvalMode ?: "full"
 
+  fun isChiefOfStaff(state: BotDialogState): Boolean = state.draft?.isChiefOfStaff ?: false
+
   /**
    * The update payload: the id plus the fields this dialog owns. Fields it does not own (the model,
    * the folder, the thread) are absent, and the runtime leaves what it is not given — so changing a
@@ -94,6 +104,19 @@ object BotDialogReducer {
       .put("role", role(state))
       .put("instructions", instructions(state))
       .put("approvalMode", draft.approvalMode)
+      .put("isChiefOfStaff", draft.isChiefOfStaff)
+  }
+
+  /** The create payload: what a new bot records, including whether it orchestrates the team. */
+  fun createPayload(state: BotDialogState): JSONObject? {
+    val draft = state.draft ?: return null
+    if (draft.editingId != null) return null
+    return JSONObject()
+      .put("name", name(state))
+      .put("role", role(state))
+      .put("instructions", instructions(state))
+      .put("approvalMode", draft.approvalMode)
+      .put("isChiefOfStaff", draft.isChiefOfStaff)
   }
 
   /** The title the dialog shows: the mode, in the same words the roster uses. */

@@ -218,7 +218,7 @@ class MainActivity : ComponentActivity() {
   internal var screen by mutableStateOf(HomeScreen.Home)
   internal var compactInstructions by mutableStateOf("")
 
-  /** The app-owned commands the host discovered: skills (durable extensions) and templates. */
+  /** The app-owned commands the host discovered: skills (prompt expansions) and templates. */
   internal var commands by mutableStateOf(CommandCatalog(loading = true))
 
   /** The MCP servers the host has configured, and what each is doing right now. */
@@ -360,6 +360,7 @@ class MainActivity : ComponentActivity() {
             onRole = { text -> botDialog = BotDialogReducer.setRole(botDialog, text) },
             onInstructions = { text -> botDialog = BotDialogReducer.setInstructions(botDialog, text) },
             onApproval = { mode -> botDialog = BotDialogReducer.setApprovalMode(botDialog, mode) },
+            onChiefOfStaff = { chief -> botDialog = BotDialogReducer.setChiefOfStaff(botDialog, chief) },
             onSave = {
               val creating = botDialog.draft?.editingId == null
               if (saveBot() && creating) screen = HomeScreen.Chat

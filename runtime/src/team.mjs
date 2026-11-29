@@ -23,6 +23,40 @@
 
 import { defineTool, section } from '@earendil-works/pi-durable';
 import { botForConversation } from './approval.mjs';
+import { memoryPath } from './memory.mjs';
+
+/** A bot that orchestrates the team rather than only doing its own job. */
+export const COS_NAME_PATTERN = /chief\s*of\s*staff|\bcos\b/i;
+
+/** Is this bot the team's Chief of Staff (orchestrator)? Explicit flag wins; role text matches. */
+export function isChiefOfStaff(bot) {
+  if (!bot || typeof bot !== 'object') return false;
+  if (bot.isChiefOfStaff === true) return true;
+  if (typeof bot.kind === 'string' && bot.kind.toLowerCase() === 'cos') return true;
+  const hay = `${bot.name ?? ''} ${bot.role ?? ''} ${bot.instructions ?? ''}`;
+  return COS_NAME_PATTERN.test(hay);
+}
+
+/** The team's orchestrator, if the roster names one. */
+export function findChiefOfStaff(bots) {
+  const rows = Array.isArray(bots) ? bots : [];
+  return rows.find(isChiefOfStaff) ?? null;
+}
+
+/** Standing guidance for the orchestrator: split, fan out, track, synthesize. */
+export const COS_GUIDANCE = [
+  'You are the Chief of Staff: the orchestrator. Split the goal into self-contained pieces, hand each piece to the teammate whose job covers it, and synthesize their answers into one result.',
+  'Fan independent pieces out together with delegate_parallel instead of serially; message every teammate at once with broadcast only when you need them all; run a self-contained piece on an ephemeral subagent with spawn_subagent when no roster bot covers it.',
+  'Track what you handed off and to whom; when a delegation returns thin or off-brief, rewrite the brief with the missing figures, names, links and constraints and hand it off again.',
+  'Never invent a teammate. If no teammate covers a piece, do it yourself or spawn a subagent for it — do not promise work to a bot that does not exist.',
+].join('\n');
+
+/** Standing guidance for workers when the roster names an orchestrator. */
+export function workerGuidance(chief) {
+  if (!chief) return 'Delegate only work their job covers, and never promise a teammate something before checking they exist.';
+  return `Your Chief of Staff is ${chief.name} — route cross-team questions and handoffs through them when in doubt. `
+    + 'Delegate only work their job covers, and never promise a teammate something before checking they exist.';
+}
 
 /** Where a bot's notes live: in its own folder, a file the person can open and edit. */
 export function notesPath(bot) {
@@ -102,39 +136,60 @@ export async function lastAnswer(conversation, context, { scan = 10 } = {}) {
  * The `team` section: one bot's own identity, its notes, and its teammates.
  *
  * Rendered per request, and only for a conversation a bot owns — an ordinary session renders nothing
- * and never learns the roster exists. The notes are read at render time, so an edit the person made
- * between two turns is in the second turn; nothing is cached past a request.
+ * and never learns the roster exists. The notes (and long-form memory) are read at render time, so an
+ * edit the person made between two turns is in the second turn; nothing is cached past a request.
+ * Persistent memory and autonomous skill use ride alongside: the section names both so they stay
+ * active without any one bot's instructions having to remember them.
  */
-export function teamSection({ readBots, readNotes }) {
+export function teamSection({ readBots, readNotes, readMemory }) {
   return section('team', async input => {
     const bots = await readBots();
     const bot = botForConversation(bots, input.conversationId);
     if (!bot) return undefined;
 
-    const notes = await readNotes(bot);
+    const [notes, memory] = await Promise.all([
+      readNotes(bot).catch(() => ''),
+      (async () => {
+        if (typeof readMemory === 'function') return readMemory(bot).catch(() => '');
+        // Fallback: long-form memory lives beside the notes; read it directly is the host's job,
+        // but the section keeps working when only the notes reader was wired.
+        return '';
+      })(),
+    ]);
     const others = (Array.isArray(bots) ? bots : []).filter(candidate => candidate.id !== bot.id);
+    const chief = findChiefOfStaff(bots);
+    const mineIsChief = isChiefOfStaff(bot);
     const teammates = others.length > 0
-      ? others.map(candidate => `- ${candidate.name}${candidate.role ? ` — ${candidate.role}` : ''}`).join('\n')
+      ? others.map(candidate => `- ${candidate.name}${candidate.role ? ` — ${candidate.role}` : ''}${isChiefOfStaff(candidate) ? ' (Chief of Staff)' : ''}`).join('\n')
       : '';
 
     const lines = [
       `You are ${bot.name}.${bot.role ? ` ${bot.role}.` : ''} Your folder is ${bot.folder || 'not set'}.`,
     ];
+    if (mineIsChief) lines.push(COS_GUIDANCE);
     if (teammates) {
       lines.push(
         `Your teammates are listed below. Reach them with message_bot (a question they answer in one reply) or`,
         `delegate_bot (work, with a brief that stands on its own, because they cannot see this conversation).`,
-        `Delegate only work their job covers, and never promise a teammate something before checking they exist:`,
+        `Fan independent pieces out together with delegate_parallel, message everyone at once with broadcast, check who does what with team_status, or run a self-contained piece on an ephemeral subagent with spawn_subagent.`,
+        workerGuidance(mineIsChief ? null : chief),
         teammates,
       );
     } else {
       lines.push('You have no teammates. Do not invent any, and do not promise work to a bot that does not exist.');
+      lines.push('You can still run a self-contained piece on an ephemeral subagent with spawn_subagent when the work splits cleanly.');
     }
     lines.push(
       'When the work needs something only the person knows, ask with ask_human and wait for the card they answer.',
+      'Persistent memory is always on: what you keep with remember (and MEMORY.md beside it) is read back on every turn — search it with recall_memory before asking about something you may already know.',
+      'Skills are always on: when the work matches a skill in the catalog, follow its instructions automatically.',
     );
+    const memoryText = String(memory ?? '').trim();
     if (notes.trim()) {
       lines.push('', 'Notes you have kept about this person and how they like things done:', notes.trim());
+    }
+    if (memoryText) {
+      lines.push('', 'Long-term memory:', memoryText);
     }
     return lines.join('\n');
   }, { tag: true });
@@ -144,6 +199,11 @@ export function teamSection({ readBots, readNotes }) {
  * The team tools. The host passes the harness as a lazy accessor — the same shape every other tool
  * here takes for things that do not exist until `init()` — because these tools run inside a request
  * and the harness is the one long-lived service they need.
+ *
+ * True multi-agent teamwork lives here: one-to-one (`message_bot`, `delegate_bot`), one-to-many
+ * (`delegate_parallel`, `broadcast`), introspection (`team_status`), and ephemeral workers
+ * (`spawn_subagent`) for self-contained pieces no roster bot covers — the OpenBot-style autonomous
+ * primitive. Every peer turn runs at the DELEGATEE's policy, never the delegator's.
  */
 export function createTeamTools({ harnessOf, readBots, askHuman, rememberNote, emitStatus }) {
   const self = async conversationId => botForConversation(await readBots(), conversationId);
@@ -178,6 +238,38 @@ export function createTeamTools({ harnessOf, readBots, askHuman, rememberNote, e
       // A conversation created by delegation is remembered on the record, so the roster's status
       // can follow it and a person opening the bot finds the same thread.
       if (created) void harness;
+    }
+  };
+
+  /**
+   * Run an ephemeral subagent: a full agent turn on a throwaway conversation, with no roster entry.
+   *
+   * OpenBot-style autonomy: the Chief of Staff (or any bot) can split off a self-contained piece
+   * without pre-creating a teammate for it. The subagent inherits the requester's folder as its
+   * working directory and the requester's model unless told otherwise, runs to completion under
+   * the same approval gate, and its final answer returns verbatim.
+   */
+  const runSubagentTurn = async ({ task, role, context, requester }) => {
+    const harness = harnessOf();
+    const agent = {
+      ...(requester?.model ? { model: { provider: requester.model.provider, modelId: requester.model.modelId } } : {}),
+      ...(role?.trim() ? { instructions: role.trim() } : {}),
+      ...(requester?.folder ? { cwd: requester.folder } : {}),
+    };
+    const target = await harness.createConversation({ ownership: { kind: 'ownerless' }, ...(Object.keys(agent).length > 0 ? { agent } : {}) }, context);
+    if (emitStatus) emitStatus();
+    try {
+      const prompt = `${requester?.name ? `${requester.name} spawned this task: ` : ''}${task}\n\n`
+        + 'Do the work, then answer with what you made, found or decided. Your answer is returned verbatim to the bot that spawned you.';
+      const submission = await target.submit(
+        { type: 'input', content: prompt, requestId: `team-subagent-${Date.now().toString(36)}` },
+        context,
+      );
+      const settled = await submission.wait(context);
+      const answer = await lastAnswer(target, context);
+      return { answer, settled };
+    } finally {
+      if (emitStatus) emitStatus();
     }
   };
 
@@ -284,7 +376,130 @@ export function createTeamTools({ harnessOf, readBots, askHuman, rememberNote, e
         return { content: [{ type: 'text', text: written ? `Kept: ${notesPath(who)}` : 'The note could not be written.' }] };
       },
     }),
+    defineTool({
+      name: 'delegate_parallel',
+      description: 'Hand independent pieces of work to several teammates at once. Each teammate runs their own '
+        + 'agent turn concurrently and their final answers return together. Every brief must stand on its own — '
+        + 'each teammate cannot see this conversation — so each needs every figure, name, link and constraint its piece needs. '
+        + 'The Chief of Staff fans work out this way instead of serially.',
+      parameters: {
+        type: 'object',
+        properties: {
+          delegations: {
+            type: 'array',
+            description: 'Two to four handoffs, each with a teammate name and a self-contained brief.',
+            items: {
+              type: 'object',
+              properties: {
+                bot: { type: 'string', description: 'Teammate name, e.g. "Echo".' },
+                brief: { type: 'string', description: 'The work, self-contained: deliverable and everything it needs.' },
+              },
+              required: ['bot', 'brief'],
+              additionalProperties: false,
+            },
+            minItems: 2,
+            maxItems: 4,
+          },
+        },
+        required: ['delegations'],
+        additionalProperties: false,
+      },
+      execute: async ({ delegations }, api, context) => {
+        const who = await self(api.conversationId);
+        const bots = await readBots();
+        if (!Array.isArray(delegations) || delegations.length < 2) {
+          return { content: [{ type: 'text', text: 'Give two to four handoffs, each with a teammate name and a self-contained brief.' }] };
+        }
+        if (delegations.length > 4) return { content: [{ type: 'text', text: 'Fan out at most four pieces at once; split the rest into a second call.' }] };
+        const resolved = [];
+        for (const item of delegations) {
+          const { bot: peer, error } = findTeammate(bots, item?.bot, who?.id);
+          if (!peer) return { content: [{ type: 'text', text: error }] };
+          if (!briefIsStandalone(item?.brief)) return { content: [{ type: 'text', text: `For ${peer.name}: ${thinBriefReason(item?.brief)}` }] };
+          resolved.push({ peer, brief: item.brief });
+        }
+        const settled = await Promise.all(resolved.map(({ peer, brief }) =>
+          runPeerTurn({ peer, prompt: delegationPrompt(who, brief), context, kind: 'delegate-parallel' })
+            .then(({ answer, settled: status }) => ({ name: peer.name, answer: answer || `(the delegation ${status.status} without an answer)` }))
+            .catch(error => ({ name: peer.name, answer: `(the delegation failed: ${error instanceof Error ? error.message : String(error)})` })),
+        ));
+        return { content: [{ type: 'text', text: settled.map(entry => `## ${entry.name}\n${entry.answer}`).join('\n\n') }] };
+      },
+    }),
+    defineTool({
+      name: 'broadcast',
+      description: 'Ask every teammate the same question at once. Each teammate runs their own agent turn '
+        + 'concurrently and their replies return together, named. Use it to check, poll, or gather — anything '
+        + 'every teammate answers from their own job. The message must carry everything they need, because no teammate can see this conversation.',
+      parameters: {
+        type: 'object',
+        properties: {
+          message: { type: 'string', description: 'The question or announcement, self-contained, as every teammate will read it.' },
+        },
+        required: ['message'],
+        additionalProperties: false,
+      },
+      execute: async ({ message }, api, context) => {
+        const who = await self(api.conversationId);
+        const bots = await readBots();
+        const peers = (Array.isArray(bots) ? bots : []).filter(bot => bot.id !== who?.id);
+        if (peers.length === 0) return { content: [{ type: 'text', text: 'You have no teammates to broadcast to.' }] };
+        if (!String(message ?? '').trim()) return { content: [{ type: 'text', text: 'Give the message every teammate should read.' }] };
+        const settled = await Promise.all(peers.map(peer =>
+          runPeerTurn({ peer, prompt: messagePrompt(who, String(message)), context, kind: 'broadcast' })
+            .then(({ answer, settled: status }) => ({ name: peer.name, answer: answer || `(the teammate's turn ${status.status} without an answer)` }))
+            .catch(error => ({ name: peer.name, answer: `(unreachable: ${error instanceof Error ? error.message : String(error)})` })),
+        ));
+        return { content: [{ type: 'text', text: settled.map(entry => `## ${entry.name}\n${entry.answer}`).join('\n\n') }] };
+      },
+    }),
+    defineTool({
+      name: 'team_status',
+      description: 'List your teammates: who exists, what each one does, and who is already the Chief of Staff. '
+        + 'Read-only — no teammate turn runs. Check this before promising work to anyone.',
+      parameters: {
+        type: 'object',
+        properties: {},
+        additionalProperties: false,
+      },
+      execute: async (_, api) => {
+        const who = await self(api.conversationId);
+        const bots = await readBots();
+        const others = (Array.isArray(bots) ? bots : []).filter(bot => bot.id !== who?.id);
+        if (others.length === 0) return { content: [{ type: 'text', text: 'You have no teammates. Do not invent any.' }] };
+        const lines = others.map(bot => `- ${bot.name}${bot.role ? ` — ${bot.role}` : ''}${isChiefOfStaff(bot) ? ' (Chief of Staff)' : ''}`);
+        return { content: [{ type: 'text', text: `Your teammates:\n${lines.join('\n')}` }] };
+      },
+    }),
+    defineTool({
+      name: 'spawn_subagent',
+      description: 'Run a self-contained piece of work on an ephemeral subagent: a full agent turn on a throwaway '
+        + 'conversation with no roster entry, then its final answer returns verbatim. Use it when no roster bot covers '
+        + 'the piece, or to run ahead without disturbing a teammate. The task must stand on its own — the subagent cannot see this conversation.',
+      parameters: {
+        type: 'object',
+        properties: {
+          task: { type: 'string', description: 'The work, self-contained: deliverable and everything it needs.' },
+          role: { type: 'string', description: 'Optional one-line job for the subagent, e.g. "researcher that returns links".' },
+        },
+        required: ['task'],
+        additionalProperties: false,
+      },
+      execute: async ({ task, role }, api, context) => {
+        const who = await self(api.conversationId);
+        if (!briefIsStandalone(task)) return { content: [{ type: 'text', text: thinBriefReason(task) }] };
+        const { answer, settled } = await runSubagentTurn({ task: String(task), role: typeof role === 'string' ? role : '', context, requester: who });
+        return { content: [{ type: 'text', text: answer || `(the subagent turn ${settled.status} without an answer)` }] };
+      },
+    }),
   ];
+}
+
+/** One-line-per-teammate roster text for prompts and cards (no turn runs). */
+export function teamStatusText(bots, selfId) {
+  const others = (Array.isArray(bots) ? bots : []).filter(bot => bot.id !== selfId);
+  if (others.length === 0) return 'No teammates.';
+  return others.map(bot => `- ${bot.name}${bot.role ? ` — ${bot.role}` : ''}${isChiefOfStaff(bot) ? ' (Chief of Staff)' : ''}`).join('\n');
 }
 
 /**

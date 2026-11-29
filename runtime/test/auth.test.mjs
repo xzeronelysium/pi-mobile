@@ -47,7 +47,7 @@ const eventsOf = (native, type) => native.events.filter(event => event.event ===
 test('api-key sign-in runs the upstream secret prompt and seals the credential in the vault', async () => {
   const native = nativeWithVault({ onPrompt: args => { assert.equal(args.type, 'secret'); return 'sk-from-the-user'; } });
   const { createPiNative } = await import('../src/host.mjs');
-  const host = createPiNative(native.bridge);
+  const host = createPiNative(native.bridge, { autoRefresh: false });
   await host.init();
   try {
     const result = await host.login({ provider: 'deepseek', type: 'api_key' });
@@ -72,7 +72,7 @@ test('api-key sign-in runs the upstream secret prompt and seals the credential i
 test('xAI device-code sign-in surfaces the code and stores the token through the vault', async () => {
   const native = nativeWithVault();
   const { createPiNative } = await import('../src/host.mjs');
-  const host = createPiNative(native.bridge);
+  const host = createPiNative(native.bridge, { autoRefresh: false });
   await host.init();
   const originalFetch = globalThis.fetch;
   const calls = [];
@@ -109,7 +109,7 @@ test('xAI device-code sign-in surfaces the code and stores the token through the
 test('cancelling a device-code sign-in aborts the upstream flow and stores nothing', async () => {
   const native = nativeWithVault();
   const { createPiNative } = await import('../src/host.mjs');
-  const host = createPiNative(native.bridge);
+  const host = createPiNative(native.bridge, { autoRefresh: false });
   await host.init();
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async url => {
@@ -138,7 +138,7 @@ test('an expired OAuth token is refreshed through the upstream flow and re-seale
   // Seeded the way a previous session leaves it: sealed in the vault, past its expiry.
   native.vault.set('xai', JSON.stringify({ type: 'oauth', access: 'old-access', refresh: 'refresh-old', expires: Date.now() - 1000 }));
   const { createPiNative } = await import('../src/host.mjs');
-  const host = createPiNative(native.bridge);
+  const host = createPiNative(native.bridge, { autoRefresh: false });
   await host.init();
   const originalFetch = globalThis.fetch;
   const calls = [];
@@ -160,7 +160,7 @@ test('an expired OAuth token is refreshed through the upstream flow and re-seale
 test('logout deletes the sealed credential and the next send reports the missing sign-in', async () => {
   const native = nativeWithVault();
   const { createPiNative } = await import('../src/host.mjs');
-  const host = createPiNative(native.bridge);
+  const host = createPiNative(native.bridge, { autoRefresh: false });
   await host.init();
   try {
     await host.setKey({ provider: 'openai', apiKey: 'logout-me' });
@@ -215,7 +215,7 @@ test('a credential-store write failure surfaces the vault reason and code, not j
     return base(op, args);
   };
   const { createPiNative } = await import('../src/host.mjs');
-  const host = createPiNative(native.bridge);
+  const host = createPiNative(native.bridge, { autoRefresh: false });
   await host.init();
   try {
     await assert.rejects(host.login({ provider: 'deepseek', type: 'api_key' }), /Credential store modify failed/);

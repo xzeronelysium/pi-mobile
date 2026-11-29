@@ -4,6 +4,59 @@ Notable changes to Pi for Android are documented here. Entries are grouped by re
 
 ## Unreleased
 
+- Every provider is dynamically discovered now, not just Radius. Each static built-in catalog keeps
+  its curated rows, and a per-provider refresh unions in whatever the account's list endpoint
+  serves that the frozen catalog lacks (OpenAI-compatible `GET /models` with an origin fallback,
+  plus dedicated shapes for Anthropic, Google and OpenRouter; providers with no listable endpoint
+  union the models.dev ids instead) — so a model that launches after the pi-ai bump appears on its
+  own. Discovered rows reuse the provider's own most common chat API and gain context, price and
+  effort metadata through the existing models.dev overlay; obvious non-chat ids (audio, embedding,
+  image, realtime) are skipped, discoveries persist per provider and restore offline, and a failed
+  refresh keeps what already worked. Discovery runs itself: a background refresh on sign-in and
+  whenever the picker reads a stale catalog (15-minute throttle), and the app re-reads the catalogs
+  when the refresh lands — no manual refresh, re-login or restart needed. Manual refresh still
+  works and resets the throttle.
+- The agent's browser no longer loses pages it clicked into. `browser_click` used to run
+  `element.click()` in the page: a script click carries no user activation, so WebView recorded the
+  navigation it started as a history entry the back button refuses to visit — `copyBackForwardList`
+  listed the page while `canGoBack()` said there was nothing to go back to, and `browser_back` either
+  skipped over it or reported a fabricated "No page to go back to". Clicks (and Enter on a form
+  control, which now taps the form's submit control) are dispatched as trusted touch input at the
+  element's measured centre — scaled by the page's own `devicePixelRatio` and corrected for the
+  visual viewport's scroll offset, which is what puts the tap on the element on a phone-width
+  viewport. A target with no visible box, or one a cookie wall or modal covers, is refused with the
+  reason (what covers it) instead of being script-clicked behind it. `browser_back`/`browser_forward` decide from the back/forward list rather than
+  `canGoBack()`, and only resolve when the entry they targeted is the current one. The browser's
+  operations are also serialized: a model that issues a read and a click in one round used to race
+  them on the single shared WebView, which is how a submit could report "still on the form" after
+  the POST had already gone through. A link or submit now waits for a navigation that has to commit
+  (rather than the 800 ms toggle window) before answering. `BrowserHostDeviceTest` covers both
+  regressions on a real WebView: back after a click returns to the clicked page, and back after an
+  Enter submit returns to the filled form.
+
+- Skill invocations no longer invalidate the provider's prompt cache. The invoking turn used to
+  select the skill as a durable prompt *section*: one `pi.system` entry added it for the turn and a
+  removal patch took it away on the next one, and every system-prompt change makes the provider
+  re-read the prompt from the system block onward — so each skill invocation re-wrote the whole
+  conversation as cache writes, twice. Measured end to end through the real send path with the
+  provider's own cache order (tools → system → messages): a later turn after a skill invocation
+  read back only 15–24% of what it sent, where ordinary turns read back ~97%. Skills are now
+  prompt *expansions*, the CLI's own mechanism and the one `UserMessagePresentation.kt` was built
+  to parse: the invocation is expanded into the turn's prompt inside a `<skill name="…"
+  location="…">` block (transcript shows the badge and the user's words; older raw-invocation
+  entries still badge correctly), the system prompt is never rewritten, and every request after a
+  skill turn reads back the full previous prompt. Later turns now measure 96–97% per request and
+  climb past 98% as the conversation grows — the only misses left are the turn's own new text,
+  which does not exist yet to be cached. Also on the send path: the agent document is re-pointed
+  only when the model or effort actually changed, instead of a durable `configure` checkpoint on
+  every message. `host-cache.test.mjs` locks the contract: byte-identical tools and system prompt
+  across every request, append-only transcript, ≥90% per later turn and ≥90% session-wide.
+- The usage footer reports the session's cache hit rate next to the context share —
+  `↑12k ↓3k R500 $0.123 45.2%/200k cache 92%` on the dock, `12k · 45% · cache 92%` in MORE —
+  computed from the ledger as cache reads over `input + cacheRead + cacheWrite` (the prompt size
+  every provider's counters add up to); a reported-but-uncached prompt reads as a real `cache 0%`,
+  and nothing is shown before any prompt traffic exists.
+
 - Two native browser engines, and neither needs a server. `browser_*` drives a dedicated headless
   WebView — open, read, links, click, fill, press, scroll, back, screenshot, status — keeping one
   page and its cookies between calls. `web_*` drives a bundled Lightpanda 1.0.6 arm64 ELF: a small

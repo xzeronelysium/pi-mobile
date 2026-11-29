@@ -4,9 +4,9 @@
 // config tree. Pi Durable has no package loader and no Node, so a command is a plain markdown file
 // the app owns: `<workspace>/.pi-skills/<name>.md` and `<workspace>/.pi-templates/<name>.md`.
 //
-// A skill contributes a durable prompt section (see `skills.mjs`); a template is inserted into the
-// composer and sent as an ordinary model turn. Nothing here is sent to the model — this module only
-// parses documents and projects the rows the pickers render.
+// A skill's instructions are expanded into the invoking turn's prompt (`skills.mjs`); a template is
+// inserted into the composer and sent as an ordinary model turn. Nothing here is sent to the model
+// — this module only parses documents and projects the rows the pickers render.
 
 export const SKILL_KIND = 'skill';
 export const TEMPLATE_KIND = 'template';
@@ -30,7 +30,7 @@ const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*\r?\n?/;
  * Parse one app-owned command document.
  *
  * The body is the skill's instructions (or the template's prompt text) and is never rewritten: it
- * is what the section renders, and the stored user entry stays the raw string the user authored.
+ * is what a skill's expansion carries, and templates are inserted verbatim.
  *
  * @returns the command, or null when the document cannot name itself or carries no body.
  */
@@ -167,7 +167,9 @@ export async function discoverCommands(call, root, kinds = [SKILL_KIND, TEMPLATE
         const text = await call('file.read', { path });
         const command = parseCommandDocument(text, entry.name, kind);
         if (command === null) errors.push(`${path}: no usable name or empty body`);
-        else commands.push(command);
+        // The document's own path rides along: a skill's expansion names it, and that is what the
+        // transcript's skill badge shows as its location.
+        else commands.push({ ...command, location: path });
       } catch (error) {
         errors.push(`${path}: ${error instanceof Error ? error.message : String(error)}`);
       }

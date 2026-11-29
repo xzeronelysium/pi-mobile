@@ -11,6 +11,8 @@
 // "waiting-on-you" is true for either.
 
 import { botStatuses, notesPath, createTeamTools, teamSection } from '../team.mjs';
+import { memoryPath, recallLines } from '../memory.mjs';
+import { createMemoryTools } from '../memory.mjs';
 import { newRequestId } from '../approval.mjs';
 import { activeBots } from '../bots.mjs';
 import { message } from './util.mjs';
@@ -93,6 +95,24 @@ export function createTeamSurface({ bridge, context, harnessOf, readBots }) {
     }
   };
 
+  /** Long-form memory beside the notes: standing facts a person (or the bot) edited by hand. */
+  const readMemory = async bot => {
+    const path = memoryPath(bot);
+    if (!path) return '';
+    try {
+      return await bridge.call('file.read', { path });
+    } catch {
+      return '';
+    }
+  };
+
+  /** Search both memory files without running a turn: recall is a read, not a delegation. */
+  const recallMemory = async (bot, query, { limit } = {}) => {
+    const [notes, memory] = await Promise.all([readNotes(bot), readMemory(bot)]);
+    const combined = [notes, memory].filter(Boolean).join('\n');
+    return recallLines(combined, query, { limit });
+  };
+
   /**
    * The roster with each bot's activity, pushed as the `bots` frame the TEAM section renders.
    *
@@ -108,19 +128,26 @@ export function createTeamSurface({ bridge, context, harnessOf, readBots }) {
     return value;
   };
 
-  const tools = createTeamTools({
-    harnessOf,
-    readBots,
-    askHuman,
-    rememberNote,
-    emitStatus: () => void emitRoster().catch(() => {}),
-  });
+  const tools = [
+    ...createTeamTools({
+      harnessOf,
+      readBots,
+      askHuman,
+      rememberNote,
+      emitStatus: () => void emitRoster().catch(() => {}),
+    }),
+    // Persistent-memory recall: read-only, so it is free at every approval level.
+    ...createMemoryTools({ readBots, recallMemory }),
+  ];
 
-  const section = teamSection({ readBots, readNotes });
+  const section = teamSection({ readBots, readNotes, readMemory });
 
   return {
     tools,
     section,
+    readNotes,
+    readMemory,
+    recallMemory,
     /** Approvals and questions mark the same state; the gate calls this. */
     markWaiting: (conversationId, waiting) => {
       const id = Number(conversationId);

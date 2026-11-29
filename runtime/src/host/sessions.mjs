@@ -19,7 +19,7 @@ import {
   writeEntry as writePassiveEntry,
 } from '../sessions.mjs';
 import { rememberKey } from '../credentials.mjs';
-import { SKILL_EXTENSION_PREFIX, skillInvocation } from '../skills.mjs';
+import { skillInvocation, skillPrompt, autoSkillPrompt } from '../skills.mjs';
 import { projectTranscript } from '../ui.mjs';
 import { resolve as resolvePath } from '../path.mjs';
 import { AUTH_TYPE_API_KEY, newestFirst } from './util.mjs';
@@ -38,7 +38,6 @@ export function createSessionSurface({
   credentials,
   providerOf,
   defaultModelId,
-  registry,
   skills,
 }) {
   const api = {
@@ -79,14 +78,15 @@ export function createSessionSurface({
       }
       if (typeof config.prompt !== 'string' || !config.prompt.trim()) throw new Error('Prompt required');
       if (typeof config.requestId !== 'string' || !config.requestId) throw new Error('requestId required');
-      // A slash command is resolved before anything is dispatched. A skill's instructions are its
-      // durable extension's section, and a slash command naming nothing is refused here rather than
-      // sent to the model. Prose that merely begins with a slash path is left alone: only a lone
-      // `/token` is a command that could not be expanded.
+      // A slash command is resolved before anything is dispatched. A skill's instructions are
+      // expanded into the invoking turn's own prompt (`skills.mjs`), and a slash command naming
+      // nothing is refused here rather than sent to the model. Prose that merely begins with a
+      // slash path is left alone: only a lone `/token` is a command that could not be expanded.
+      // Automatic skill selection runs when no explicit invocation matched: plain language that
+      // clearly wants a skill is expanded with that skill's instructions, so skills stay active
+      // without the user typing `/name`.
       const invocation = skillInvocation(config.prompt, skills());
       if (invocation === null && /^\/[A-Za-z0-9:_-]+$/.test(config.prompt.trim())) throw new Error(`${config.prompt.trim()} is not a known command`);
-      const turnExtension = invocation === null ? undefined : registry.snapshot().extension(SKILL_EXTENSION_PREFIX + invocation.skill.name);
-      if (invocation !== null && turnExtension === undefined) throw new Error(`${invocation.prefix} is not a known command`);
       const modelId = typeof config.modelId === 'string' && config.modelId.trim() ? config.modelId.trim() : defaultModelId(provider.id);
       if (!modelId) throw new Error('Model required');
       if (!models.getModel(provider.id, modelId)) throw new Error(`Unknown ${provider.name} model: ${modelId}`);
@@ -96,18 +96,32 @@ export function createSessionSurface({
         // Persisting the key is what makes it survive a runtime restart; a key that came from the
         // store is already there.
         if (typed) await rememberKey(credentials, provider.id, typed);
-        await state.conversation.configure({ model: { provider: provider.id, modelId }, ...(config.thinkingLevel ? { thinkingLevel: config.thinkingLevel } : {}) }, context);
-        // The invoking turn selects exactly this skill. The section then renders for that request
-        // alone and is cleared as soon as the run settles, so the stored user entry stays the raw
-        // invocation and no other request's system prompt carries the instructions.
-        if (turnExtension) await state.conversation.configure({ extensions: { add: [turnExtension] } }, context);
-        const submission = await state.conversation.submit({ type: 'input', content: config.prompt, requestId: config.requestId, whenBusy: 'reject' }, context);
+        // The agent is re-pointed only when the turn actually changes it: every `configure` writes a
+        // durable document checkpoint, so a send that repeats the stored model and effort would
+        // cost a write per message for nothing.
+        const agent = await state.conversation.agent(context);
+        const change = {};
+        if (agent.model?.provider !== provider.id || agent.model?.modelId !== modelId) {
+          change.model = { provider: provider.id, modelId };
+        }
+        if (config.thinkingLevel && agent.thinkingLevel !== config.thinkingLevel) {
+          change.thinkingLevel = config.thinkingLevel;
+        }
+        if (change.model !== undefined || change.thinkingLevel !== undefined) {
+          await state.conversation.configure(change, context);
+        }
+        // The skill's instructions travel with the turn's own prompt (`skills.mjs` explains why they
+        // must not rewrite the system prompt), so the transcript grows at its tail and the provider
+        // cache keeps every request that came before. Explicit invocations expand here; plain prompts
+        // auto-expand when they clearly match one skill (`autoSkillPrompt` is conservative — below
+        // its threshold the prompt rides unchanged and the model still sees the catalog section).
+        const prompt = invocation === null ? autoSkillPrompt(config.prompt, skills()) : skillPrompt(invocation.skill, invocation.arguments);
+        const submission = await state.conversation.submit({ type: 'input', content: prompt, requestId: config.requestId, whenBusy: 'reject' }, context);
         bridge.emit({ type: 'submitted', requestId: config.requestId, submissionId: submission.id });
         const result = await submission.wait(context);
         bridge.emit({ type: 'settled', requestId: config.requestId, value: result });
         return result;
       } finally {
-        if (turnExtension) await state.conversation.configure({ extensions: null }, context).catch(() => {});
         state.active = false;
       }
     },

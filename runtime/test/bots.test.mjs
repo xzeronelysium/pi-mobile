@@ -24,7 +24,7 @@ const BOTS_ROOT = '/data/user/0/dev.pi.mobile/files/bots';
 async function openHost(options = { botsRoot: BOTS_ROOT }) {
   const { createPiNative } = await import('../src/host.mjs');
   const native = createNativeHost();
-  const host = createPiNative(native.bridge);
+  const host = createPiNative(native.bridge, { autoRefresh: false });
   const ready = await host.init(options);
   return { native, host, ready };
 }
@@ -48,6 +48,8 @@ test('a record is built from what was typed, with the caps enforced rather than 
     // existed and a bot must not start by stopping.
     approvalMode: 'full',
     alwaysAllow: [],
+    // The Chief of Staff orchestrator flag: false unless the person marks it.
+    isChiefOfStaff: false,
     folder: `${BOTS_ROOT}/bot_1`,
     threadId: null,
     createdAt: 1000,

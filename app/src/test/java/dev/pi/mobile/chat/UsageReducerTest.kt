@@ -137,13 +137,35 @@ class UsageReducerTest {
         window = 200_000L,
       ),
     )
-    assertEquals("↑12k ↓3.0k R500 $0.123 45.2%/200k", UsageReducer.footer(state))
+    // The cache hit rides last, next to the context share: 500 of the 12.5k prompt tokens were read.
+    assertEquals("↑12k ↓3.0k R500 $0.123 45.2%/200k cache 4%", UsageReducer.footer(state))
     // Zero segments are omitted, not printed as zeroes; an unused session shows nothing at all.
     assertEquals("", UsageReducer.footer(UsageReducer.fromValue(null)))
     assertEquals("", UsageReducer.footer(UsageReducer.fromValue(value())))
     // A known window with no used count refuses to invent a share.
-    assertEquals("↑1.2k ?/200k", UsageReducer.footer(UsageReducer.fromValue(value(model("o", "m", input = 1_200L), used = 0L, window = 200_000L))))
+    assertEquals(
+      "↑1.2k ?/200k cache 0%",
+      UsageReducer.footer(UsageReducer.fromValue(value(model("o", "m", input = 1_200L), used = 0L, window = 200_000L))),
+    )
   }
+
+  @Test fun theCacheHitIsTheShareOfPromptTokensReadFromCache() {
+    // `input + cacheRead + cacheWrite` is the prompt size every provider's counters add up to:
+    // 92k read of a 100k-token prompt.
+    val state = UsageReducer.fromValue(
+      value(
+        model("openai", "gpt-5", input = 8_000L, cacheRead = 90_000L, cacheWrite = 2_000L),
+        model("openai", "gpt-5-mini"),
+      ),
+    )
+    assertEquals(90, UsageReducer.cacheHitPercent(state))
+    // No prompt traffic reported: no rate is invented.
+    assertNull(UsageReducer.cacheHitPercent(UsageState()))
+    assertNull(UsageReducer.cacheHitPercent(UsageReducer.fromValue(value(model("o", "m", output = 40L)))))
+    // Prompt traffic with nothing cached is a real zero, not a gap.
+    assertEquals(0, UsageReducer.cacheHitPercent(UsageReducer.fromValue(value(model("o", "m", input = 500L)))))
+  }
+
   @Test fun theCompactFooterIsEmptyForAnUnusedSession() {
     assertEquals("", UsageReducer.compactFooter(UsageState()))
   }
@@ -152,13 +174,27 @@ class UsageReducerTest {
     val value = JSONObject()
       .put("models", JSONArray().put(JSONObject().put("provider", "anthropic").put("modelId", "m").put("input", 1200).put("output", 340).put("cost", 0.02)))
       .put("context", JSONObject().put("used", 25_000).put("window", 200_000))
-    assertEquals("1.5k · 13%", UsageReducer.compactFooter(UsageReducer.fromValue(value)))
+    // Prompt traffic without a cache report reads as a real zero.
+    assertEquals("1.5k · 13% · cache 0%", UsageReducer.compactFooter(UsageReducer.fromValue(value)))
   }
 
   @Test fun theCompactFooterFallsBackToCostWhenTheWindowIsUnknown() {
     val value = JSONObject()
       .put("models", JSONArray().put(JSONObject().put("provider", "anthropic").put("modelId", "m").put("input", 1200).put("output", 340).put("cost", 0.02)))
-    assertEquals("1.5k · $0.02", UsageReducer.compactFooter(UsageReducer.fromValue(value)))
+    assertEquals("1.5k · $0.02 · cache 0%", UsageReducer.compactFooter(UsageReducer.fromValue(value)))
+  }
+
+  @Test fun theCompactFooterAddsTheCacheHitNextToTheContextShare() {
+    // 92k of a 100k-token prompt read from cache: context 13% · cache hit 92%.
+    val value = JSONObject()
+      .put("models", JSONArray().put(JSONObject().put("provider", "anthropic").put("modelId", "m")
+        .put("input", 6_000).put("output", 340).put("cacheRead", 92_000).put("cacheWrite", 2_000)))
+      .put("context", JSONObject().put("used", 25_000).put("window", 200_000))
+    assertEquals("6.3k · 13% · cache 92%", UsageReducer.compactFooter(UsageReducer.fromValue(value)))
+    // Cache traffic alone still shows the rate.
+    val cacheOnly = JSONObject()
+      .put("models", JSONArray().put(JSONObject().put("provider", "anthropic").put("modelId", "m").put("cacheRead", 90_000)))
+    assertEquals("cache 100%", UsageReducer.compactFooter(UsageReducer.fromValue(cacheOnly)))
   }
 
 }

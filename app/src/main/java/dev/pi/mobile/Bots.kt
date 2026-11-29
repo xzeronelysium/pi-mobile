@@ -76,6 +76,7 @@ internal fun MainActivity.saveBot(): Boolean {
       instructions = BotDialogReducer.instructions(state),
       model = selectedModelJson(),
       approvalMode = BotDialogReducer.approvalMode(state),
+      isChiefOfStaff = BotDialogReducer.isChiefOfStaff(state),
     )
   }
   botDialog = BotDialogReducer.close()

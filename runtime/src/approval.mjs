@@ -45,6 +45,10 @@ const READ_TOOLS = new Set([
   'js_search',
   'js_info',
   'session_search',
+  // Introspection and memory recall never change anything: a bot that cannot check its team or its
+  // own notes is a bot that guesses instead.
+  'team_status',
+  'recall_memory',
 ]);
 
 /** Calls that change files inside the bot's own reach. `auto` hands these over; `ask` does not. */
@@ -56,7 +60,7 @@ const WRITE_TOOLS = new Set(['write', 'edit', 'remember']);
  * turn, with its own tools and its own tokens, so it sits with the shell and the sandboxes — the
  * levels that ask before spending.
  */
-const EXECUTE_TOOLS = new Set(['shell', 'run_script', 'js_run', 'py_run', 'message_bot', 'delegate_bot']);
+const EXECUTE_TOOLS = new Set(['shell', 'run_script', 'js_run', 'py_run', 'message_bot', 'delegate_bot', 'delegate_parallel', 'broadcast', 'spawn_subagent']);
 
 /** Calls that reach the network. */
 const NETWORK_TOOLS = new Set([
@@ -140,6 +144,22 @@ export function summarizeCall(name, args) {
     case 'js_resolve':
     case 'py_resolve':
       return cap(firstText('package', 'name') || 'a package');
+    case 'delegate_bot':
+      return cap(firstText('brief') ? `work for ${firstText('bot') || 'a teammate'}` : 'work for a teammate');
+    case 'delegate_parallel': {
+      const count = Array.isArray(value.delegations) ? value.delegations.length : 0;
+      return cap(count > 0 ? `work for ${count} teammates at once` : 'work for teammates at once');
+    }
+    case 'broadcast':
+      return cap(firstText('message') || 'a message to every teammate');
+    case 'message_bot':
+      return cap(firstText('question') ? `a question for ${firstText('bot') || 'a teammate'}` : 'a question for a teammate');
+    case 'spawn_subagent':
+      return cap(firstText('task') || 'a subagent task');
+    case 'team_status':
+      return 'the teammate list';
+    case 'recall_memory':
+      return cap(firstText('query') || 'a memory lookup');
     default: {
       const keys = Object.keys(value);
       return cap(keys.length === 0 ? `${tool} with no arguments` : `${tool} (${keys.slice(0, 4).join(', ')})`);

@@ -194,9 +194,10 @@ export function createBrowserTools({ call, workspaceRoot } = {}) {
       defineTool({
         name: 'browser_click',
         description:
-          'Click the first element matching a CSS selector (real DOM click, scrolled into view). Read the page again '
-          + 'afterwards: the click may have navigated or replaced the content. If the selector matches nothing the '
-          + 'call says so — inspect with browser_links or browser_read before guessing again.',
+          'Click the first element matching a CSS selector as a real tap, scrolled into view first. Read the page '
+          + 'again afterwards: the click may have navigated or replaced the content. The call says when nothing '
+          + 'matches, when the element has no visible box, and which element covers the target — inspect with '
+          + 'browser_links or browser_read before guessing again.',
         parameters: {
           type: 'object',
           properties: {

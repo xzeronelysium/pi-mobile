@@ -86,6 +86,12 @@ test('browser bundle loads without Node globals and exposes PiNative', async () 
   // The markers are the tool's own name, its interpreter, and the reason it exists.
   assert.equal(code.includes('run_script'), true, 'the run_script tool is in the bundle');
   assert.equal(code.includes('the only way to run a file the app itself wrote'), true, 'and so is its reason for existing');
+  // True multi-agent teamwork ships too: the Chief of Staff orchestrator, fan-out, broadcast and
+  // ephemeral subagents — plus persistent memory and automatic skills, always active. A bundle
+  // built without team.mjs/memory.mjs/skills.mjs/autonomy.mjs would omit every one of these.
+  for (const marker of ['delegate_parallel', 'broadcast', 'team_status', 'spawn_subagent', 'recall_memory', 'skills-auto', 'autonomy', 'isChiefOfStaff', 'Chief of Staff', 'MEMORY.md']) {
+    assert.equal(code.includes(marker), true, `${marker} is in the bundle`);
+  }
   // The flow layer ships too: typed state with reducers, deterministic supersteps and one
   // checkpoint per boundary in the app database. The markers are the guards a bundle built without
   // flow.mjs would lose, the table names flow-store.mjs creates, the frames the host emits, and the
@@ -141,6 +147,11 @@ test('browser bundle loads without Node globals and exposes PiNative', async () 
     // …and the script runner, with the reason it exists, reaches the model the same way.
     assert.ok(requestBody.includes('run_script'), 'the agent is offered the script runner too');
     assert.ok(requestBody.includes('noexec'), 'and the reason a direct exec cannot work travels with it');
+    // True multi-agent teamwork reaches the model too: fan-out, broadcast, introspection and
+    // ephemeral workers — plus memory recall — are offered alongside the one-to-one tools.
+    for (const tool of ['delegate_bot', 'delegate_parallel', 'broadcast', 'team_status', 'spawn_subagent', 'recall_memory', 'remember']) {
+      assert.ok(requestBody.includes(tool), `the agent is offered ${tool} too`);
+    }
     // The shipped bundle projects the transcript itself: a `message` frame carries rows the UI
     // merges, so the Kotlin host never re-reads the whole conversation for a batch.
     const rowFrame = messages.find(m => m.event === 'message' && Array.isArray(m.value?.rows) && m.value.rows.some(row => row.role === 'user'));
@@ -173,7 +184,7 @@ test('the packaged asset is byte-for-byte what the current source builds', async
     assert.ok(fresh.length > 0, 'the build produced an empty bundle');
     assert.equal(
       digest(fresh),
-      '7b4d4ca3cd6c4abf859a96f6eaf93ad4b85785b7f135bf2230b5b867d9ea83d4',
+      '1a4789b78505bca4bbd6d436a89c4a0a1543026982222fb8bd3d7d3956dafcea',
       'the runtime build changed; rebuild app/src/main/assets/native-runtime/runtime.js',
     );
     const shipped = await readFile(SHIPPED_BUNDLE);
@@ -184,6 +195,9 @@ test('the packaged asset is byte-for-byte what the current source builds', async
     assert.equal(shipped.includes('piModules'), true, 'the packaged asset predates workspace module loading');
     assert.equal(shipped.includes('py_run'), true, 'the packaged asset predates the Python sandbox tools');
     assert.equal(shipped.includes('.pi-py/lock.json'), true, 'the packaged asset predates the Python lockfile');
+    assert.equal(shipped.includes('importFallbacks'), true, 'the packaged asset predates CDN fallback self-heal');
+    assert.equal(shipped.includes('prebuilt'), true, 'the packaged asset predates Pyodide prebuilt ports');
+    assert.equal(shipped.includes('linuxReplacements'), true, 'the packaged asset predates the Linux-stack table');
   } finally {
     await rm(scratch, { force: true });
   }

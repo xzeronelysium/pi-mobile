@@ -90,6 +90,9 @@ internal class JsSandboxHost(private val context: Context) : Closeable {
     kind: String = "js",
     pyodideUrl: String = "",
     pyodideIndexUrl: String = "",
+    importFallbacks: Map<String, List<String>> = emptyMap(),
+    prebuilt: List<String> = emptyList(),
+    pyodideFallbacks: List<Map<String, String>> = emptyList(),
   ): JSONObject = synchronized(runLock) {
     if (closed) return@synchronized JSONObject().put("ok", false).put("error", "The JS sandbox is closed")
     val inputFiles = inputs.associateBy { it.absolutePath }
@@ -126,8 +129,19 @@ internal class JsSandboxHost(private val context: Context) : Closeable {
       .put(
         "modules", JSONObject(urlByKey),
       )
+      .putOpt("importFallbacks", if (importFallbacks.isNotEmpty()) {
+        JSONObject().apply { importFallbacks.forEach { (name, urls) -> put(name, JSONArray(urls)) } }
+      } else {
+        null
+      })
+      .putOpt("prebuilt", if (prebuilt.isNotEmpty()) JSONArray(prebuilt) else null)
       .putOpt("pyodide", if (kind == "py" && pyodideUrl.isNotEmpty()) {
-        JSONObject().put("url", pyodideUrl).put("indexUrl", pyodideIndexUrl)
+        JSONObject().put("url", pyodideUrl).put("indexUrl", pyodideIndexUrl).putOpt(
+          "fallbacks",
+          if (pyodideFallbacks.isNotEmpty()) JSONArray(pyodideFallbacks.map { entry ->
+            JSONObject().put("url", entry["url"] ?: "").put("indexUrl", entry["indexUrl"] ?: "")
+          }) else null,
+        )
       } else {
         null
       })

@@ -32,10 +32,10 @@ import { createJsTools } from './js-tools.mjs';
 import { createPyTools } from './py-tools.mjs';
 import { createSandboxInfo } from './sandbox-info.mjs';
 import { createRunScriptTools } from './run-script-tool.mjs';
-import { baseExtensions } from './skills.mjs';
-import { installProviders, setCatalogOverlay, updateProviderCatalog } from './providers.mjs';
+import { installProviders, setCatalogOverlay, getCatalogOverlay, updateProviderCatalog } from './providers.mjs';
 import { createCatalogStore } from './catalog-store.mjs';
 import { createCatalogSync } from './catalog-sync.mjs';
+import { installLiveDiscovery } from './live-catalog.mjs';
 import { installOAuthFlows } from './oauth-flows.mjs';
 import { createMcpManager } from './mcp.mjs';
 import { message } from './host/util.mjs';
@@ -49,12 +49,22 @@ import { createTeamSurface } from './host/team.mjs';
 import { APPROVAL_EXTENSION_NAME } from './approval.mjs';
 import { createMcpSurface } from './host/mcp.mjs';
 import { createFlowSurface } from './host/flows.mjs';
+import { skillsSection } from './skills.mjs';
+import { autonomySection } from './autonomy.mjs';
 
 const context = BACKGROUND_CONTEXT;
 
 export function createPiNative(bridge, options = {}) {
   let opening;
   let closed = false;
+  // Automatic discovery: every provider refreshes itself once a credential exists (live list
+  // endpoint where one is known, models.dev union otherwise), on sign-in and whenever the picker
+  // reads a stale catalog — never only on a manual tap. Tests pass `autoRefresh: false` to keep
+  // network access explicit.
+  const autoRefresh = options.autoRefresh !== false;
+  const autoRefreshIntervalMs = Number.isFinite(options.autoRefreshIntervalMs) && options.autoRefreshIntervalMs > 0
+    ? options.autoRefreshIntervalMs
+    : 15 * 60 * 1000;
 
   // Static OAuth flow registration; without it the providers' lazy loaders cannot resolve in a
   // WebView (no module loader for the bundler-opaque dynamic import).
@@ -73,9 +83,13 @@ export function createPiNative(bridge, options = {}) {
     authContext: { env: async () => undefined, fileExists: async () => false },
   }), transport);
   const catalog = installProviders(models);
+  // Every static provider becomes dynamic (live list endpoint or models.dev union); the persisted
+  // rows restore offline in `init()` and refresh on the same path `radius` already uses.
+  installLiveDiscovery(models, { transport, getOverlay: getCatalogOverlay });
   // Provider model rows stay pi-ai's (that catalogue is what can actually run); models.dev supplies
   // the metadata those rows lack and the explicit effort ladder. The cache is restored offline in
-  // `init()`; the network is touched only by the user-requested provider refresh.
+  // `init()`; the network is touched by the explicit refresh and, when enabled, by automatic
+  // discovery (sign-in and stale-catalog background refreshes — configured providers only).
   const catalogSync = createCatalogSync({
     transport,
     store: createCatalogStore(database),
@@ -173,9 +187,10 @@ export function createPiNative(bridge, options = {}) {
     bridge,
     requireOpen,
     workspaceRoot: () => state.workspaceRoot,
-    registry,
   });
-  const providerSurface = createProviderSurface({ bridge, models, credentials, catalog, catalogSync, requireOpen });
+  const providerSurface = createProviderSurface({
+    bridge, models, credentials, catalog, catalogSync, requireOpen, autoRefresh, autoRefreshIntervalMs,
+  });
   const mcp = createMcpManager({
     call: bridge.call,
     emit: bridge.emit,
@@ -202,7 +217,6 @@ export function createPiNative(bridge, options = {}) {
     credentials,
     providerOf: providerSurface.providerOf,
     defaultModelId: providerSurface.defaultModelId,
-    registry,
     skills: commandSurface.skills,
   });
 
@@ -219,6 +233,8 @@ export function createPiNative(bridge, options = {}) {
   // The team: a bot's teammates, its notes and its cards to the person. Installed before the
   // approval gate so the gate classifies its tools like any other (a delegation runs a turn —
   // spend; a note is a write; a question is free, because a bot must never be blocked from asking).
+  // The surface also owns persistent memory (NOTES.md + MEMORY.md) and its recall tool, so memory
+  // stays active without any one bot having to ask for it.
   const teamSurface = createTeamSurface({
     bridge,
     context,
@@ -229,16 +245,35 @@ export function createPiNative(bridge, options = {}) {
   // The team extension: the tools above and one section. Selected by the default (every
   // non-skill) selection, so an ordinary session gets the tools and the `team` section renders
   // nothing for it — the roster stays the bots' own. Installed here because the extension carries
-  // the surface's own tools and section, which exist once the surface does.
+  // the surface's own tools and section, which exist once the surface does. True multi-agent
+  // teamwork lives in these tools: one-to-one (message_bot, delegate_bot), one-to-many
+  // (delegate_parallel, broadcast), introspection (team_status) and ephemeral workers
+  // (spawn_subagent) for the Chief of Staff to fan work out with.
   registry.install(defineExtension({
     name: 'team',
     tools: teamSurface.tools,
     sections: [teamSurface.section],
   }));
 
+  // Automatic skill selection, always active: the app-owned skill catalog rides every request as
+  // its own section, so the model follows the matching skill without waiting to be told. An
+  // explicit `/skill` invocation still wins on the send path (sessions.mjs auto-expands too).
+  registry.install(defineExtension({
+    name: 'skills-auto',
+    sections: [skillsSection({ listSkills: commandSurface.skills })],
+  }));
+
+  // OpenBot-style autonomous capabilities, always active: the standing rules for acting without
+  // being told, keeping memory, using skills, working through the team, and asking the person
+  // only when blocked. Rendered for bot chats and ordinary sessions alike.
+  registry.install(defineExtension({
+    name: 'autonomy',
+    sections: [autonomySection({ readBots: botSurface.read })],
+  }));
+
   // The approval gate: the one seam that sees every tool, whatever installed it. Installed after the
-  // bot surface because the level it enforces is a field on a bot's record, and selected like any
-  // other extension (`baseExtensions`), so no conversation has to opt in to being gated. Its cards
+  // bot surface because the level it enforces is a field on a bot's record, and selected by the
+  // default (every installed extension), so no conversation has to opt in to being gated. Its cards
   // mark the conversation waiting-on-you, which is the roster's honest state for a paused run.
   registry.install(defineExtension({
     name: APPROVAL_EXTENSION_NAME,
@@ -307,11 +342,11 @@ export function createPiNative(bridge, options = {}) {
       state.harness = await Harness.open(storage, {
         models,
         registry,
-        // The default extension selection excludes every skill: a skill is installed for its
-        // identity and selected by the one turn that invokes it, so its instructions never leak
-        // into any other request's system prompt. Read at each resolution, never copied.
+        // Every installed extension is selected by default. Skills are not extensions any more —
+        // a skill's instructions expand into the invoking turn's prompt (`skills.mjs`) — so the
+        // selection needs no skill filter. Read at each resolution, never copied.
         settings: {
-          get extensions() { return baseExtensions(registry.snapshot()); },
+          get extensions() { return registry.snapshot().installed(); },
           retry: { enabled: false },
           compaction: { enabled: false },
           stream: { transport: 'sse', maxRetries: 0 },

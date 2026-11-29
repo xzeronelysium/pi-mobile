@@ -77,6 +77,19 @@ object UsageReducer {
     return percent.coerceIn(0, 100)
   }
 
+  /**
+   * Share of the session's prompt tokens the provider served from its prompt cache, or null when
+   * no prompt traffic was reported at all. Prompt size is `input + cacheRead + cacheWrite` — the
+   * one sum every provider's counters add up to (OpenAI reports uncached input separately from
+   * cached reads; Anthropic reports reads and writes beside the uncached input).
+   */
+  fun cacheHitPercent(state: UsageState): Int? {
+    val read = state.models.sumOf { it.cacheRead }
+    val prompt = state.models.sumOf { it.input + it.cacheRead + it.cacheWrite }
+    if (prompt <= 0L) return null
+    return Math.round(read * 100.0 / prompt).toInt().coerceIn(0, 100)
+  }
+
   /** `25% of 200k`, or empty when the window is unknown. */
   fun contextLabel(context: UsageContext): String =
     contextPercent(context)?.let { "$it% of ${tokenLabel(context.window)}" }.orEmpty()
@@ -104,12 +117,14 @@ object UsageReducer {
 
   /**
    * The composer dock's footer line in the approved vocabulary:
-   * `↑12k ↓3k R500 W60 $0.123 45.2%/200k`.
+   * `↑12k ↓3k R500 W60 $0.123 45.2%/200k cache 92%`.
    *
    * Arrows carry the token direction, `R`/`W` the cache read and write, cost is always three
    * decimals, and context pressure is a one-decimal share of the window. A segment whose value is
    * zero is omitted rather than printed as a zero, so an unused session shows nothing at all; a
    * window that is known while the used count is not reads `?/200k` instead of inventing a share.
+   * The cache hit rides last, next to the context share it qualifies: how much of the prompt
+   * traffic the provider read back instead of re-charging.
    */
   fun footer(state: UsageState): String {
     val parts = mutableListOf<String>()
@@ -130,6 +145,7 @@ object UsageReducer {
       window > 0L -> parts.add("?/${tokenLabel(window)}")
       state.context.used > 0L -> parts.add(tokenLabel(state.context.used))
     }
+    cacheHitPercent(state)?.let { parts.add("cache $it%") }
     return parts.joinToString(" ")
   }
 
@@ -158,22 +174,23 @@ object UsageReducer {
   }
 
   /**
-   * The one-line footer projection: total tokens and context share, or cost when the window is
-   * unknown. The full [footer] stays for the context surface; this is what MORE shows.
+   * The one-line footer projection: total tokens, context share and cache hit, or cost when the
+   * window is unknown. The full [footer] stays for the context surface; this is what MORE shows.
    */
   fun compactFooter(usage: UsageState): String {
-    val input = usage.models.sumOf { it.input }
-    val output = usage.models.sumOf { it.output }
-    val total = input + output
+    val total = usage.models.sumOf { it.input + it.output }
     val percent = contextPercent(usage.context)
+    val hit = cacheHitPercent(usage)
     val cost = usage.models.sumOf { it.cost }
-    return when {
-      total > 0L && percent != null -> "${tokenLabel(total)} · $percent%"
-      total > 0L && cost > 0.0 -> "${tokenLabel(total)} · ${costLabel(cost)}"
-      percent != null -> "$percent% of ${tokenLabel(usage.context.window)}"
-      cost > 0.0 -> costLabel(cost)
-      else -> ""
+    val parts = mutableListOf<String>()
+    when {
+      total > 0L && percent != null -> { parts.add(tokenLabel(total)); parts.add("$percent%") }
+      total > 0L && cost > 0.0 -> { parts.add(tokenLabel(total)); parts.add(costLabel(cost)) }
+      percent != null -> parts.add("$percent% of ${tokenLabel(usage.context.window)}")
+      cost > 0.0 -> parts.add(costLabel(cost))
     }
+    hit?.let { parts.add("cache $it%") }
+    return parts.joinToString(" · ")
   }
 
   private fun toolsOf(array: JSONArray?): List<UsageToolRow> {

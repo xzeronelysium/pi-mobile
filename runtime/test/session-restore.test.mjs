@@ -11,7 +11,7 @@ import { createNativeHost } from './support/host-native.mjs';
 
 async function openHost(native, options = {}) {
   const { createPiNative } = await import('../src/host.mjs');
-  const host = createPiNative(native.bridge);
+  const host = createPiNative(native.bridge, { autoRefresh: false });
   const ready = await host.init({ probeShell: false, ...options });
   return { host, ready };
 }

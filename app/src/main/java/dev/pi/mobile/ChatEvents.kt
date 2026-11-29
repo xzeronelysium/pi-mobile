@@ -82,7 +82,7 @@ internal fun MainActivity.handle(event: DurableEvent) {
   is DurableEvent.HumanSettled -> humanAsk = HumanAskReducer.settled(humanAsk, event.requestId)
   is DurableEvent.Tree -> tree = event.tree
   // The app-owned commands: the composer's skills-only autocomplete and the Resources sheet read
-  // these rows. Nothing here expands a skill — the host selects the section on the invoking turn.
+  // these rows. Nothing here expands a skill — the host expands it into the invoking turn's prompt.
   is DurableEvent.Commands -> commands = event.catalog.copy(loading = false)
   is DurableEvent.Mcp -> mcp = event.state
   is DurableEvent.Usage -> usage = event.usage
@@ -120,6 +120,11 @@ internal fun MainActivity.handle(event: DurableEvent) {
       settings,
       if (event.errors.isEmpty()) null else "refresh errors: ${event.errors.joinToString("; ")}",
     )
+    // A refresh (manual or the runtime's automatic discovery) may have added models the picker
+    // has never seen: re-read the catalogs now that the change has landed, so a new model appears
+    // without another tap. The re-read itself never triggers a refresh loop — the throttle lives
+    // on the runtime side, and a fresh kick is minutes away.
+    requestCatalogs()
   }
   is DurableEvent.AuthState -> {
     if (event.full) {

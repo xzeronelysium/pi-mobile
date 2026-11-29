@@ -13,12 +13,20 @@ Pi Mobile is an actively developed Android client for Pi AI, built with Kotlin a
   writes free, execution and network ask) or `ask first` — enforced by a gate on the tool seam: a
   call that needs a person pauses the run on a card with Deny / Allow once / Always allow, and
   "always" is remembered on the bot.
-- **The team** — bots reach each other: `delegate_bot` hands a teammate a standalone brief and the
-  teammate's own turn runs (at the teammate's policy), `message_bot` asks one a question,
-  `ask_human` pauses the run on a question card the person answers in one tap, and `remember`
-  keeps a dated line in the bot's NOTES.md that every one of its turns reads back. The roster shows
-  who is working and who is waiting on you. Scheduling and running with the screen off are not here
-  yet.
+- **The team** — true multi-agent teamwork with a Chief of Staff orchestrator: one-to-one
+  (`delegate_bot` hands a teammate a standalone brief and the teammate's own turn runs at the
+  teammate's policy, `message_bot` asks one a question), one-to-many (`delegate_parallel` fans
+  independent pieces out together, `broadcast` asks every teammate at once, `team_status` lists
+  who exists), and ephemeral workers (`spawn_subagent` runs a self-contained piece with no roster
+  entry). `ask_human` pauses the run on a question card the person answers in one tap. Mark any
+  bot Chief of Staff and it splits goals, fans work out, and synthesizes answers. The roster shows
+  who is working, who is waiting on you, and who orchestrates. Scheduling and running with the
+  screen off are not here yet.
+- **Memory and skills, always on** — every bot keeps persistent memory (`NOTES.md` dated lines via
+  `remember` plus `MEMORY.md` standing facts, both read back every turn and searchable with
+  `recall_memory`) and the app-owned skill catalog selects itself (listed every turn, auto-expanded
+  on the send path, no `/skill` required). Autonomous rules ride every turn: act within policy,
+  keep memory, use skills, work through the team, and ask the person only when blocked.
 - **Home-first navigation** — the front door is a contact list, the shape dusk bot and OpenBot use.
   A bot is one job and one chat.
 - **Chat and sessions** — start conversations and revisit session history.
@@ -119,7 +127,7 @@ The APK is created at `app/build/outputs/apk/release/app-release.apk`. Update `v
 - **Shell is not a sandbox:** commands run through Android's `/system/bin/sh` using the app's UID. File tools apply workspace path rules, but those rules do not confine the shell process.
 - **JavaScript packages are untrusted:** `js_run` executes package code in a separate WebView Worker without the Android bridge and exposes only declared input/output paths. Declared workspace modules (`piModules`) are served into that same Worker as code with no more trust than the run itself; the host hashes each into `.pi-js/lock.json`. This limits access; it does not make arbitrary packages trustworthy.
 - **Python runs on the same terms:** `py_run` boots Pyodide (CPython compiled to WebAssembly) in that same bridge-less Worker; `py_resolve` pins exact PyPI versions and `micropip` installs pure-Python wheels, hashed into `.pi-py/lock.json`. Native C-extension wheels do not install; prebuilt packages (numpy, pandas, pillow) ship with Pyodide.
-- **Model metadata:** the user-requested provider refresh also fetches the public models.dev catalogue (no credentials) to fill in context, price, modality and effort details for known models; the mapped result is cached in the app database, and a failed fetch keeps the previous cache.
+- **Model metadata:** provider refreshes also fetch the public models.dev catalogue (no credentials) to fill in context, price, modality and effort details for known models; the mapped result is cached in the app database, and a failed fetch keeps the previous cache. Providers also discover their own new models live: signing in, or opening the picker on a stale catalog, refreshes that provider's list in the background (config-keyed, throttled), and the picker re-reads when it lands — a newly launched model appears without a manual refresh.
 - **Credential handling:** provider credentials use Android Keystore-backed protection. Never commit credentials, signing keys, `local.properties`, or private user data.
 
 See [NOTICE](NOTICE) for third-party notices and licensing. The project is available under the [MIT License](LICENSE). For questions, see [SUPPORT.md](SUPPORT.md); for private vulnerability reports, see [SECURITY.md](SECURITY.md).

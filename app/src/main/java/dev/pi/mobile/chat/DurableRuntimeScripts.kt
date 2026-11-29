@@ -246,12 +246,13 @@ object DurableRuntimeScripts {
    * Create a bot. The runtime makes its folder, opens its conversation and records it; the record
    * that comes back is the one the roster renders.
    */
-  fun createBot(name: String, role: String, instructions: String, model: JSONObject?, approvalMode: String): String {
+  fun createBot(name: String, role: String, instructions: String, model: JSONObject?, approvalMode: String, isChiefOfStaff: Boolean = false): String {
     val config = JSONObject()
       .put("name", name.trim())
       .put("role", role.trim())
       .put("instructions", instructions.trim())
       .put("approvalMode", approvalMode)
+      .put("isChiefOfStaff", isChiefOfStaff)
     if (model != null) config.put("model", model)
     return guard("window.PiNative.createBot($config)")
   }

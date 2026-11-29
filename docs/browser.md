@@ -57,9 +57,9 @@ screenshot), so prompting transfers between the two engines.
 | `browser_open` | Navigate and wait for the page. Returns final URL, title, HTTP status and a short excerpt. |
 | `browser_read` | The page as text, optionally scoped to a CSS selector. A cut body says it was cut, with the true byte count. |
 | `browser_links` | The page's links as `text — href`. |
-| `browser_click` | Real DOM click, scrolled into view. **Waits for a navigation it starts** and reports where it landed. |
+| `browser_click` | A real tap on the element, scrolled into view first. A target with no visible box, or one another element covers, is refused with what stands in the way. **Waits for a navigation it starts** and reports where it landed. |
 | `browser_fill` | Sets the value through the native setter and dispatches `input`/`change`, which is what React and friends listen for. Does not submit. |
-| `browser_press` | Sends a key. Enter on a form control **submits the form** (a synthetic key event alone cannot) and waits for the result. |
+| `browser_press` | Sends a key. Enter on a form control **taps the form's submit control** (a synthetic key event alone cannot submit) and waits for the result. |
 | `browser_scroll` | Scrolls to a vertical offset. |
 | `browser_back` | History back, and waits for the page. |
 | `browser_screenshot` | Saves a PNG of the viewport, through the same path rules as a file write. |
@@ -68,6 +68,14 @@ screenshot), so prompting transfers between the two engines.
 One page, one session: cookies, storage and the open page survive between calls until the app
 closes. That is what makes `open` → `fill` → `press` → `read` a workflow instead of four unrelated
 fetches.
+
+Clicks and form submits are dispatched as **trusted touch input**, not script calls. That is what
+gives their navigation a normal history entry: a script click has no user activation, and WebView
+files the page it starts somewhere `back` refuses to visit, so a bot could click into a page and
+then find `browser_back` skipped it. A point a person could not reach is reported rather than
+clicked through: the result names the element that covers the target, or says the target has no
+visible box. One page also means one action at a time — tool calls that arrive together are
+serialized, so a read can never run against a page a click is replacing.
 
 ### Native Lightpanda — `web_*`
 
@@ -99,8 +107,8 @@ WebView:
 - **One page.** No tabs, no parallel loads. A second `browser_open` replaces the first.
 - **Viewport screenshots.** A 411×823 dp viewport at device density, not the full scroll height.
 - **No `evaluate`.** Page JavaScript is not exposed as a tool; the verbs above are the surface.
-- **Synthetic keys are not trusted input.** Enter is translated into the form's own submit control;
-  other keys reach page handlers but not the browser's native shortcuts.
+- **Synthetic keys are not trusted input.** Enter is translated into a real tap on the form's own
+  submit control; other keys reach page handlers but not the browser's native shortcuts.
 - **Certificates are never bypassed.** A page with a bad chain fails, with the reason.
 
 Native Lightpanda:

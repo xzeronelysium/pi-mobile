@@ -47,6 +47,7 @@ internal fun BotDialog(
   onRole: (String) -> Unit,
   onInstructions: (String) -> Unit,
   onApproval: (String) -> Unit,
+  onChiefOfStaff: (Boolean) -> Unit = {},
   onSave: () -> Unit,
   onDismiss: () -> Unit,
 ) {
@@ -81,6 +82,23 @@ internal fun BotDialog(
             )
           }
         }
+        PiRule()
+        // The orchestrator: splits goals, fans work out with delegate_parallel/broadcast, synthesizes.
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Text(
+            if (draft.isChiefOfStaff) "★ Chief of Staff" else "Make Chief of Staff",
+            style = PiType.UiSmall,
+            color = if (draft.isChiefOfStaff) PiAccent else PiSecondary,
+            modifier = Modifier
+              .clickable { onChiefOfStaff(!draft.isChiefOfStaff) }
+              .padding(end = PiSpace.x4, top = PiSpace.x1, bottom = PiSpace.x1),
+          )
+        }
+        Text(
+          "The Chief of Staff orchestrates: it splits goals, fans pieces out to teammates, and synthesizes their answers. Memory and skills stay on for every bot.",
+          style = PiType.Meta,
+          color = PiSecondary,
+        )
       }
     },
     confirmButton = {

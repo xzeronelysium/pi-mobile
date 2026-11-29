@@ -46,7 +46,7 @@ async function openHost(files = {}, options = {}) {
   const { createPiNative } = await import('../src/host.mjs');
   const native = createNativeHost();
   for (const [path, text] of Object.entries(files)) native.files.set(path, text);
-  const host = createPiNative(native.bridge, options);
+  const host = createPiNative(native.bridge, { ...options, autoRefresh: false });
   await host.init({ workspace: '/workspace' });
   return { native, host };
 }

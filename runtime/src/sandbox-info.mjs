@@ -9,6 +9,7 @@
 import { defineExtension, defineTool } from '@earendil-works/pi-durable';
 import { JS_LOCK_PATH, MAX_CODE_BYTES, MAX_FILES, MAX_IMPORTS, MAX_MODULES, MAX_RUN_TIMEOUT_MS, DEFAULT_RUN_TIMEOUT_MS } from './js-tools.mjs';
 import { MAX_PY_CODE_BYTES, MAX_PY_IMPORTS, PY_LOCK_PATH, PYODIDE_VERSION } from './py-tools.mjs';
+import { JS_PINNED, LINUX_REPLACEMENTS, STACK_VERSION } from './stack.mjs';
 
 export const SANDBOX_CAPABILITIES_TOOL_NAME = 'sandbox_capabilities';
 export const SANDBOX_INFO_EXTENSION_NAME = 'sandbox-info';
@@ -26,19 +27,27 @@ export const SANDBOX_EGRESS_HOSTS = [
 
 export function sandboxCapabilities() {
   return {
+    stack: {
+      version: STACK_VERSION,
+      autoUpdate: 'pinned versions refresh from the remote stack manifest when newer; bundled pins are the offline fallback',
+      selfHeal: 'JS imports retry esm.sh → jsDelivr → unpkg per run; Python prebuilt ports use loadPackage before micropip; last-good lockfiles pin what worked',
+      jsPinned: JS_PINNED,
+      linuxReplacements: LINUX_REPLACEMENTS,
+    },
     javascript: {
       engine: 'Chromium (the Android System WebView) JavaScript, in the isolated Worker',
       realEsm: true,
       nodeBuiltIns: [],
       providedGlobals: ['console', 'TextEncoder', 'TextDecoder', 'atob', 'btoa'],
-      note: 'There is no Node.js runtime, no Buffer, and no fs/process. Browser-compatible ESM packages from the CDNs work; anything needing Node built-ins or native binaries will not.',
+      note: 'There is no Node.js runtime, no Buffer, and no fs/process. Browser-compatible ESM packages from the CDNs work; anything needing Node built-ins or native binaries will not. Embedded replacements: pdf-lib, pdfjs-dist, mammoth, docx, xlsx, pptxgenjs, jszip, tesseract.js, mermaid, jimp.',
     },
     python: {
       interpreter: `CPython on Pyodide v${PYODIDE_VERSION}`,
       nativeExtensionSupport: false,
-      pureWheelsOnly: true,
-      bundledWithInterpreter: ['micropip', 'numpy', 'pandas', 'pillow', 'and the Python stdlib'],
-      note: 'Pure-Python wheels install from PyPI via micropip. C-extension wheels that are not prebuilt for Pyodide cannot install — prebuilt editions (numpy, pandas, pillow, ...) come from the pinned interpreter distribution instead.',
+      pureWheelsOnly: false,
+      prebuiltPorts: ['micropip', 'numpy', 'pandas', 'pillow', 'scipy', 'scikit-learn', 'matplotlib', 'seaborn', 'statsmodels', 'networkx', 'openpyxl', 'lxml', 'pypdf'],
+      bundledWithInterpreter: ['micropip', 'numpy', 'pandas', 'pillow', 'scipy', 'scikit-learn', 'matplotlib', 'and the Python stdlib'],
+      note: 'Prebuilt ports install via loadPackage with no PyPI round trip; other pure-Python wheels install via micropip. Non-prebuilt C-extension wheels cannot install.',
     },
     limits: {
       jsCodeBytes: MAX_CODE_BYTES,

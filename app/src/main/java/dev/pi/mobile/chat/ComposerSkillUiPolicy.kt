@@ -74,9 +74,10 @@ object ComposerSkillUiPolicy {
   /**
    * The badge a stored user entry projects to.
    *
-   * The stored entry is the raw invocation the user authored — the skill's instructions travel in
-   * the turn's prompt section, never in the message — so the transcript shows the invocation and
-   * the user's own arguments instead of either the expansion or a bare slash command.
+   * Entries stored before the host expanded skills carry the raw invocation the user authored —
+   * the skill's instructions travelled in that turn's prompt section, never in the message — so
+   * this matches the invocation and shows the user's own arguments. Expanded entries carry the
+   * `<skill>` block instead and are presented by [UserMessagePresenter] before this is reached.
    */
   fun skillBadge(text: String, skills: List<CommandRow>): SkillBadge? {
     val match = ComposerCommandDispatcher.matchInvocation(text) ?: return null

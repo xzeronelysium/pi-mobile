@@ -10,7 +10,7 @@ import { compactionOutcome } from '../src/sessions.mjs';
 async function openHost(options = {}) {
   const { createPiNative } = await import('../src/host.mjs');
   const native = createNativeHost();
-  const host = createPiNative(native.bridge);
+  const host = createPiNative(native.bridge, { autoRefresh: false });
   const ready = await host.init(options);
   return { native, host, ready };
 }

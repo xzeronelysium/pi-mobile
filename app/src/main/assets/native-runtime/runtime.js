@@ -69102,7 +69102,7 @@ ${lines2.length === 0 ? "No links on this page." : lines2.join(`
         },
         {
           name: "browser_click",
-          description: "Click the first element matching a CSS selector (real DOM click, scrolled into view). Read the page again afterwards: the click may have navigated or replaced the content. If the selector matches nothing the call says so \u2014 inspect with browser_links or browser_read before guessing again.",
+          description: "Click the first element matching a CSS selector as a real tap, scrolled into view first. Read the page again afterwards: the click may have navigated or replaced the content. The call says when nothing matches, when the element has no visible box, and which element covers the target \u2014 inspect with browser_links or browser_read before guessing again.",
           parameters: {
             type: "object",
             properties: {
@@ -69553,6 +69553,84 @@ ${text4}
 
   // src/py-tools.mjs
   init_buffer();
+
+  // src/stack.mjs
+  init_buffer();
+  var JS_PINNED = {
+    // PDF create/edit (replaces reportlab / ghostscript / poppler for generation).
+    "pdf-lib": "1.17.1",
+    // PDF text/render (replaces poppler-utils pdftotext/pdfinfo).
+    "pdfjs-dist": "4.0.379",
+    // Archives (replaces unzip/tar for agent tasks).
+    jszip: "3.10.1",
+    // DOCX read (replaces pandoc / docx2txt / LibreOffice-reader for .docx).
+    mammoth: "1.9.1",
+    // XLSX read/write (replaces openpyxl/xlsxwriter/xlrd + LibreOffice-calc).
+    xlsx: "0.18.5",
+    // PPTX create (replaces python-pptx + LibreOffice-impress for generation).
+    pptxgenjs: "3.12.0",
+    // DOCX create (replaces python-docx for generation).
+    docx: "9.1.0",
+    // OCR (replaces tesseract-ocr + chi-sim/chi-tra binaries; traineddata loads
+    // from tessdata.projectnaptha.com, already in the sandbox CSP).
+    "tesseract.js": "5.1.0",
+    // Diagrams (replaces mermaid-cli binary: render to SVG in the Worker).
+    mermaid: "11.1.1",
+    // Image ops (replaces imagemagick/librsvg/sharp which need native binaries).
+    jimp: "0.22.12"
+  }, JSDELIVR_CDN = "https://cdn.jsdelivr.net/npm", ESM_SH = "https://esm.sh", UNPKG = "https://unpkg.com";
+  function jsFallbackUrls(name, version) {
+    let pinned = `${name}@${version}`;
+    return [
+      `${ESM_SH}/${pinned}`,
+      `${JSDELIVR_CDN}/${pinned}/+esm`,
+      `${UNPKG}/${pinned}`
+    ];
+  }
+  var PY_PREBUILT = /* @__PURE__ */ new Set([
+    "numpy",
+    "pandas",
+    "pillow",
+    "scipy",
+    "scikit-learn",
+    "matplotlib",
+    "seaborn",
+    "statsmodels",
+    "lxml"
+  ]);
+  function isPyPrebuilt(name) {
+    return PY_PREBUILT.has(String(name ?? "").toLowerCase());
+  }
+  function pyodideUrls(version) {
+    let base = `https://cdn.jsdelivr.net/pyodide/v${version}/full`;
+    return {
+      url: `${base}/pyodide.mjs`,
+      indexUrl: `${base}/`,
+      fallbacks: [
+        { url: `${base}/pyodide.mjs`, indexUrl: `${base}/` },
+        {
+          url: `https://unpkg.com/pyodide@${version}/full/pyodide.mjs`,
+          indexUrl: `https://unpkg.com/pyodide@${version}/full/`
+        }
+      ]
+    };
+  }
+  var LINUX_REPLACEMENTS = [
+    { linux: "build-essential / git / jq / curl / sqlite3", replacement: "device WebView + /system/bin/sh (toybox/curl) + Kotlin file/SQLite adapters", via: "shell / fetch_url / file.*" },
+    { linux: "ffmpeg", replacement: "WebView MediaRecorder/canvas + jszip for remux; no native ffmpeg binary", via: "js_run(jimp, jszip)" },
+    { linux: "tesseract-ocr (+chi-sim/chi-tra)", replacement: "tesseract.js + tessdata.projectnaptha.com (eng/chi_sim/chi_tra)", via: "js_run(tesseract.js)" },
+    { linux: "poppler-utils", replacement: "pdfjs-dist (text) + pdf-lib (create/edit)", via: "js_run(pdfjs-dist, pdf-lib) / py_run(pypdf, pdfminer.six)" },
+    { linux: "pandoc", replacement: "mammoth (docx\u2192html) + xlsx + pdf-lib; no universal converter", via: "js_run(mammoth, xlsx, pdf-lib)" },
+    { linux: "ghostscript / imagemagick / librsvg", replacement: "jimp + WebView canvas (resize/convert); no gs/convert binary", via: "js_run(jimp)" },
+    { linux: "fonts-noto-cjk", replacement: "system fonts + bundled Noto fallback; Worker renders with device fonts", via: "sandbox (no install step)" },
+    { linux: "python3 venv + numpy/pandas/scipy/sklearn/matplotlib/...", replacement: "Pyodide 0.26.2: prebuilt ports via loadPackage, pure wheels via micropip", via: "py_run / py_resolve" },
+    { linux: "LibreOffice", replacement: "mammoth (read docx) + docx (write) + xlsx (sheets) + pptxgenjs (slides)", via: "js_run / py_run(python-docx, openpyxl, python-pptx)" },
+    { linux: "Tectonic (LaTeX)", replacement: "no TeX engine; pdf-lib for generated PDFs, MathJax/KaTeX via CDN for math", via: "js_run(pdf-lib)" },
+    { linux: "nodejs 24 + npm -g (playwright, sharp, mermaid-cli)", replacement: "no Node binary; browser ESM via esm.sh/jsDelivr/unpkg + Lightpanda/WebView instead of Playwright", via: "js_run / browser_* / lightpanda" },
+    { linux: "Playwright Chromium", replacement: "bundled Lightpanda 1.0.6 arm64 + device WebView (already in APK)", via: "lightpanda_* / browser_*" }
+  ];
+
+  // src/py-tools.mjs
   var PY_RESOLVE_TOOL_NAME = "py_resolve", PY_RUN_TOOL_NAME = "py_run", PY_EXTENSION_NAME = "py-sandbox", PYPI_JSON = "https://pypi.org/pypi", PYODIDE_VERSION = "0.26.2", PYODIDE_CDN = `https://cdn.jsdelivr.net/pyodide/v${PYODIDE_VERSION}/full`, PY_LOCK_PATH = ".pi-py/lock.json", MAX_PY_CODE_BYTES = 256 * 1024, MAX_PY_IMPORTS = 12, MAX_FILES = 20, DEFAULT_RUN_TIMEOUT_MS = 12e4, MAX_RUN_TIMEOUT_MS = 18e4, PyToolError = class extends Error {
     constructor(code, message3, cause) {
       super(message3), this.name = "PyToolError", this.code = code, cause !== void 0 && (this.cause = cause);
@@ -69598,8 +69676,8 @@ ${text4}
     let sdist = files.find((entry) => entry.filename.endsWith(".tar.gz")) ?? files[0];
     return sdist !== void 0 ? { file: sdist, pure: !1, warnings: [`no wheel for this version: ${sdist.filename} cannot install in the sandbox`] } : null;
   }
-  async function pypiDoc(getJson, name, timeoutMs) {
-    return getJson(`${PYPI_JSON}/${name}/json`, timeoutMs);
+  async function pypiDoc(getJson2, name, timeoutMs) {
+    return getJson2(`${PYPI_JSON}/${name}/json`, timeoutMs);
   }
   function packageSummary(doc, chosenVersion, warn) {
     let info = doc?.info ?? {};
@@ -69615,7 +69693,7 @@ ${text4}
   }
   function createPyTools({ transport: transport4, call, workspaceRoot } = {}) {
     if (typeof call != "function") throw new TypeError("createPyTools requires the bridge call");
-    let getJson = createHttp(transport4), rootOf = typeof workspaceRoot == "function" ? workspaceRoot : () => typeof workspaceRoot == "string" ? workspaceRoot : "/", nextRun = 0;
+    let getJson2 = createHttp(transport4), rootOf = typeof workspaceRoot == "function" ? workspaceRoot : () => typeof workspaceRoot == "string" ? workspaceRoot : "/", nextRun = 0;
     async function resolvePackage(name, version, timeoutMs) {
       if (typeof name != "string" || name.trim() === "")
         throw new PyToolError("invalid_name", "name is required");
@@ -69623,14 +69701,24 @@ ${text4}
         let locked = await lockedPackage(name.trim());
         if (locked !== null) return locked;
       }
-      let doc = await pypiDoc(getJson, name.trim(), timeoutMs), chosen = version === void 0 || version === "" ? doc?.info?.version : String(version), versioned = doc?.urls ?? [];
+      let doc = await pypiDoc(getJson2, name.trim(), timeoutMs), chosen = version === void 0 || version === "" ? doc?.info?.version : String(version), versioned = doc?.urls ?? [];
       if ((doc?.info?.version ?? "") !== chosen) {
         if (!doc?.releases?.[chosen]) throw new PyToolError("version_not_found", `${name} has no version ${chosen}`);
         versioned = doc.releases[chosen];
       }
       let pick = chooseFile(versioned);
       if (pick === null) throw new PyToolError("no_files", `${name} ${chosen} has no installable file entry`);
-      return {
+      return pick.pure !== !0 && (version === void 0 || version === "") && isPyPrebuilt(name.trim()) ? {
+        ...packageSummary(doc, chosen, { pure: !0, warnings: [] }),
+        resolved: name.trim(),
+        filename: null,
+        bytes: null,
+        sha256: null,
+        url: null,
+        pure: !0,
+        prebuilt: !0,
+        warnings: []
+      } : {
         ...packageSummary(doc, chosen),
         resolved: `${name.trim()}==${chosen}`,
         filename: pick.file.filename,
@@ -69659,6 +69747,7 @@ ${text4}
             sha256: entry.integrity ?? null,
             url: null,
             pure: entry.pure ?? null,
+            prebuilt: entry.prebuilt === !0,
             warnings: entry.pure === !1 ? ["pinned impure wheel from the lockfile"] : [],
             reused: !0
           };
@@ -69678,10 +69767,11 @@ ${text4}
         packages[entry.name] = {
           name: entry.name,
           version: entry.version,
-          source: entry.source,
+          source: entry.prebuilt === !0 ? "pyodide" : entry.source,
           resolved: entry.resolved,
           integrity: entry.sha256,
-          pure: entry.pure
+          pure: entry.pure,
+          ...entry.prebuilt === !0 ? { prebuilt: !0 } : {}
         };
       let runtimeEntries = { pyodide: PYODIDE_VERSION, ...runtime?.webview ? { webview: runtime.webview } : {} }, value = {
         version: 1,
@@ -69728,7 +69818,7 @@ ${text4}
       }
     }, runTool = {
       name: PY_RUN_TOOL_NAME,
-      description: `Run Python in the isolated sandbox on Pyodide (CPython compiled to WebAssembly). The sandbox has no app bridge: it exposes piInputs (declared input files as memoryview, keyed by absolute path \u2014 use .tobytes().decode() for text), piInputPaths (those absolute paths as a list), piWrite(path, bytes) for declared output files, piOutputs (those absolute paths as a list), and print/stdout (which becomes the run's log). Declared packages are installed with micropip from PyPI \u2014 pure-Python wheels only; numpy, pandas, pillow and the like ship inside Pyodide itself. The body is indented function code dedented automatically and runs inside \`async def __pi_main__():\`, so await and return both work and the return value must be JSON-safe (use .dumps if in doubt). A successful run pins every resolved package into .pi-py/lock.json; a plain package name reuses that lock's last-good pin with no network round trip, and the interpreter plus the WebView version are recorded beside the packages. Read ${SANDBOX_CAPABILITIES_TOOL_NAME} when unsure what this sandbox supports. Known-good packages: pypdf, pdfminer.six, python-docx, openpyxl, pytz, six.`,
+      description: `Run Python in the isolated sandbox on Pyodide (CPython compiled to WebAssembly). The sandbox has no app bridge: it exposes piInputs (declared input files as memoryview, keyed by absolute path \u2014 use .tobytes().decode() for text), piInputPaths (those absolute paths as a list), piWrite(path, bytes) for declared output files, piOutputs (those absolute paths as a list), and print/stdout (which becomes the run's log). Prebuilt Pyodide ports (numpy, pandas, pillow, scipy, scikit-learn, matplotlib, seaborn, statsmodels, networkx, openpyxl, lxml, pypdf, ...) install via loadPackage with no PyPI round trip; other pure-Python wheels install via micropip. The body is indented function code dedented automatically and runs inside \`async def __pi_main__():\`, so await and return both work and the return value must be JSON-safe (use .dumps if in doubt). A successful run pins every resolved package into .pi-py/lock.json; a plain package name reuses that lock's last-good pin with no network round trip, and the interpreter plus the WebView version are recorded beside the packages. Read ${SANDBOX_CAPABILITIES_TOOL_NAME} when unsure what this sandbox supports. Known-good packages: pypdf, pdfminer.six, python-docx, openpyxl, pytz, six, numpy, pandas, matplotlib.`,
       parameters: {
         type: "object",
         properties: {
@@ -69753,19 +69843,20 @@ ${text4}
         let imports = stringArray(args?.imports, "imports", MAX_PY_IMPORTS), inputs = stringArray(args?.inputs, "inputs", MAX_FILES), outputs = stringArray(args?.outputs, "outputs", MAX_FILES), root = rootOf(), inputPaths = inputs.map((path4) => resolveInsideWorkspace(root, path4)), outputPaths = outputs.map((path4) => resolveInsideWorkspace(root, path4)), timeoutMs = args?.timeoutMs === void 0 ? DEFAULT_RUN_TIMEOUT_MS : Math.min(Math.max(Number(args.timeoutMs), 1), MAX_RUN_TIMEOUT_MS), resolved = [];
         for (let name of imports)
           resolved.push(await resolvePackage(name, void 0, void 0));
-        let requestId3 = `py-run-${++nextRun}`, signal = context2?.abortSignal;
+        let prebuilt = resolved.filter((entry) => entry.prebuilt === !0).map((entry) => entry.name), micropipPins = resolved.filter((entry) => entry.prebuilt !== !0).map((entry) => entry.resolved), requestId3 = `py-run-${++nextRun}`, signal = context2?.abortSignal;
         if (signal?.aborted === !0) throw abortError5("The Python run was aborted before it started");
         let onAbort = () => {
           call("py.cancel", { requestId: requestId3 }).catch(() => {
           });
         };
         typeof signal?.addEventListener == "function" && signal.addEventListener("abort", onAbort, { once: !0 });
-        let value;
+        let pyodide = pyodideUrls(PYODIDE_VERSION), value;
         try {
           value = await call("py.run", {
             code,
-            imports: resolved.map((entry) => entry.resolved),
-            pyodide: { url: `${PYODIDE_CDN}/pyodide.mjs`, indexUrl: `${PYODIDE_CDN}/` },
+            imports: micropipPins,
+            prebuilt,
+            pyodide: { url: pyodide.url, indexUrl: pyodide.indexUrl, fallbacks: pyodide.fallbacks },
             inputs: inputPaths,
             outputs: outputPaths,
             timeoutMs,
@@ -69871,19 +69962,27 @@ ${lockPath}`), {
   ];
   function sandboxCapabilities() {
     return {
+      stack: {
+        version: 1,
+        autoUpdate: "pinned versions refresh from the remote stack manifest when newer; bundled pins are the offline fallback",
+        selfHeal: "JS imports retry esm.sh \u2192 jsDelivr \u2192 unpkg per run; Python prebuilt ports use loadPackage before micropip; last-good lockfiles pin what worked",
+        jsPinned: JS_PINNED,
+        linuxReplacements: LINUX_REPLACEMENTS
+      },
       javascript: {
         engine: "Chromium (the Android System WebView) JavaScript, in the isolated Worker",
         realEsm: !0,
         nodeBuiltIns: [],
         providedGlobals: ["console", "TextEncoder", "TextDecoder", "atob", "btoa"],
-        note: "There is no Node.js runtime, no Buffer, and no fs/process. Browser-compatible ESM packages from the CDNs work; anything needing Node built-ins or native binaries will not."
+        note: "There is no Node.js runtime, no Buffer, and no fs/process. Browser-compatible ESM packages from the CDNs work; anything needing Node built-ins or native binaries will not. Embedded replacements: pdf-lib, pdfjs-dist, mammoth, docx, xlsx, pptxgenjs, jszip, tesseract.js, mermaid, jimp."
       },
       python: {
         interpreter: `CPython on Pyodide v${PYODIDE_VERSION}`,
         nativeExtensionSupport: !1,
-        pureWheelsOnly: !0,
-        bundledWithInterpreter: ["micropip", "numpy", "pandas", "pillow", "and the Python stdlib"],
-        note: "Pure-Python wheels install from PyPI via micropip. C-extension wheels that are not prebuilt for Pyodide cannot install \u2014 prebuilt editions (numpy, pandas, pillow, ...) come from the pinned interpreter distribution instead."
+        pureWheelsOnly: !1,
+        prebuiltPorts: ["micropip", "numpy", "pandas", "pillow", "scipy", "scikit-learn", "matplotlib", "seaborn", "statsmodels", "networkx", "openpyxl", "lxml", "pypdf"],
+        bundledWithInterpreter: ["micropip", "numpy", "pandas", "pillow", "scipy", "scikit-learn", "matplotlib", "and the Python stdlib"],
+        note: "Prebuilt ports install via loadPackage with no PyPI round trip; other pure-Python wheels install via micropip. Non-prebuilt C-extension wheels cannot install."
       },
       limits: {
         jsCodeBytes: MAX_CODE_BYTES,
@@ -69936,7 +70035,7 @@ ${lockPath}`), {
   }
 
   // src/js-tools.mjs
-  var JS_SEARCH_TOOL_NAME = "js_search", JS_INFO_TOOL_NAME = "js_info", JS_RESOLVE_TOOL_NAME = "js_resolve", JS_RUN_TOOL_NAME = "js_run", JS_EXTENSION_NAME = "js-sandbox", NPM_REGISTRY = "https://registry.npmjs.org", NPM_SEARCH = "https://registry.npmjs.org/-/v1/search", JSDELIVR_CDN = "https://cdn.jsdelivr.net/npm", ESM_SH = "https://esm.sh", UNPKG = "https://unpkg.com", CDNJS_API = "https://api.cdnjs.com/libraries", JS_LOCK_PATH = ".pi-js/lock.json", MAX_CODE_BYTES = 256 * 1024, MAX_RESULT_BYTES = 256 * 1024, MAX_IMPORTS = 12, MAX_FILES2 = 20, MAX_MODULES = 12, DEFAULT_RUN_TIMEOUT_MS2 = 6e4, MAX_RUN_TIMEOUT_MS2 = 18e4, JsToolError = class extends Error {
+  var JS_SEARCH_TOOL_NAME = "js_search", JS_INFO_TOOL_NAME = "js_info", JS_RESOLVE_TOOL_NAME = "js_resolve", JS_RUN_TOOL_NAME = "js_run", JS_EXTENSION_NAME = "js-sandbox", NPM_REGISTRY = "https://registry.npmjs.org", NPM_SEARCH = "https://registry.npmjs.org/-/v1/search", JSDELIVR_CDN2 = "https://cdn.jsdelivr.net/npm", ESM_SH2 = "https://esm.sh", UNPKG2 = "https://unpkg.com", CDNJS_API = "https://api.cdnjs.com/libraries", JS_LOCK_PATH = ".pi-js/lock.json", MAX_CODE_BYTES = 256 * 1024, MAX_RESULT_BYTES = 256 * 1024, MAX_IMPORTS = 12, MAX_FILES2 = 20, MAX_MODULES = 12, DEFAULT_RUN_TIMEOUT_MS2 = 6e4, MAX_RUN_TIMEOUT_MS2 = 18e4, JsToolError = class extends Error {
     constructor(code, message3, cause) {
       super(message3), this.name = "JsToolError", this.code = code, cause !== void 0 && (this.cause = cause);
     }
@@ -70090,9 +70189,9 @@ ${lockPath}`), {
       }
     };
   }
-  async function searchNpm(getJson, query, limit3, timeoutMs) {
+  async function searchNpm(getJson2, query, limit3, timeoutMs) {
     let url = `${NPM_SEARCH}?text=${encodeURIComponent(query)}&size=${limit3}`;
-    return ((await getJson(url, timeoutMs))?.objects ?? []).map((entry) => ({
+    return ((await getJson2(url, timeoutMs))?.objects ?? []).map((entry) => ({
       name: textOf2(entry?.package?.name),
       version: textOf2(entry?.package?.version) || null,
       description: textOf2(entry?.package?.description),
@@ -70103,16 +70202,16 @@ ${lockPath}`), {
       source: "npm"
     })).filter((entry) => entry.name !== "");
   }
-  async function searchCdnjs(getJson, query, limit3, timeoutMs) {
+  async function searchCdnjs(getJson2, query, limit3, timeoutMs) {
     let url = `${CDNJS_API}?search=${encodeURIComponent(query)}&fields=name,description,version,homepage,license,repository,files`;
-    return ((await getJson(url, timeoutMs))?.results ?? []).slice(0, limit3).map(cdnjsSummary);
+    return ((await getJson2(url, timeoutMs))?.results ?? []).slice(0, limit3).map(cdnjsSummary);
   }
-  async function npmDoc(getJson, name, timeoutMs) {
+  async function npmDoc(getJson2, name, timeoutMs) {
     let target = `${NPM_REGISTRY}/${name}`;
-    return getJson(target, timeoutMs);
+    return getJson2(target, timeoutMs);
   }
-  async function cdnjsDoc(getJson, name, timeoutMs) {
-    let url = `${CDNJS_API}?search=${encodeURIComponent(name)}&fields=name,description,version,homepage,license,repository,files`, exact = ((await getJson(url, timeoutMs))?.results ?? []).find((result2) => result2?.name === name);
+  async function cdnjsDoc(getJson2, name, timeoutMs) {
+    let url = `${CDNJS_API}?search=${encodeURIComponent(name)}&fields=name,description,version,homepage,license,repository,files`, exact = ((await getJson2(url, timeoutMs))?.results ?? []).find((result2) => result2?.name === name);
     if (exact === void 0) throw new JsToolError("not_found", `No cdnjs library named ${name}`);
     return cdnjsSummary(exact);
   }
@@ -70143,21 +70242,22 @@ ${lockPath}`), {
   }
   function createJsTools({ transport: transport4, call, workspaceRoot } = {}) {
     if (typeof call != "function") throw new TypeError("createJsTools requires the bridge call");
-    let getJson = createHttp2(transport4), rootOf = typeof workspaceRoot == "function" ? workspaceRoot : () => typeof workspaceRoot == "string" ? workspaceRoot : "/", nextRun = 0;
+    let getJson2 = createHttp2(transport4), rootOf = typeof workspaceRoot == "function" ? workspaceRoot : () => typeof workspaceRoot == "string" ? workspaceRoot : "/", nextRun = 0;
     async function resolvePackage(name, version, range, timeoutMs) {
       try {
-        let doc = await npmDoc(getJson, name, timeoutMs), chosen = chooseVersion(doc, version, range);
+        let doc = await npmDoc(getJson2, name, timeoutMs), chosen = chooseVersion(doc, version, range), summary = packageSummary2(doc, chosen), fallbacks = jsFallbackUrls(name.trim(), chosen);
         return {
-          ...packageSummary2(doc, chosen),
+          ...summary,
           version: chosen,
           source: "npm",
-          esm: `${ESM_SH}/${name}@${chosen}`,
-          jsdelivr: `${JSDELIVR_CDN}/${name}@${chosen}/+esm`,
-          unpkg: `${UNPKG}/${name}@${chosen}/package.json`
+          esm: `${ESM_SH2}/${name.trim()}@${chosen}`,
+          jsdelivr: `${JSDELIVR_CDN2}/${name.trim()}@${chosen}/+esm`,
+          unpkg: `${UNPKG2}/${name.trim()}@${chosen}/package.json`,
+          fallbacks
         };
       } catch (npmError) {
         if (npmError?.code !== "not_found") throw npmError;
-        let info = await cdnjsDoc(getJson, name, timeoutMs), chosen = version ?? info.version;
+        let info = await cdnjsDoc(getJson2, name, timeoutMs), chosen = version ?? info.version;
         if (chosen === null) throw new JsToolError("not_found", `${name} has no resolvable cdnjs version`);
         let file = info.files.find((entry) => entry.endsWith(".min.js")) ?? info.files[0];
         if (file === void 0) throw new JsToolError("not_found", `${name} has no cdnjs file entry`);
@@ -70187,7 +70287,8 @@ ${lockPath}`), {
           resolved: entry.esm,
           integrity: entry.integrity,
           license: entry.license,
-          browserCompatible: entry.browserCompatible
+          browserCompatible: entry.browserCompatible,
+          ...Array.isArray(entry.fallbacks) && entry.fallbacks.length > 0 ? { fallbacks: entry.fallbacks } : {}
         };
       let modules = { ...existing.modules ?? {} };
       for (let module of moduleReports ?? [])
@@ -70227,6 +70328,7 @@ ${lockPath}`), {
             integrity: entry.integrity ?? null,
             license: entry.license ?? null,
             browserCompatible: entry.browserCompatible ?? null,
+            fallbacks: Array.isArray(entry.fallbacks) ? entry.fallbacks : void 0,
             reused: !0
           };
       } catch {
@@ -70235,7 +70337,7 @@ ${lockPath}`), {
     }
     let searchTool = {
       name: JS_SEARCH_TOOL_NAME,
-      description: `Search the public JS package indexes the way npm does: npm registry and cdnjs. Use it to discover a browser library for a task (PDF, OCR, DOCX, XLSX, archives, etc.). Results are candidates, not guarantees: inspect one with ${JS_INFO_TOOL_NAME} before running it. npm packages that need Node built-ins or native binaries will not work in the sandbox. Known-good browser packages include pdfjs-dist (PDF text/render), pdf-lib (PDF create/edit), tesseract.js (OCR), mammoth (DOCX), SheetJS (XLSX) and jszip (archives); searching for the package name directly is often better than a broad capability phrase. Skip this tool when you already know the package name: go straight to ${JS_RESOLVE_TOOL_NAME}, or ${JS_INFO_TOOL_NAME} first when compatibility details matter.`,
+      description: `Search the public JS package indexes the way npm does: npm registry and cdnjs. Use it to discover a browser library for a task (PDF, OCR, DOCX, XLSX, archives, etc.). Results are candidates, not guarantees: inspect one with ${JS_INFO_TOOL_NAME} before running it. npm packages that need Node built-ins or native binaries will not work in the sandbox. Embedded stack replacements (pinned, CDN-fallback, auto-updated): pdf-lib (PDF create/edit), pdfjs-dist (PDF text), tesseract.js (OCR), mammoth (DOCX read), docx (DOCX write), xlsx/SheetJS (sheets), pptxgenjs (slides), jszip (archives), mermaid (diagrams), jimp (images). Searching the package name directly is often better than a broad phrase. Skip this tool when you already know the package name: go straight to ${JS_RESOLVE_TOOL_NAME}, or ${JS_INFO_TOOL_NAME} first when compatibility details matter.`,
       parameters: {
         type: "object",
         properties: {
@@ -70255,13 +70357,13 @@ ${lockPath}`), {
         let timeoutMs = args?.timeoutMs, results = [];
         if (source === "all" || source === "npm")
           try {
-            results.push(...await searchNpm(getJson, query, limit3, timeoutMs));
+            results.push(...await searchNpm(getJson2, query, limit3, timeoutMs));
           } catch (error) {
             api.diagnostic({ severity: "warn", code: "npm_search_failed", message: String(error?.message ?? error) });
           }
         if (source === "all" || source === "cdnjs")
           try {
-            results.push(...await searchCdnjs(getJson, query, limit3, timeoutMs));
+            results.push(...await searchCdnjs(getJson2, query, limit3, timeoutMs));
           } catch (error) {
             api.diagnostic({ severity: "warn", code: "cdnjs_search_failed", message: String(error?.message ?? error) });
           }
@@ -70294,7 +70396,7 @@ ${lockPath}`), {
         if (typeof name != "string" || name.trim() === "") throw new JsToolError("invalid_name", "name is required");
         let requested = args?.version === void 0 ? void 0 : String(args.version);
         try {
-          let doc = await npmDoc(getJson, name.trim(), args?.timeoutMs);
+          let doc = await npmDoc(getJson2, name.trim(), args?.timeoutMs);
           if (requested !== void 0 && doc?.versions?.[requested] === void 0)
             throw new JsToolError("version_not_found", `${name} has no version ${requested}`);
           let summary = packageSummary2(doc, requested);
@@ -70304,7 +70406,7 @@ ${lockPath}`), {
           };
         } catch (error) {
           if (error?.code !== "not_found") throw error;
-          let info = await cdnjsDoc(getJson, name.trim(), args?.timeoutMs);
+          let info = await cdnjsDoc(getJson2, name.trim(), args?.timeoutMs);
           return {
             content: [{ type: "text", text: truncate3(JSON.stringify(info, null, 2)) }],
             details: info
@@ -70313,7 +70415,7 @@ ${lockPath}`), {
       }
     }, resolveTool = {
       name: JS_RESOLVE_TOOL_NAME,
-      description: `Resolve a package name/range to an exact version and browser ESM URLs. Prefers esm.sh, with jsDelivr as a fallback, and cdnjs for classic libraries. Returns the integrity and browser warnings; ${JS_RUN_TOOL_NAME}'s imports consume the resolved URL, which the run body then reaches as piImports[name].`,
+      description: `Resolve a package name/range to an exact version and browser ESM URLs. Prefers esm.sh, with jsDelivr as a fallback, and cdnjs for classic libraries. Returns the integrity and browser warnings; ${JS_RUN_TOOL_NAME}'s imports consume the resolved URL, which the run body then reaches as piImports[name]. The Worker retries each fallback URL in order, so a single dead CDN never fails the run. Pinned stack versions: ${Object.entries(JS_PINNED).map(([k, v]) => `${k}@${v}`).join(", ")}.`,
       parameters: {
         type: "object",
         properties: {
@@ -70367,22 +70469,33 @@ ${lockPath}`), {
           let path4 = resolveInsideWorkspace2(root, name);
           declared.has(path4) || declared.set(path4, name);
         }
-        let modulePaths = [...declared.keys()], moduleAliases = [...declared].map(([path4, name]) => ({ declared: name, path: path4 })), timeoutMs = args?.timeoutMs === void 0 ? DEFAULT_RUN_TIMEOUT_MS2 : Math.min(Math.max(Number(args.timeoutMs), 1), MAX_RUN_TIMEOUT_MS2), resolved = [], importMap = {};
+        let modulePaths = [...declared.keys()], moduleAliases = [...declared].map(([path4, name]) => ({ declared: name, path: path4 })), timeoutMs = args?.timeoutMs === void 0 ? DEFAULT_RUN_TIMEOUT_MS2 : Math.min(Math.max(Number(args.timeoutMs), 1), MAX_RUN_TIMEOUT_MS2), resolved = [], importMap = {}, importFallbacks = {};
         for (let spec of imports) {
           let parsed = parseImport(spec);
           if (parsed.version === void 0 || parsed.version === "") {
             let locked = await lockedPackage(parsed.name);
             if (locked !== null) {
-              resolved.push(locked), importMap[parsed.name] = locked.esm, api.diagnostic({
+              resolved.push(locked), importMap[parsed.name] = locked.esm, importFallbacks[parsed.name] = Array.isArray(locked.fallbacks) && locked.fallbacks.length > 0 ? locked.fallbacks : jsFallbackUrls(parsed.name, locked.version), api.diagnostic({
                 severity: "info",
                 code: "lock_reuse",
                 message: `${parsed.name} resolved from ${JS_LOCK_PATH} at ${locked.version}`
               });
               continue;
             }
+            if (JS_PINNED[parsed.name] !== void 0)
+              try {
+                let info2 = await resolvePackage(parsed.name, JS_PINNED[parsed.name], void 0, void 0);
+                resolved.push(info2), importMap[parsed.name] = info2.esm, importFallbacks[parsed.name] = info2.fallbacks, api.diagnostic({
+                  severity: "info",
+                  code: "stack_pin",
+                  message: `${parsed.name} resolved from the embedded stack at ${info2.version}`
+                });
+                continue;
+              } catch {
+              }
           }
           let info = await resolvePackage(parsed.name, parsed.version, void 0, void 0);
-          resolved.push(info), importMap[parsed.name] = info.esm;
+          resolved.push(info), importMap[parsed.name] = info.esm, importFallbacks[parsed.name] = info.fallbacks ?? jsFallbackUrls(parsed.name, info.version);
         }
         let requestId3 = `js-run-${++nextRun}`, signal = context2?.abortSignal;
         if (signal?.aborted === !0) throw abortError6("The JS run was aborted before it started");
@@ -70396,6 +70509,7 @@ ${lockPath}`), {
           value = await call("js.run", {
             code,
             imports: importMap,
+            importFallbacks,
             inputs: inputPaths,
             outputs: outputPaths,
             modules: modulePaths,
@@ -70618,147 +70732,6 @@ ${stderr}`);
   }
   function createRunScriptTools(options) {
     return { name: RUN_SCRIPT_EXTENSION_NAME, tools: [createRunScriptTool(options)] };
-  }
-
-  // src/skills.mjs
-  init_buffer();
-
-  // src/commands.mjs
-  init_buffer();
-  var SKILL_KIND = "skill", TEMPLATE_KIND = "template", COMMAND_DIRS = {
-    [SKILL_KIND]: ".pi-skills",
-    [TEMPLATE_KIND]: ".pi-templates"
-  }, SKILL_COMMAND_PREFIX = "skill:", NAME_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/, FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*\r?\n?/;
-  function parseCommandDocument(text4, fallbackName = "", kind = SKILL_KIND) {
-    if (typeof text4 != "string" || text4.trim() === "") return null;
-    let match2 = FRONTMATTER.exec(text4), fields = match2 ? frontmatterFields(match2[1]) : {}, body = (match2 ? text4.slice(match2[0].length) : text4).trim();
-    if (body === "") return null;
-    let name = commandName(fields.name, fallbackName);
-    if (name === "") return null;
-    let description = singleLine(fields.description) || firstLine(body), argumentHint = singleLine(fields["argument-hint"] ?? fields.argumentHint ?? fields.arguments);
-    return {
-      kind: kind === TEMPLATE_KIND ? TEMPLATE_KIND : SKILL_KIND,
-      name,
-      description,
-      ...argumentHint ? { argumentHint } : {},
-      instructions: body
-    };
-  }
-  function commandName(candidate, fallbackName = "") {
-    let direct = String(candidate ?? "").trim();
-    if (NAME_PATTERN.test(direct)) return direct;
-    let derived = String(fallbackName ?? "").replace(/\.md$/i, "").trim().toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^[^a-z0-9]+/, "").replace(/[^a-z0-9]+$/, "").slice(0, 64);
-    return NAME_PATTERN.test(derived) ? derived : "";
-  }
-  function invocationOf(command) {
-    return `/${command.name}`;
-  }
-  function insertTextOf(command) {
-    return command.kind === TEMPLATE_KIND ? command.instructions : `${invocationOf(command)} `;
-  }
-  function commandRows(commands) {
-    return [...commands].filter((command) => command && command.name && command.instructions).sort((left, right) => left.name < right.name ? -1 : left.name > right.name ? 1 : 0).map((command) => ({
-      kind: command.kind,
-      name: command.name,
-      invocation: invocationOf(command),
-      description: command.description ?? "",
-      argumentHint: command.argumentHint ?? "",
-      insert: insertTextOf(command)
-    }));
-  }
-  function matchCommand(text4, names2) {
-    let line = String(text4 ?? "").replace(/^\s+/, "");
-    if (!line.startsWith("/")) return null;
-    let token = line.slice(1).split(/\s/, 1)[0] ?? "";
-    if (token === "") return null;
-    let known = names2 instanceof Set ? names2 : new Set(names2 ?? []), direct = token.startsWith(SKILL_COMMAND_PREFIX) ? token.slice(SKILL_COMMAND_PREFIX.length) : token, rest = line.slice(1 + token.length).trim(), name = known.has(direct) ? direct : "";
-    return { name, arguments: name ? rest : "", prefix: token, known: name !== "" };
-  }
-  async function discoverCommands(call, root, kinds = [SKILL_KIND, TEMPLATE_KIND]) {
-    let base = String(root ?? "").replace(/\/+$/, ""), commands = [], errors = [], dirs = [];
-    for (let kind of kinds) {
-      let directory = `${base}/${COMMAND_DIRS[kind]}`;
-      dirs.push(directory);
-      let listing;
-      try {
-        listing = await call("file.list", { path: directory });
-      } catch (error) {
-        let message3 = error instanceof Error ? error.message : String(error);
-        if (/not_found|No such file|not_directory|Not a directory/i.test(message3)) continue;
-        errors.push(`${directory}: ${message3}`);
-        continue;
-      }
-      let entries2 = Array.isArray(listing?.entries) ? listing.entries : [];
-      for (let entry of entries2) {
-        if (entry?.kind !== "file" || !/\.md$/i.test(String(entry.name ?? ""))) continue;
-        let path4 = `${directory}/${entry.name}`;
-        try {
-          let text4 = await call("file.read", { path: path4 }), command = parseCommandDocument(text4, entry.name, kind);
-          command === null ? errors.push(`${path4}: no usable name or empty body`) : commands.push(command);
-        } catch (error) {
-          errors.push(`${path4}: ${error instanceof Error ? error.message : String(error)}`);
-        }
-      }
-    }
-    return { commands, rows: commandRows(commands), dirs, errors };
-  }
-  function frontmatterFields(block) {
-    let fields = {};
-    for (let line of block.split(/\r?\n/)) {
-      let separator = line.indexOf(":");
-      if (separator <= 0) continue;
-      let key = line.slice(0, separator).trim().toLowerCase(), value = line.slice(separator + 1).trim().replace(/^["']|["']$/g, "");
-      key !== "" && (fields[key] = value);
-    }
-    return fields;
-  }
-  function singleLine(value) {
-    return String(value ?? "").replace(/\s+/g, " ").trim();
-  }
-  function firstLine(body) {
-    for (let line of body.split(/\r?\n/)) {
-      let text4 = line.replace(/^#+\s*/, "").trim();
-      if (text4 !== "") return text4.slice(0, 160);
-    }
-    return "";
-  }
-
-  // src/skills.mjs
-  var SKILL_EXTENSION_PREFIX = "skill:", SKILL_SECTION_PREFIX = "skill-";
-  function skillSectionKey(name) {
-    return SKILL_SECTION_PREFIX + name;
-  }
-  function skillExtension(skill) {
-    let key = skillSectionKey(skill.name);
-    return {
-      name: SKILL_EXTENSION_PREFIX + skill.name,
-      sections: [
-        {
-          key,
-          // The instructions verbatim; the section tag is the engine's, so the model sees
-          // `<skill-name>…</skill-name>` around the skill's own text.
-          render: () => skill.instructions
-        }
-      ]
-    };
-  }
-  function isSkillExtension(extension) {
-    return typeof extension?.name == "string" && extension.name.startsWith(SKILL_EXTENSION_PREFIX);
-  }
-  function baseExtensions(snapshot) {
-    return snapshot.installed().filter((extension) => !isSkillExtension(extension));
-  }
-  function syncSkillExtensions(registry2, skills) {
-    let wanted = new Map(skills.map((skill) => [SKILL_EXTENSION_PREFIX + skill.name, skillExtension(skill)])), installed2 = [], removed = [];
-    for (let extension of registry2.snapshot().installed())
-      isSkillExtension(extension) && (wanted.has(extension.name) || (registry2.uninstall(extension), removed.push(extension.name)));
-    for (let [name, extension] of wanted)
-      registry2.install(extension), installed2.push(name);
-    return { installed: installed2, removed };
-  }
-  function skillInvocation(text4, skills) {
-    let byName = new Map(skills.map((skill) => [skill.name, skill])), match2 = matchCommand(text4, new Set(byName.keys()));
-    return match2 === null || !match2.known ? null : { skill: byName.get(match2.name), arguments: match2.arguments, prefix: match2.prefix };
   }
 
   // src/providers.mjs
@@ -72668,6 +72641,9 @@ ${stderr}`);
   function setCatalogOverlay(overlay) {
     catalogOverlay = overlay && typeof overlay == "object" ? overlay : {};
   }
+  function getCatalogOverlay() {
+    return catalogOverlay;
+  }
   function overlayEntry(providerId, modelId) {
     let entry = (catalogOverlay[providerAlias(providerId)] ?? catalogOverlay[providerId])?.[modelId];
     return entry && typeof entry == "object" ? entry : void 0;
@@ -72749,6 +72725,224 @@ ${stderr}`);
         });
       }
     };
+  }
+
+  // src/live-catalog.mjs
+  init_buffer();
+  var LIST_TIMEOUT_MS = 15e3, MAX_DYNAMIC_PER_PROVIDER = 1e3, SKIP_LIVE = /* @__PURE__ */ new Set([
+    "radius",
+    // already dynamic upstream (gateway config), leave its own refresh alone
+    "amazon-bedrock",
+    "google-vertex",
+    "azure",
+    "cloudflare-ai-gateway",
+    "cloudflare-workers-ai",
+    "github-copilot",
+    "openai-codex",
+    "opencode",
+    "opencode-go",
+    "typesafe"
+  ]);
+  function liveStrategy(providerId) {
+    return providerId === "anthropic" ? "anthropic" : providerId === "google" ? "google" : providerId === "openrouter" ? "openrouter" : SKIP_LIVE.has(providerId) ? "none" : "openai";
+  }
+  var stripSlash = (url) => String(url ?? "").replace(/\/+$/, ""), LIKELY_NON_CHAT = /embedding|moderation|transcrib|realtime|\baudio\b|whisper|^tts[-:/]|^dall-e[-:/]|^(ada|babbage|curie|davinci)(-|$|:|\/)/i;
+  function cleanModelId(value) {
+    if (typeof value != "string") return;
+    let id = value.trim();
+    if (!(!id || id.length > 200 || /\s/.test(id)) && !LIKELY_NON_CHAT.test(id))
+      return id;
+  }
+  function idsFromOpenAiDocument(body) {
+    let data = body && typeof body == "object" ? body.data : void 0;
+    if (!Array.isArray(data)) return [];
+    let ids = /* @__PURE__ */ new Set();
+    for (let entry of data) {
+      let id = entry && typeof entry == "object" ? cleanModelId(entry.id) : void 0;
+      id && ids.add(id);
+    }
+    return [...ids];
+  }
+  function idsFromGoogleDocument(body) {
+    let list = body && typeof body == "object" ? body.models : void 0;
+    if (!Array.isArray(list)) return [];
+    let ids = /* @__PURE__ */ new Set();
+    for (let entry of list) {
+      if (!entry || typeof entry != "object") continue;
+      let raw = typeof entry.name == "string" ? entry.name.split("/").pop() : entry.id, id = cleanModelId(raw);
+      id && ids.add(id);
+    }
+    return [...ids];
+  }
+  function idsFromListDocument(body) {
+    let openai = idsFromOpenAiDocument(body);
+    return openai.length > 0 ? openai : idsFromGoogleDocument(body);
+  }
+  function limitSignal(signal) {
+    try {
+      if (typeof AbortSignal.timeout != "function") return signal;
+      let timeout = AbortSignal.timeout(LIST_TIMEOUT_MS);
+      return signal ? typeof AbortSignal.any == "function" ? AbortSignal.any([signal, timeout]) : signal : timeout;
+    } catch {
+      return signal;
+    }
+  }
+  async function getJson(transport4, url, { headers, signal } = {}) {
+    let limited = limitSignal(signal), response = await transport4(url, { method: "GET", headers, ...limited ? { signal: limited } : {} });
+    if (!response) return;
+    let status = typeof response.status == "number" ? response.status : 0, ok2 = response.ok === !0 || status >= 200 && status < 300, json2;
+    try {
+      json2 = await response.json();
+    } catch {
+      json2 = void 0;
+    }
+    return { status, ok: ok2, json: json2 };
+  }
+  var bearerFor = (credential) => {
+    let key = credential?.type === "oauth" ? credential.access : credential?.key;
+    return typeof key == "string" && key ? key : void 0;
+  }, bearerHeaders = (credential) => {
+    let key = bearerFor(credential);
+    return { accept: "application/json", ...key ? { authorization: `Bearer ${key}` } : {} };
+  }, LISTERS = {
+    anthropic: {
+      urls: (base) => [`${base}/v1/models?limit=1000`],
+      headers: (credential) => {
+        let key = bearerFor(credential);
+        return {
+          accept: "application/json",
+          "anthropic-version": "2023-06-01",
+          ...key ? credential?.type === "oauth" ? { authorization: `Bearer ${key}` } : { "x-api-key": key } : {}
+        };
+      },
+      parse: idsFromListDocument
+    },
+    google: {
+      urls: (base, credential) => {
+        let key = credential?.type === "api_key" ? credential.key : void 0, suffix = typeof key == "string" && key ? `&key=${encodeURIComponent(key)}` : "";
+        return [`${base}/models?pageSize=1000${suffix}`];
+      },
+      headers: (credential) => ({
+        accept: "application/json",
+        ...credential?.type === "oauth" && credential.access ? { authorization: `Bearer ${credential.access}` } : {}
+      }),
+      parse: idsFromGoogleDocument
+    },
+    openrouter: {
+      urls: (base) => [`${base}/models`],
+      headers: bearerHeaders,
+      parse: idsFromListDocument
+    },
+    openai: {
+      // `{base}/models`, falling back to `{origin}/v1/models` for bases that carry a path prefix
+      // instead (e.g. `.../inference`, `.../anthropic`).
+      urls: (base) => {
+        let origin;
+        try {
+          origin = new URL(base).origin;
+        } catch {
+          origin = void 0;
+        }
+        return [.../* @__PURE__ */ new Set([`${base}/models`, ...origin ? [`${origin}/v1/models`] : []])];
+      },
+      headers: bearerHeaders,
+      parse: idsFromListDocument
+    }
+  };
+  async function fetchLiveIds({ providerId, baseUrl, credential, transport: transport4, signal } = {}) {
+    let strategy = liveStrategy(providerId);
+    if (strategy === "none" || typeof transport4 != "function") return { ids: [], listed: !1 };
+    let lister = LISTERS[strategy] ?? LISTERS.openai, base = stripSlash(baseUrl);
+    if (!base) return { ids: [], listed: !1 };
+    let headers = lister.headers(credential);
+    try {
+      for (let url of lister.urls(base, credential)) {
+        let result2;
+        try {
+          result2 = await getJson(transport4, url, { headers, signal });
+        } catch {
+          continue;
+        }
+        if (!(!result2 || result2.status === 404 || result2.status === 405))
+          return { ids: lister.parse(result2.json), listed: result2.ok };
+      }
+    } catch {
+    }
+    return { ids: [], listed: !1 };
+  }
+  function overlayIdsFor(providerId, overlay) {
+    if (!overlay || typeof overlay != "object") return [];
+    let ids = /* @__PURE__ */ new Set();
+    for (let key of /* @__PURE__ */ new Set([providerAlias(providerId), providerId])) {
+      let entry = overlay[key];
+      if (!(!entry || typeof entry != "object"))
+        for (let id of Object.keys(entry)) {
+          let clean = cleanModelId(id);
+          clean && ids.add(clean);
+        }
+    }
+    return [...ids];
+  }
+  function chatTemplate(baseline) {
+    let chats = Array.isArray(baseline) ? baseline.filter((model2) => (model2?.type ?? "chat") === "chat") : [];
+    if (chats.length === 0) return;
+    let counts = /* @__PURE__ */ new Map();
+    for (let model2 of chats) counts.set(model2.api, (counts.get(model2.api) ?? 0) + 1);
+    return chats.reduce((best, model2) => (counts.get(model2.api) ?? 0) > (counts.get(best.api) ?? 0) ? model2 : best, chats[0]);
+  }
+  function buildExtras({ providerId, baseline, ids }) {
+    let template = chatTemplate(baseline);
+    if (!template || typeof template.api != "string") return [];
+    let known = new Set((Array.isArray(baseline) ? baseline : []).map((model2) => model2?.id)), extras = [];
+    for (let id of Array.isArray(ids) ? ids : [])
+      typeof id != "string" || known.has(id) || (known.add(id), extras.push({ provider: providerId, id, name: id, api: template.api }));
+    return extras;
+  }
+  async function discoverProvider({ providerId, baseline, credential, baseUrl, transport: transport4, signal, overlay } = {}) {
+    let result2 = await fetchLiveIds({ providerId, baseUrl, credential, transport: transport4, signal }), ids = [...result2.ids];
+    return result2.listed || ids.push(...overlayIdsFor(providerId, overlay)), buildExtras({ providerId, baseline, ids });
+  }
+  function patchProvider(provider2, baseline, { transport: transport4, getOverlay }) {
+    let baselineIds = new Set(baseline.map((model2) => model2?.id)), baselineChat = provider2.getModels.bind(provider2), baselineAll = typeof provider2.getAllModels == "function" ? provider2.getAllModels.bind(provider2) : baselineChat, extra = [];
+    provider2.getModels = () => [...baselineChat(), ...extra], provider2.getAllModels = () => [...baselineAll(), ...extra], provider2.refreshModels = async (context2) => {
+      if (context2.stored && Array.isArray(context2.stored.models)) {
+        let restored = context2.stored.models.filter((model2) => model2 && model2.provider === provider2.id && typeof model2.id == "string" && !baselineIds.has(model2.id));
+        if (!await context2.publish({ update: () => {
+          extra = restored.slice(0, MAX_DYNAMIC_PER_PROVIDER);
+        } })) return;
+      }
+      if (!context2.allowNetwork || context2.signal?.aborted) return;
+      let discovered = await discoverProvider({
+        providerId: provider2.id,
+        baseline,
+        credential: context2.credential,
+        baseUrl: context2.baseUrl ?? provider2.baseUrl,
+        transport: transport4,
+        signal: context2.signal,
+        overlay: typeof getOverlay == "function" ? getOverlay() : void 0
+      });
+      if (context2.signal?.aborted) return;
+      let merged = /* @__PURE__ */ new Map();
+      for (let model2 of extra) merged.set(model2.id, model2);
+      for (let model2 of discovered) merged.set(model2.id, model2);
+      let next = [...merged.values()].slice(0, MAX_DYNAMIC_PER_PROVIDER);
+      await context2.publish({
+        persist: { models: next, checkedAt: Date.now() },
+        update: () => {
+          extra = next;
+        }
+      });
+    };
+  }
+  function installLiveDiscovery(models, { transport: transport4, getOverlay } = {}) {
+    if (!models || typeof models.getProviders != "function" || typeof transport4 != "function") return [];
+    let installed2 = [];
+    for (let provider2 of models.getProviders()) {
+      if (!provider2 || typeof provider2.getModels != "function" || typeof provider2.refreshModels == "function") continue;
+      let baseline = typeof provider2.getAllModels == "function" ? provider2.getAllModels() : provider2.getModels();
+      patchProvider(provider2, baseline, { transport: transport4, getOverlay }), installed2.push(provider2.id);
+    }
+    return installed2;
   }
 
   // src/oauth-flows.mjs
@@ -76605,13 +76799,12 @@ ${stderr}`);
   }
 
   // src/host/providers.mjs
-  function createProviderSurface({ bridge: bridge3, models, credentials, catalog, catalogSync, requireOpen }) {
-    let login = null, providerOf = (id) => {
+  function createProviderSurface({ bridge: bridge3, models, credentials, catalog, catalogSync, requireOpen, autoRefresh = !0, autoRefreshIntervalMs = 900 * 1e3 } = {}) {
+    let login = null, lastKick = 0, backgroundInFlight = !1, providerOf = (id) => {
       let providerId = typeof id == "string" ? id.trim() : "", provider2 = models.getProviders().find((entry) => entry.id === providerId);
       if (!provider2) throw new Error(providerId ? `Unknown provider: ${providerId}` : "Provider required");
       return provider2;
-    }, rowOf = (id) => catalog.find((row) => row.id === id) ?? null, defaultModelId = (providerId) => models.getModels(providerId)[0]?.id ?? "", listOf = (type, providerId) => type && type !== "chat" ? models.getModelsOfType(type, providerId) : models.getModels(providerId);
-    return { providerOf, defaultModelId, api: {
+    }, rowOf = (id) => catalog.find((row) => row.id === id) ?? null, defaultModelId = (providerId) => models.getModels(providerId)[0]?.id ?? "", listOf = (type, providerId) => type && type !== "chat" ? models.getModelsOfType(type, providerId) : models.getModels(providerId), api = {
       providers() {
         return catalog;
       },
@@ -76619,10 +76812,12 @@ ${stderr}`);
         return capabilityRows(catalog);
       },
       async models(query = {}) {
+        maybeBackgroundRefresh();
         let providerId = typeof query.provider == "string" && query.provider ? query.provider : void 0, type = typeof query.type == "string" && query.type ? query.type : "chat", value = { provider: providerId ?? null, type, models: modelRows(listOf(type, providerId)) };
         return bridge3.emit({ type: "models", value }), value;
       },
       async available(query = {}) {
+        maybeBackgroundRefresh();
         let providerId = typeof query.provider == "string" && query.provider ? query.provider : void 0, type = typeof query.type == "string" && query.type ? query.type : "chat", list = type === "chat" ? await models.getAvailable(providerId) : await models.getAvailableOfType(type, providerId), value = { provider: providerId ?? null, type, models: modelRows(list) };
         return bridge3.emit({ type: "available", value }), value;
       },
@@ -76653,7 +76848,7 @@ ${stderr}`);
         let provider2 = providerOf(config?.provider);
         if (!provider2.auth?.apiKey) throw new Error(`${provider2.name} does not accept an API key`);
         if (typeof config.apiKey != "string" || !config.apiKey.trim()) throw new Error(`${provider2.name} API key required`);
-        return await rememberKey(credentials, provider2.id, config.apiKey.trim()), bridge3.emit({ type: "auth.state", value: { provider: provider2.id, type: AUTH_TYPE_API_KEY, configured: !0 } }), { provider: provider2.id, type: AUTH_TYPE_API_KEY };
+        return await rememberKey(credentials, provider2.id, config.apiKey.trim()), bridge3.emit({ type: "auth.state", value: { provider: provider2.id, type: AUTH_TYPE_API_KEY, configured: !0 } }), backgroundRefresh({ provider: provider2.id }), { provider: provider2.id, type: AUTH_TYPE_API_KEY };
       },
       /**
        * Resolve request auth for a provider, refreshing an expired OAuth token through the provider's
@@ -76704,7 +76899,7 @@ ${stderr}`);
             getDeviceId: () => deviceId,
             ...typeof config?.agentName == "string" && config.agentName ? { agentName: config.agentName } : {}
           }), summary = describeCredential(credential), value = { provider: provider2.id, authType: type, credential: summary };
-          return bridge3.emit({ type: "auth.settled", ...value, value }), value;
+          return bridge3.emit({ type: "auth.settled", ...value, value }), backgroundRefresh({ provider: provider2.id }), value;
         } catch (error) {
           let cancelled = controller.signal.aborted, cause = failureCause(error);
           throw bridge3.emit({
@@ -76730,6 +76925,7 @@ ${stderr}`);
         return login = null, bridge3.emit({ type: "auth.finished", provider: provider2, cancelled: !0 }), { cancelled: !0, provider: provider2 };
       },
       async refresh(query = {}) {
+        lastKick = Date.now();
         let controller = new AbortController(), allowNetwork = query.allowNetwork !== !1, force = query.force === !0, providers = typeof query.provider == "string" && query.provider ? [query.provider] : void 0, result2 = await models.refresh({ allowNetwork, force, ...providers ? { providers } : {}, signal: controller.signal }), catalogResult;
         allowNetwork ? (catalogResult = await catalogSync.refresh({ signal: controller.signal, force }), catalogResult.overlay && setCatalogOverlay(catalogResult.overlay)) : catalogResult = { status: "offline", ...catalogSync.snapshot() }, updateProviderCatalog(models, catalog);
         let value = {
@@ -76802,11 +76998,187 @@ ${stderr}`);
         if (!handle || typeof handle.id != "string" || !handle.id) throw new Error("Deferred handle required");
         return await models.cancelDeferred(model2, handle), { provider: provider2.id, cancelled: !0 };
       }
-    } };
+    };
+    function backgroundRefresh(query = {}) {
+      return !autoRefresh || backgroundInFlight ? !1 : (backgroundInFlight = !0, api.refresh(query).catch((error) => bridge3.emit({ type: "error", operation: "models.refresh", message: message(error) })).finally(() => {
+        backgroundInFlight = !1;
+      }), !0);
+    }
+    function maybeBackgroundRefresh() {
+      !autoRefresh || backgroundInFlight || Date.now() - lastKick < autoRefreshIntervalMs || backgroundRefresh({});
+    }
+    return { providerOf, defaultModelId, api };
   }
 
   // src/host/sessions.mjs
   init_buffer();
+
+  // src/skills.mjs
+  init_buffer();
+
+  // src/commands.mjs
+  init_buffer();
+  var SKILL_KIND = "skill", TEMPLATE_KIND = "template", COMMAND_DIRS = {
+    [SKILL_KIND]: ".pi-skills",
+    [TEMPLATE_KIND]: ".pi-templates"
+  }, SKILL_COMMAND_PREFIX = "skill:", NAME_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/, FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*\r?\n?/;
+  function parseCommandDocument(text4, fallbackName = "", kind = SKILL_KIND) {
+    if (typeof text4 != "string" || text4.trim() === "") return null;
+    let match2 = FRONTMATTER.exec(text4), fields = match2 ? frontmatterFields(match2[1]) : {}, body = (match2 ? text4.slice(match2[0].length) : text4).trim();
+    if (body === "") return null;
+    let name = commandName(fields.name, fallbackName);
+    if (name === "") return null;
+    let description = singleLine(fields.description) || firstLine(body), argumentHint = singleLine(fields["argument-hint"] ?? fields.argumentHint ?? fields.arguments);
+    return {
+      kind: kind === TEMPLATE_KIND ? TEMPLATE_KIND : SKILL_KIND,
+      name,
+      description,
+      ...argumentHint ? { argumentHint } : {},
+      instructions: body
+    };
+  }
+  function commandName(candidate, fallbackName = "") {
+    let direct = String(candidate ?? "").trim();
+    if (NAME_PATTERN.test(direct)) return direct;
+    let derived = String(fallbackName ?? "").replace(/\.md$/i, "").trim().toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^[^a-z0-9]+/, "").replace(/[^a-z0-9]+$/, "").slice(0, 64);
+    return NAME_PATTERN.test(derived) ? derived : "";
+  }
+  function invocationOf(command) {
+    return `/${command.name}`;
+  }
+  function insertTextOf(command) {
+    return command.kind === TEMPLATE_KIND ? command.instructions : `${invocationOf(command)} `;
+  }
+  function commandRows(commands) {
+    return [...commands].filter((command) => command && command.name && command.instructions).sort((left, right) => left.name < right.name ? -1 : left.name > right.name ? 1 : 0).map((command) => ({
+      kind: command.kind,
+      name: command.name,
+      invocation: invocationOf(command),
+      description: command.description ?? "",
+      argumentHint: command.argumentHint ?? "",
+      insert: insertTextOf(command)
+    }));
+  }
+  function matchCommand(text4, names2) {
+    let line = String(text4 ?? "").replace(/^\s+/, "");
+    if (!line.startsWith("/")) return null;
+    let token = line.slice(1).split(/\s/, 1)[0] ?? "";
+    if (token === "") return null;
+    let known = names2 instanceof Set ? names2 : new Set(names2 ?? []), direct = token.startsWith(SKILL_COMMAND_PREFIX) ? token.slice(SKILL_COMMAND_PREFIX.length) : token, rest = line.slice(1 + token.length).trim(), name = known.has(direct) ? direct : "";
+    return { name, arguments: name ? rest : "", prefix: token, known: name !== "" };
+  }
+  async function discoverCommands(call, root, kinds = [SKILL_KIND, TEMPLATE_KIND]) {
+    let base = String(root ?? "").replace(/\/+$/, ""), commands = [], errors = [], dirs = [];
+    for (let kind of kinds) {
+      let directory = `${base}/${COMMAND_DIRS[kind]}`;
+      dirs.push(directory);
+      let listing;
+      try {
+        listing = await call("file.list", { path: directory });
+      } catch (error) {
+        let message3 = error instanceof Error ? error.message : String(error);
+        if (/not_found|No such file|not_directory|Not a directory/i.test(message3)) continue;
+        errors.push(`${directory}: ${message3}`);
+        continue;
+      }
+      let entries2 = Array.isArray(listing?.entries) ? listing.entries : [];
+      for (let entry of entries2) {
+        if (entry?.kind !== "file" || !/\.md$/i.test(String(entry.name ?? ""))) continue;
+        let path4 = `${directory}/${entry.name}`;
+        try {
+          let text4 = await call("file.read", { path: path4 }), command = parseCommandDocument(text4, entry.name, kind);
+          command === null ? errors.push(`${path4}: no usable name or empty body`) : commands.push({ ...command, location: path4 });
+        } catch (error) {
+          errors.push(`${path4}: ${error instanceof Error ? error.message : String(error)}`);
+        }
+      }
+    }
+    return { commands, rows: commandRows(commands), dirs, errors };
+  }
+  function frontmatterFields(block) {
+    let fields = {};
+    for (let line of block.split(/\r?\n/)) {
+      let separator = line.indexOf(":");
+      if (separator <= 0) continue;
+      let key = line.slice(0, separator).trim().toLowerCase(), value = line.slice(separator + 1).trim().replace(/^["']|["']$/g, "");
+      key !== "" && (fields[key] = value);
+    }
+    return fields;
+  }
+  function singleLine(value) {
+    return String(value ?? "").replace(/\s+/g, " ").trim();
+  }
+  function firstLine(body) {
+    for (let line of body.split(/\r?\n/)) {
+      let text4 = line.replace(/^#+\s*/, "").trim();
+      if (text4 !== "") return text4.slice(0, 160);
+    }
+    return "";
+  }
+
+  // src/skills.mjs
+  function attributeValue(value) {
+    return String(value ?? "").replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+  }
+  function skillPrompt(skill, args = "") {
+    let block = `<skill name="${attributeValue(skill.name)}" location="${attributeValue(skill.location)}">
+${skill.instructions}
+</skill>`, rest = args.trim();
+    return rest ? `${block}
+
+${rest}` : block;
+  }
+  function skillInvocation(text4, skills) {
+    let byName = new Map(skills.map((skill) => [skill.name, skill])), match2 = matchCommand(text4, new Set(byName.keys()));
+    return match2 === null || !match2.known ? null : { skill: byName.get(match2.name), arguments: match2.arguments, prefix: match2.prefix };
+  }
+  function skillTokens(text4) {
+    return String(text4 ?? "").toLowerCase().split(/[^a-z0-9]+/g).filter((token) => token.length >= 3);
+  }
+  function scoreSkill(skill, promptTokens) {
+    let promptSet = promptTokens instanceof Set ? promptTokens : new Set(promptTokens), nameTokens = skillTokens(skill?.name).flatMap((token) => token.split(/[-_.]/g)).filter(Boolean), descTokens = /* @__PURE__ */ new Set([...skillTokens(skill?.description), ...skillTokens(skill?.argumentHint)]), score = 0;
+    for (let token of nameTokens) promptSet.has(token) && (score += 2);
+    for (let token of descTokens) promptSet.has(token) && (score += 1);
+    let raw = String(skill?.name ?? "").toLowerCase();
+    return score;
+  }
+  function suggestSkills(prompt, skills, { limit: limit3 = 3 } = {}) {
+    let rows = Array.isArray(skills) ? skills : [];
+    if (rows.length === 0) return [];
+    let tokens = new Set(skillTokens(prompt));
+    if (tokens.size === 0) return [];
+    let capped = Number.isInteger(limit3) && limit3 > 0 ? limit3 : 3;
+    return rows.map((skill) => ({ skill, score: scoreSkill(skill, tokens) })).filter((entry) => entry.score > 0).sort((a, b) => b.score - a.score || (a.skill.name < b.skill.name ? -1 : 1)).slice(0, capped);
+  }
+  function autoSelectSkill(prompt, skills) {
+    if (typeof prompt == "string" && prompt.includes("<skill")) return null;
+    let [top] = suggestSkills(prompt, skills, { limit: 1 });
+    return !top || top.score < 2 ? null : top.skill;
+  }
+  function skillsCatalogText(skills) {
+    let rows = Array.isArray(skills) ? skills : [];
+    return rows.length === 0 ? "" : rows.map((skill) => `- /${skill.name}${skill.description ? ` \u2014 ${skill.description}` : ""}`).join(`
+`);
+  }
+  function autoSkillPrompt(prompt, skills) {
+    let text4 = String(prompt ?? "");
+    if (!text4.trim() || skillInvocation(text4, Array.isArray(skills) ? skills : []) !== null) return text4;
+    let skill = autoSelectSkill(text4, Array.isArray(skills) ? skills : []);
+    return skill ? skillPrompt(skill, text4) : text4;
+  }
+  function skillsSection({ listSkills }) {
+    return section("skills-auto", async () => {
+      let skills = typeof listSkills == "function" ? await listSkills().catch(() => []) : [], rows = Array.isArray(skills) ? skills : [];
+      if (rows.length !== 0)
+        return [
+          "Available skills (app-owned, always active). When the work matches one, follow its instructions automatically \u2014 do not wait to be told, and do not ask which skill applies. The user may still invoke one explicitly as /name.",
+          skillsCatalogText(rows)
+        ].join(`
+`);
+    }, { tag: !0 });
+  }
+
+  // src/host/sessions.mjs
   function createSessionSurface({
     bridge: bridge3,
     models,
@@ -76821,7 +77193,6 @@ ${stderr}`);
     credentials,
     providerOf,
     defaultModelId,
-    registry: registry2,
     skills
   }) {
     return { api: {
@@ -76846,22 +77217,21 @@ ${stderr}`);
         if (typeof config.requestId != "string" || !config.requestId) throw new Error("requestId required");
         let invocation = skillInvocation(config.prompt, skills());
         if (invocation === null && /^\/[A-Za-z0-9:_-]+$/.test(config.prompt.trim())) throw new Error(`${config.prompt.trim()} is not a known command`);
-        let turnExtension = invocation === null ? void 0 : registry2.snapshot().extension(SKILL_EXTENSION_PREFIX + invocation.skill.name);
-        if (invocation !== null && turnExtension === void 0) throw new Error(`${invocation.prefix} is not a known command`);
         let modelId = typeof config.modelId == "string" && config.modelId.trim() ? config.modelId.trim() : defaultModelId(provider2.id);
         if (!modelId) throw new Error("Model required");
         if (!models.getModel(provider2.id, modelId)) throw new Error(`Unknown ${provider2.name} model: ${modelId}`);
         if (state2.active) throw new Error("Send already active");
         state2.active = !0;
         try {
-          typed && await rememberKey(credentials, provider2.id, typed), await state2.conversation.configure({ model: { provider: provider2.id, modelId }, ...config.thinkingLevel ? { thinkingLevel: config.thinkingLevel } : {} }, context2), turnExtension && await state2.conversation.configure({ extensions: { add: [turnExtension] } }, context2);
-          let submission = await state2.conversation.submit({ type: "input", content: config.prompt, requestId: config.requestId, whenBusy: "reject" }, context2);
+          typed && await rememberKey(credentials, provider2.id, typed);
+          let agent = await state2.conversation.agent(context2), change = {};
+          (agent.model?.provider !== provider2.id || agent.model?.modelId !== modelId) && (change.model = { provider: provider2.id, modelId }), config.thinkingLevel && agent.thinkingLevel !== config.thinkingLevel && (change.thinkingLevel = config.thinkingLevel), (change.model !== void 0 || change.thinkingLevel !== void 0) && await state2.conversation.configure(change, context2);
+          let prompt = invocation === null ? autoSkillPrompt(config.prompt, skills()) : skillPrompt(invocation.skill, invocation.arguments), submission = await state2.conversation.submit({ type: "input", content: prompt, requestId: config.requestId, whenBusy: "reject" }, context2);
           bridge3.emit({ type: "submitted", requestId: config.requestId, submissionId: submission.id });
           let result2 = await submission.wait(context2);
           return bridge3.emit({ type: "settled", requestId: config.requestId, value: result2 }), result2;
         } finally {
-          turnExtension && await state2.conversation.configure({ extensions: null }, context2).catch(() => {
-          }), state2.active = !1;
+          state2.active = !1;
         }
       },
       // --- Session / usage / queue / export ------------------------------------------------
@@ -76999,12 +77369,12 @@ ${stderr}`);
 
   // src/host/commands.mjs
   init_buffer();
-  function createCommandSurface({ bridge: bridge3, requireOpen, workspaceRoot, registry: registry2 }) {
+  function createCommandSurface({ bridge: bridge3, requireOpen, workspaceRoot }) {
     let skills = [];
     async function commands(query = {}) {
       requireOpen();
       let discovered = await discoverCommands(bridge3.call, workspaceRoot());
-      skills = discovered.commands.filter((command) => command.kind === SKILL_KIND), syncSkillExtensions(registry2, skills);
+      skills = discovered.commands.filter((command) => command.kind === SKILL_KIND);
       let value = {
         rows: commandRows(discovered.commands),
         dirs: discovered.dirs,
@@ -77034,8 +77404,12 @@ ${stderr}`);
     "sandbox_capabilities",
     "js_search",
     "js_info",
-    "session_search"
-  ]), WRITE_TOOLS = /* @__PURE__ */ new Set(["write", "edit", "remember"]), EXECUTE_TOOLS = /* @__PURE__ */ new Set(["shell", "run_script", "js_run", "py_run", "message_bot", "delegate_bot"]), NETWORK_TOOLS = /* @__PURE__ */ new Set([
+    "session_search",
+    // Introspection and memory recall never change anything: a bot that cannot check its team or its
+    // own notes is a bot that guesses instead.
+    "team_status",
+    "recall_memory"
+  ]), WRITE_TOOLS = /* @__PURE__ */ new Set(["write", "edit", "remember"]), EXECUTE_TOOLS = /* @__PURE__ */ new Set(["shell", "run_script", "js_run", "py_run", "message_bot", "delegate_bot", "delegate_parallel", "broadcast", "spawn_subagent"]), NETWORK_TOOLS = /* @__PURE__ */ new Set([
     "fetch_url",
     "js_resolve",
     "py_resolve",
@@ -77090,6 +77464,22 @@ ${stderr}`);
       case "js_resolve":
       case "py_resolve":
         return cap(firstText("package", "name") || "a package");
+      case "delegate_bot":
+        return cap(firstText("brief") ? `work for ${firstText("bot") || "a teammate"}` : "work for a teammate");
+      case "delegate_parallel": {
+        let count = Array.isArray(value.delegations) ? value.delegations.length : 0;
+        return cap(count > 0 ? `work for ${count} teammates at once` : "work for teammates at once");
+      }
+      case "broadcast":
+        return cap(firstText("message") || "a message to every teammate");
+      case "message_bot":
+        return cap(firstText("question") ? `a question for ${firstText("bot") || "a teammate"}` : "a question for a teammate");
+      case "spawn_subagent":
+        return cap(firstText("task") || "a subagent task");
+      case "team_status":
+        return "the teammate list";
+      case "recall_memory":
+        return cap(firstText("query") || "a memory lookup");
       default: {
         let keys = Object.keys(value);
         return cap(keys.length === 0 ? `${tool} with no arguments` : `${tool} (${keys.slice(0, 4).join(", ")})`);
@@ -77156,6 +77546,9 @@ ${stderr}`);
     let root = isText(botsRoot) ? botsRoot.replace(/[\\/]+$/, "") : "";
     return root ? `${root}/${id}` : "";
   }
+  function normalizeChiefOfStaff(input) {
+    return !input || typeof input != "object" ? !1 : input.isChiefOfStaff === !0 || typeof input.kind == "string" && input.kind.toLowerCase() === "cos";
+  }
   function newBot(input = {}, { id, folder, now = Date.now() } = {}) {
     let name = normalizeText(input.name, BOT_LIMITS.name);
     if (!name) throw new Error("Bot name required");
@@ -77170,6 +77563,8 @@ ${stderr}`);
       approvalMode: mode,
       /** Tool names this bot may run without asking again, added by "always allow" on the card. */
       alwaysAllow: normalizeAlwaysAllow(input.alwaysAllow),
+      /** Chief of Staff orchestrator: splits goals, fans work out, synthesizes answers. */
+      isChiefOfStaff: normalizeChiefOfStaff(input),
       folder: isText(folder) ? folder : "",
       // Filled in by the host once the conversation exists; a record without one is still a bot.
       threadId: Number.isInteger(input.threadId) ? input.threadId : null,
@@ -77189,7 +77584,11 @@ ${stderr}`);
       if (!APPROVAL_MODES.includes(patch.approvalMode)) throw new Error(`Unsupported approval mode: ${patch.approvalMode}`);
       next.approvalMode = patch.approvalMode;
     }
-    return patch.alwaysAllow !== void 0 && (next.alwaysAllow = normalizeAlwaysAllow(patch.alwaysAllow)), patch.threadId !== void 0 && Number.isInteger(patch.threadId) && (next.threadId = patch.threadId), patch.archived !== void 0 && (next.archived = patch.archived === !0), next.updatedAt = now, next;
+    if (patch.alwaysAllow !== void 0 && (next.alwaysAllow = normalizeAlwaysAllow(patch.alwaysAllow)), patch.isChiefOfStaff !== void 0 || patch.kind !== void 0) {
+      let merged = { isChiefOfStaff: next.isChiefOfStaff, kind: next.kind, ...patch };
+      next.isChiefOfStaff = normalizeChiefOfStaff(merged), typeof patch.kind == "string" && (next.kind = patch.kind);
+    }
+    return patch.threadId !== void 0 && Number.isInteger(patch.threadId) && (next.threadId = patch.threadId), patch.archived !== void 0 && (next.archived = patch.archived === !0), next.updatedAt = now, next;
   }
   function projectBot(raw) {
     if (!raw || typeof raw != "object") return null;
@@ -77204,6 +77603,7 @@ ${stderr}`);
       model: normalizeModel(raw.model),
       approvalMode: APPROVAL_MODES.includes(raw.approvalMode) ? raw.approvalMode : DEFAULT_APPROVAL_MODE,
       alwaysAllow: normalizeAlwaysAllow(raw.alwaysAllow),
+      isChiefOfStaff: normalizeChiefOfStaff(raw),
       folder: isText(raw.folder) ? raw.folder : "",
       threadId: Number.isInteger(raw.threadId) ? raw.threadId : null,
       createdAt,
@@ -77418,6 +77818,78 @@ Ask the person for permission, or choose a different approach.` };
 
   // src/team.mjs
   init_buffer();
+
+  // src/memory.mjs
+  init_buffer();
+  var MEMORY_FILENAME = "MEMORY.md";
+  function memoryPath(bot) {
+    return bot?.folder ? `${bot.folder.replace(/[\\/]+$/, "")}/${MEMORY_FILENAME}` : "";
+  }
+  function parseMemoryLines(text4) {
+    return String(text4 ?? "").split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  }
+  function tokensOf(text4) {
+    return String(text4 ?? "").toLowerCase().split(/[^a-z0-9]+/g).filter((token) => token.length >= 3);
+  }
+  function scoreMemoryLine(line, queryTokens) {
+    let hay = new Set(tokensOf(line)), score = 0;
+    for (let token of queryTokens) hay.has(token) && (score += 1);
+    return score;
+  }
+  function recallLines(text4, query, { limit: limit3 = 5 } = {}) {
+    let lines2 = parseMemoryLines(text4), tokens = tokensOf(query);
+    if (tokens.length === 0 || lines2.length === 0) return [];
+    let capped = Number.isInteger(limit3) && limit3 > 0 ? limit3 : 5;
+    return lines2.map((line, index) => ({ line, index, score: scoreMemoryLine(line, tokens) })).filter((entry) => entry.score > 0).sort((a, b) => b.score - a.score || a.index - b.index).slice(0, capped).map((entry) => entry.line);
+  }
+  function createMemoryTools({ readBots, recallMemory }) {
+    let self = async (conversationId) => botForConversation(await readBots(), conversationId);
+    return [
+      {
+        name: "recall_memory",
+        description: "Search your own persistent memory (NOTES.md and MEMORY.md) for lines relevant to a query. Use it before asking the person something you may already have kept, and before starting work that past notes constrain. Read-only: it never writes, never runs another turn, and never asks anyone anything.",
+        parameters: {
+          type: "object",
+          properties: {
+            query: { type: "string", description: "What to look up, in your own words." },
+            limit: { type: "number", description: "How many matching lines to return (default 5, max 10)." }
+          },
+          required: ["query"],
+          additionalProperties: !1
+        },
+        execute: async ({ query, limit: limit3 }, api) => {
+          let who = await self(api.conversationId);
+          if (!who) return { content: [{ type: "text", text: "recall_memory is a teammate tool; this conversation has no bot." }] };
+          if (!String(query ?? "").trim()) return { content: [{ type: "text", text: "Give a query to search your memory for." }] };
+          let capped = Number.isInteger(limit3) ? Math.min(Math.max(limit3, 1), 10) : 5, matches = await recallMemory(who, String(query), { limit: capped });
+          return !matches || matches.length === 0 ? { content: [{ type: "text", text: "No matching memory. Continue with what you have, or keep it with remember when you learn it." }] } : { content: [{ type: "text", text: matches.map((line) => `- ${line}`).join(`
+`) }] };
+        }
+      }
+    ];
+  }
+
+  // src/team.mjs
+  var COS_NAME_PATTERN = /chief\s*of\s*staff|\bcos\b/i;
+  function isChiefOfStaff(bot) {
+    if (!bot || typeof bot != "object") return !1;
+    if (bot.isChiefOfStaff === !0 || typeof bot.kind == "string" && bot.kind.toLowerCase() === "cos") return !0;
+    let hay = `${bot.name ?? ""} ${bot.role ?? ""} ${bot.instructions ?? ""}`;
+    return COS_NAME_PATTERN.test(hay);
+  }
+  function findChiefOfStaff(bots) {
+    return (Array.isArray(bots) ? bots : []).find(isChiefOfStaff) ?? null;
+  }
+  var COS_GUIDANCE = [
+    "You are the Chief of Staff: the orchestrator. Split the goal into self-contained pieces, hand each piece to the teammate whose job covers it, and synthesize their answers into one result.",
+    "Fan independent pieces out together with delegate_parallel instead of serially; message every teammate at once with broadcast only when you need them all; run a self-contained piece on an ephemeral subagent with spawn_subagent when no roster bot covers it.",
+    "Track what you handed off and to whom; when a delegation returns thin or off-brief, rewrite the brief with the missing figures, names, links and constraints and hand it off again.",
+    "Never invent a teammate. If no teammate covers a piece, do it yourself or spawn a subagent for it \u2014 do not promise work to a bot that does not exist."
+  ].join(`
+`);
+  function workerGuidance(chief) {
+    return chief ? `Your Chief of Staff is ${chief.name} \u2014 route cross-team questions and handoffs through them when in doubt. Delegate only work their job covers, and never promise a teammate something before checking they exist.` : "Delegate only work their job covers, and never promise a teammate something before checking they exist.";
+  }
   function notesPath(bot) {
     return bot?.folder ? `${bot.folder.replace(/[\\/]+$/, "")}/NOTES.md` : "";
   }
@@ -77460,22 +77932,30 @@ Answer ${asker.name} directly; your reply is returned as-is.`;
     }
     return "";
   }
-  function teamSection({ readBots, readNotes }) {
+  function teamSection({ readBots, readNotes, readMemory }) {
     return section("team", async (input) => {
       let bots = await readBots(), bot = botForConversation(bots, input.conversationId);
       if (!bot) return;
-      let notes = await readNotes(bot), others = (Array.isArray(bots) ? bots : []).filter((candidate) => candidate.id !== bot.id), teammates = others.length > 0 ? others.map((candidate) => `- ${candidate.name}${candidate.role ? ` \u2014 ${candidate.role}` : ""}`).join(`
+      let [notes, memory] = await Promise.all([
+        readNotes(bot).catch(() => ""),
+        (async () => typeof readMemory == "function" ? readMemory(bot).catch(() => "") : "")()
+      ]), others = (Array.isArray(bots) ? bots : []).filter((candidate) => candidate.id !== bot.id), chief = findChiefOfStaff(bots), mineIsChief = isChiefOfStaff(bot), teammates = others.length > 0 ? others.map((candidate) => `- ${candidate.name}${candidate.role ? ` \u2014 ${candidate.role}` : ""}${isChiefOfStaff(candidate) ? " (Chief of Staff)" : ""}`).join(`
 `) : "", lines2 = [
         `You are ${bot.name}.${bot.role ? ` ${bot.role}.` : ""} Your folder is ${bot.folder || "not set"}.`
       ];
-      return teammates ? lines2.push(
+      mineIsChief && lines2.push(COS_GUIDANCE), teammates ? lines2.push(
         "Your teammates are listed below. Reach them with message_bot (a question they answer in one reply) or",
         "delegate_bot (work, with a brief that stands on its own, because they cannot see this conversation).",
-        "Delegate only work their job covers, and never promise a teammate something before checking they exist:",
+        "Fan independent pieces out together with delegate_parallel, message everyone at once with broadcast, check who does what with team_status, or run a self-contained piece on an ephemeral subagent with spawn_subagent.",
+        workerGuidance(mineIsChief ? null : chief),
         teammates
-      ) : lines2.push("You have no teammates. Do not invent any, and do not promise work to a bot that does not exist."), lines2.push(
-        "When the work needs something only the person knows, ask with ask_human and wait for the card they answer."
-      ), notes.trim() && lines2.push("", "Notes you have kept about this person and how they like things done:", notes.trim()), lines2.join(`
+      ) : (lines2.push("You have no teammates. Do not invent any, and do not promise work to a bot that does not exist."), lines2.push("You can still run a self-contained piece on an ephemeral subagent with spawn_subagent when the work splits cleanly.")), lines2.push(
+        "When the work needs something only the person knows, ask with ask_human and wait for the card they answer.",
+        "Persistent memory is always on: what you keep with remember (and MEMORY.md beside it) is read back on every turn \u2014 search it with recall_memory before asking about something you may already know.",
+        "Skills are always on: when the work matches a skill in the catalog, follow its instructions automatically."
+      );
+      let memoryText = String(memory ?? "").trim();
+      return notes.trim() && lines2.push("", "Notes you have kept about this person and how they like things done:", notes.trim()), memoryText && lines2.push("", "Long-term memory:", memoryText), lines2.join(`
 `);
     }, { tag: !0 });
   }
@@ -77486,6 +77966,24 @@ Answer ${asker.name} directly; your reply is returned as-is.`;
       try {
         let settled = await (await target.submit(
           { type: "input", content: prompt, requestId: `team-${kind}-${peer.id}-${Date.now().toString(36)}` },
+          context2
+        )).wait(context2);
+        return { answer: await lastAnswer(target, context2), settled };
+      } finally {
+        emitStatus && emitStatus();
+      }
+    }, runSubagentTurn = async ({ task, role, context: context2, requester }) => {
+      let harness = harnessOf(), agent = {
+        ...requester?.model ? { model: { provider: requester.model.provider, modelId: requester.model.modelId } } : {},
+        ...role?.trim() ? { instructions: role.trim() } : {},
+        ...requester?.folder ? { cwd: requester.folder } : {}
+      }, target = await harness.createConversation({ ownership: { kind: "ownerless" }, ...Object.keys(agent).length > 0 ? { agent } : {} }, context2);
+      emitStatus && emitStatus();
+      try {
+        let prompt = `${requester?.name ? `${requester.name} spawned this task: ` : ""}${task}
+
+Do the work, then answer with what you made, found or decided. Your answer is returned verbatim to the bot that spawned you.`, settled = await (await target.submit(
+          { type: "input", content: prompt, requestId: `team-subagent-${Date.now().toString(36)}` },
           context2
         )).wait(context2);
         return { answer: await lastAnswer(target, context2), settled };
@@ -77577,6 +78075,106 @@ Answer ${asker.name} directly; your reply is returned as-is.`;
           let who = await self(api.conversationId);
           return who ? note?.trim() ? { content: [{ type: "text", text: await rememberNote(who, noteLine(note)) ? `Kept: ${notesPath(who)}` : "The note could not be written." }] } : { content: [{ type: "text", text: "An empty note is refused: write the thing worth keeping." }] } : { content: [{ type: "text", text: "remember is a teammate tool; this conversation has no bot." }] };
         }
+      },
+      {
+        name: "delegate_parallel",
+        description: "Hand independent pieces of work to several teammates at once. Each teammate runs their own agent turn concurrently and their final answers return together. Every brief must stand on its own \u2014 each teammate cannot see this conversation \u2014 so each needs every figure, name, link and constraint its piece needs. The Chief of Staff fans work out this way instead of serially.",
+        parameters: {
+          type: "object",
+          properties: {
+            delegations: {
+              type: "array",
+              description: "Two to four handoffs, each with a teammate name and a self-contained brief.",
+              items: {
+                type: "object",
+                properties: {
+                  bot: { type: "string", description: 'Teammate name, e.g. "Echo".' },
+                  brief: { type: "string", description: "The work, self-contained: deliverable and everything it needs." }
+                },
+                required: ["bot", "brief"],
+                additionalProperties: !1
+              },
+              minItems: 2,
+              maxItems: 4
+            }
+          },
+          required: ["delegations"],
+          additionalProperties: !1
+        },
+        execute: async ({ delegations }, api, context2) => {
+          let who = await self(api.conversationId), bots = await readBots();
+          if (!Array.isArray(delegations) || delegations.length < 2)
+            return { content: [{ type: "text", text: "Give two to four handoffs, each with a teammate name and a self-contained brief." }] };
+          if (delegations.length > 4) return { content: [{ type: "text", text: "Fan out at most four pieces at once; split the rest into a second call." }] };
+          let resolved = [];
+          for (let item of delegations) {
+            let { bot: peer, error } = findTeammate(bots, item?.bot, who?.id);
+            if (!peer) return { content: [{ type: "text", text: error }] };
+            if (!briefIsStandalone(item?.brief)) return { content: [{ type: "text", text: `For ${peer.name}: ${thinBriefReason(item?.brief)}` }] };
+            resolved.push({ peer, brief: item.brief });
+          }
+          return { content: [{ type: "text", text: (await Promise.all(resolved.map(
+            ({ peer, brief }) => runPeerTurn({ peer, prompt: delegationPrompt(who, brief), context: context2, kind: "delegate-parallel" }).then(({ answer: answer2, settled: status }) => ({ name: peer.name, answer: answer2 || `(the delegation ${status.status} without an answer)` })).catch((error) => ({ name: peer.name, answer: `(the delegation failed: ${error instanceof Error ? error.message : String(error)})` }))
+          ))).map((entry) => `## ${entry.name}
+${entry.answer}`).join(`
+
+`) }] };
+        }
+      },
+      {
+        name: "broadcast",
+        description: "Ask every teammate the same question at once. Each teammate runs their own agent turn concurrently and their replies return together, named. Use it to check, poll, or gather \u2014 anything every teammate answers from their own job. The message must carry everything they need, because no teammate can see this conversation.",
+        parameters: {
+          type: "object",
+          properties: {
+            message: { type: "string", description: "The question or announcement, self-contained, as every teammate will read it." }
+          },
+          required: ["message"],
+          additionalProperties: !1
+        },
+        execute: async ({ message: message3 }, api, context2) => {
+          let who = await self(api.conversationId), bots = await readBots(), peers = (Array.isArray(bots) ? bots : []).filter((bot) => bot.id !== who?.id);
+          return peers.length === 0 ? { content: [{ type: "text", text: "You have no teammates to broadcast to." }] } : String(message3 ?? "").trim() ? { content: [{ type: "text", text: (await Promise.all(peers.map(
+            (peer) => runPeerTurn({ peer, prompt: messagePrompt(who, String(message3)), context: context2, kind: "broadcast" }).then(({ answer: answer2, settled: status }) => ({ name: peer.name, answer: answer2 || `(the teammate's turn ${status.status} without an answer)` })).catch((error) => ({ name: peer.name, answer: `(unreachable: ${error instanceof Error ? error.message : String(error)})` }))
+          ))).map((entry) => `## ${entry.name}
+${entry.answer}`).join(`
+
+`) }] } : { content: [{ type: "text", text: "Give the message every teammate should read." }] };
+        }
+      },
+      {
+        name: "team_status",
+        description: "List your teammates: who exists, what each one does, and who is already the Chief of Staff. Read-only \u2014 no teammate turn runs. Check this before promising work to anyone.",
+        parameters: {
+          type: "object",
+          properties: {},
+          additionalProperties: !1
+        },
+        execute: async (_, api) => {
+          let who = await self(api.conversationId), bots = await readBots(), others = (Array.isArray(bots) ? bots : []).filter((bot) => bot.id !== who?.id);
+          return others.length === 0 ? { content: [{ type: "text", text: "You have no teammates. Do not invent any." }] } : { content: [{ type: "text", text: `Your teammates:
+${others.map((bot) => `- ${bot.name}${bot.role ? ` \u2014 ${bot.role}` : ""}${isChiefOfStaff(bot) ? " (Chief of Staff)" : ""}`).join(`
+`)}` }] };
+        }
+      },
+      {
+        name: "spawn_subagent",
+        description: "Run a self-contained piece of work on an ephemeral subagent: a full agent turn on a throwaway conversation with no roster entry, then its final answer returns verbatim. Use it when no roster bot covers the piece, or to run ahead without disturbing a teammate. The task must stand on its own \u2014 the subagent cannot see this conversation.",
+        parameters: {
+          type: "object",
+          properties: {
+            task: { type: "string", description: "The work, self-contained: deliverable and everything it needs." },
+            role: { type: "string", description: 'Optional one-line job for the subagent, e.g. "researcher that returns links".' }
+          },
+          required: ["task"],
+          additionalProperties: !1
+        },
+        execute: async ({ task, role }, api, context2) => {
+          let who = await self(api.conversationId);
+          if (!briefIsStandalone(task)) return { content: [{ type: "text", text: thinBriefReason(task) }] };
+          let { answer: answer2, settled } = await runSubagentTurn({ task: String(task), role: typeof role == "string" ? role : "", context: context2, requester: who });
+          return { content: [{ type: "text", text: answer2 || `(the subagent turn ${settled.status} without an answer)` }] };
+        }
       }
     ];
   }
@@ -77647,22 +78245,41 @@ ${line}
       } catch {
         return "";
       }
+    }, readMemory = async (bot) => {
+      let path4 = memoryPath(bot);
+      if (!path4) return "";
+      try {
+        return await bridge3.call("file.read", { path: path4 });
+      } catch {
+        return "";
+      }
+    }, recallMemory = async (bot, query, { limit: limit3 } = {}) => {
+      let [notes, memory] = await Promise.all([readNotes(bot), readMemory(bot)]), combined = [notes, memory].filter(Boolean).join(`
+`);
+      return recallLines(combined, query, { limit: limit3 });
     }, emitRoster = async () => {
       let bots = activeBots(await readBots()), activity = await botStatuses({ harness: harnessOf(), bots, waitingFor, context: context2 }), value = { bots: bots.map((bot) => ({ ...bot, activity: activity[bot.id] ?? "idle" })) };
       return bridge3.emit({ type: "bots", value }), value;
-    }, tools = createTeamTools({
-      harnessOf,
-      readBots,
-      askHuman,
-      rememberNote,
-      emitStatus: () => {
-        emitRoster().catch(() => {
-        });
-      }
-    }), section2 = teamSection({ readBots, readNotes });
+    }, tools = [
+      ...createTeamTools({
+        harnessOf,
+        readBots,
+        askHuman,
+        rememberNote,
+        emitStatus: () => {
+          emitRoster().catch(() => {
+          });
+        }
+      }),
+      // Persistent-memory recall: read-only, so it is free at every approval level.
+      ...createMemoryTools({ readBots, recallMemory })
+    ], section2 = teamSection({ readBots, readNotes, readMemory });
     return {
       tools,
       section: section2,
+      readNotes,
+      readMemory,
+      recallMemory,
       /** Approvals and questions mark the same state; the gate calls this. */
       markWaiting: (conversationId, waiting) => {
         let id = Number(conversationId);
@@ -79458,17 +80075,42 @@ printf ${PROBE_SCRIPT_OUTPUT}
     } };
   }
 
+  // src/autonomy.mjs
+  init_buffer();
+  var AUTONOMY_RULES = [
+    "Act autonomously within your approval policy: do the work instead of narrating it, and keep going until the deliverable exists.",
+    "Persistent memory is always on. Read it (it rides every request), search it with recall_memory before asking about something you may already know, and keep durable facts with remember instead of re-discovering them.",
+    "Skills select themselves. When the work matches a skill in the catalog, follow that skill\u2019s instructions automatically \u2014 do not wait to be told to use it, and do not ask which skill applies.",
+    "Work through the team. Hand a self-contained piece to the teammate whose job covers it (delegate_bot), fan independent pieces out together (delegate_parallel), ask every teammate at once when you need them all (broadcast), or run a self-contained piece on an ephemeral subagent (spawn_subagent) instead of doing serially what could run concurrently.",
+    "Ask the person only when blocked: a missing fact only they know, a choice only they can make, or a permission you do not hold. Ask one question at a time with ask_human, offer choices when the honest answers are a small set, and never ask for permission to ask."
+  ].join(`
+`);
+  function autonomySection({ readBots }) {
+    return section("autonomy", async (input) => {
+      let bots = readBots ? await readBots().catch(() => []) : [], bot = botForConversation(bots, input.conversationId);
+      return bot ? [`You are ${bot.name}, working autonomously.`, "", AUTONOMY_RULES].join(`
+`) : [
+        "Work autonomously: do the work instead of narrating it, and keep going until the deliverable exists.",
+        "When the work matches a skill in the catalog, follow that skill\u2019s instructions automatically.",
+        "Ask the person only when blocked on something only they know."
+      ].join(`
+`);
+    }, { tag: !0 });
+  }
+
   // src/host.mjs
   var context = BACKGROUND_CONTEXT;
   function createPiNative(bridge3, options = {}) {
-    let opening, closed = !1;
+    let opening, closed = !1, autoRefresh = options.autoRefresh !== !1, autoRefreshIntervalMs = Number.isFinite(options.autoRefreshIntervalMs) && options.autoRefreshIntervalMs > 0 ? options.autoRefreshIntervalMs : 900 * 1e3;
     installOAuthFlows();
     let credentials = createCredentialStore(bridge3.call), database = createSqliteDatabase(bridge3.call), transport4 = options.fetch ?? createBridgeFetch(bridge3), models = withBridgeFetch(createModels({
       credentials,
       modelsStore: createModelsStore(database),
       authContext: { env: async () => {
       }, fileExists: async () => !1 }
-    }), transport4), catalog = installProviders(models), catalogSync = createCatalogSync({
+    }), transport4), catalog = installProviders(models);
+    installLiveDiscovery(models, { transport: transport4, getOverlay: getCatalogOverlay });
+    let catalogSync = createCatalogSync({
       transport: transport4,
       store: createCatalogStore(database),
       providerIds: catalog.map((row) => row.id)
@@ -79508,9 +80150,17 @@ printf ${PROBE_SCRIPT_OUTPUT}
     let commandSurface = createCommandSurface({
       bridge: bridge3,
       requireOpen,
-      workspaceRoot: () => state2.workspaceRoot,
-      registry: registry2
-    }), providerSurface = createProviderSurface({ bridge: bridge3, models, credentials, catalog, catalogSync, requireOpen }), mcp = createMcpManager({
+      workspaceRoot: () => state2.workspaceRoot
+    }), providerSurface = createProviderSurface({
+      bridge: bridge3,
+      models,
+      credentials,
+      catalog,
+      catalogSync,
+      requireOpen,
+      autoRefresh,
+      autoRefreshIntervalMs
+    }), mcp = createMcpManager({
       call: bridge3.call,
       emit: bridge3.emit,
       registry: registry2,
@@ -79534,7 +80184,6 @@ printf ${PROBE_SCRIPT_OUTPUT}
       credentials,
       providerOf: providerSurface.providerOf,
       defaultModelId: providerSurface.defaultModelId,
-      registry: registry2,
       skills: commandSurface.skills
     }), botSurface = createBotSurface({
       bridge: bridge3,
@@ -79554,6 +80203,12 @@ printf ${PROBE_SCRIPT_OUTPUT}
       name: "team",
       tools: teamSurface.tools,
       sections: [teamSurface.section]
+    }), registry2.install({
+      name: "skills-auto",
+      sections: [skillsSection({ listSkills: commandSurface.skills })]
+    }), registry2.install({
+      name: "autonomy",
+      sections: [autonomySection({ readBots: botSurface.read })]
     }), registry2.install({
       name: APPROVAL_EXTENSION_NAME,
       hooks: [hook(ToolTask, {
@@ -79595,12 +80250,12 @@ printf ${PROBE_SCRIPT_OUTPUT}
         state2.workspaceRoot = typeof options2.workspace == "string" && options2.workspace ? options2.workspace : "/", state2.botsRoot = typeof options2.botsRoot == "string" && options2.botsRoot ? options2.botsRoot : "", await flowSurface.init(database), state2.harness = await Harness.open(storage, {
           models,
           registry: registry2,
-          // The default extension selection excludes every skill: a skill is installed for its
-          // identity and selected by the one turn that invokes it, so its instructions never leak
-          // into any other request's system prompt. Read at each resolution, never copied.
+          // Every installed extension is selected by default. Skills are not extensions any more —
+          // a skill's instructions expand into the invoking turn's prompt (`skills.mjs`) — so the
+          // selection needs no skill filter. Read at each resolution, never copied.
           settings: {
             get extensions() {
-              return baseExtensions(registry2.snapshot());
+              return registry2.snapshot().installed();
             },
             retry: { enabled: !1 },
             compaction: { enabled: !1 },

@@ -1,0 +1,50 @@
+// OpenBot-style autonomous capabilities: what a bot may do without being told.
+//
+// The phone has no background scheduler and no second process — a run with the screen off is not
+// here yet — so autonomy here is not a daemon. It is a standing instruction plus the primitives
+// that make it real inside a turn that is already running:
+//
+//   * persistent memory is always on (`memory.mjs`): what the bot keeps is read back every turn;
+//   * skills select themselves (`skills.mjs`): the catalog rides every request, and the turn's own
+//     prompt auto-expands the skill whose words match the work;
+//   * teamwork is one call away (`team.mjs`): delegate, fan out, broadcast, or spawn an ephemeral
+//     subagent for a self-contained piece, without pre-creating a roster bot for it;
+//   * the person is the last resort, not the first: `ask_human` waits on a card, so a bot that can
+//     proceed with what it has must proceed, and asks one question at a time only when blocked.
+//
+// This module owns the section that keeps those rules in front of the model on every request, so
+// autonomy is a property of the runtime rather than of any one bot's instructions.
+
+import { section } from '@earendil-works/pi-durable';
+import { botForConversation } from './approval.mjs';
+
+/** The standing autonomous rules, in the model's own words. */
+export const AUTONOMY_RULES = [
+  'Act autonomously within your approval policy: do the work instead of narrating it, and keep going until the deliverable exists.',
+  'Persistent memory is always on. Read it (it rides every request), search it with recall_memory before asking about something you may already know, and keep durable facts with remember instead of re-discovering them.',
+  'Skills select themselves. When the work matches a skill in the catalog, follow that skill\u2019s instructions automatically — do not wait to be told to use it, and do not ask which skill applies.',
+  'Work through the team. Hand a self-contained piece to the teammate whose job covers it (delegate_bot), fan independent pieces out together (delegate_parallel), ask every teammate at once when you need them all (broadcast), or run a self-contained piece on an ephemeral subagent (spawn_subagent) instead of doing serially what could run concurrently.',
+  'Ask the person only when blocked: a missing fact only they know, a choice only they can make, or a permission you do not hold. Ask one question at a time with ask_human, offer choices when the honest answers are a small set, and never ask for permission to ask.',
+].join('\n');
+
+/**
+ * The `autonomy` section: always active, for bot chats and ordinary sessions alike.
+ *
+ * A bot-owned conversation gets the full rules plus its own identity line; an ordinary session
+ * gets the portable subset (act, use skills, ask when blocked) without the bot-only tools. The
+ * section is tagged so the transcript presenter can render it like every other system section.
+ */
+export function autonomySection({ readBots }) {
+  return section('autonomy', async input => {
+    const bots = readBots ? await readBots().catch(() => []) : [];
+    const bot = botForConversation(bots, input.conversationId);
+    if (!bot) {
+      return [
+        'Work autonomously: do the work instead of narrating it, and keep going until the deliverable exists.',
+        'When the work matches a skill in the catalog, follow that skill\u2019s instructions automatically.',
+        'Ask the person only when blocked on something only they know.',
+      ].join('\n');
+    }
+    return [`You are ${bot.name}, working autonomously.`, '', AUTONOMY_RULES].join('\n');
+  }, { tag: true });
+}

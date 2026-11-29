@@ -8,6 +8,9 @@ import android.graphics.Color
 import android.net.http.SslError
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.MotionEvent
 import android.view.View
 import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
@@ -41,9 +44,10 @@ import org.json.JSONObject
  *  - one instance, one page, reused across calls, which is what makes open → read → click a session
  *    instead of three unrelated fetches.
  *
- * Every public method blocks the caller (the host's io worker) and marshals to the main thread; the
- * WebView is only ever touched there. A call that outlives its deadline returns a timed-out result
- * rather than hanging the tool round.
+ * Every operation that touches the page blocks the caller (the host's io worker), marshals to the
+ * main thread, and runs one at a time: the WebView is only ever touched there, and a model that
+ * issues several tool calls in one round cannot have them interleave on the one page. A call that
+ * outlives its deadline returns a timed-out result rather than hanging the tool round.
  */
 internal class NativeBrowserHost(
   private val context: Context,
@@ -55,7 +59,12 @@ internal class NativeBrowserHost(
   @Volatile private var webView: WebView? = null
   @Volatile private var closed = false
 
-  /** One navigation in flight: the latch that releases the caller, and what the page reported. */
+  /**
+   * One navigation in flight: the latch that releases the caller, and what the page reported.
+   *
+   * [finished] is also the abandon flag — set when the call has already answered, so a main-thread
+   * turn that starts late knows not to load anything.
+   */
   private class Navigation {
     val latch = CountDownLatch(1)
     val finished = AtomicBoolean(false)
@@ -76,31 +85,62 @@ internal class NativeBrowserHost(
   @Volatile private var currentTitle: String = ""
   /** The WebView's own load progress (0–100): the signal that a load is in flight right now. */
   @Volatile private var progress: Int = 100
+  /**
+   * The back/forward-list index a `back`/`forward` call is travelling to, or -1 when the call is
+   * not a history navigation. A page being left can finish loading after the call started, and its
+   * `onPageFinished` must not be reported as the page the reader landed on. Written on the main
+   * thread together with the navigation it belongs to, before the history step runs.
+   */
+  @Volatile private var expectedIndex: Int = -1
+  /**
+   * One page, so one call at a time.
+   *
+   * The bridge dispatches every `browser.*` call on its own worker thread, and a model routinely
+   * issues several tool calls in one round. They all share this one WebView and its navigation
+   * tracker, so without this lock a read could evaluate while a click was navigating, and two
+   * clicks could consume each other's `followed` navigation — one call reporting the page the other
+   * landed on, or reporting "still on the page" because a sibling had already claimed the finish.
+   * Serialising here gives the same guarantee a person has with a browser window: one interaction
+   * completes before the next begins. Callers still time out individually.
+   */
+  private val pageLock = Any()
+  /** Run one public operation with the page held, releasing it however the operation ends. */
+  private fun <T> withPage(block: () -> T): T = synchronized(pageLock, block)
 
   // ---------------------------------------------------------------------------------------------
   // Operations. Each returns the JSON shape the runtime tool turns into model content.
   // ---------------------------------------------------------------------------------------------
 
   /** Navigate and wait for the main frame to finish. */
-  fun open(url: String, timeoutMs: Long): JSONObject {
+  fun open(url: String, timeoutMs: Long): JSONObject = withPage { openLocked(url, timeoutMs) }
+
+  private fun openLocked(url: String, timeoutMs: Long): JSONObject {
     val target = url.trim()
     if (target.isEmpty()) return error("invalid", "url is required")
-    if (!target.startsWith("http://") && !target.startsWith("https://")) {
+    // The tool already refuses a scheme other than http(s); this keeps the two checks agreeing on
+    // case, so `HTTPS://…` is opened rather than refused by the host after the tool accepted it.
+    val scheme = target.substringBefore(':').lowercase()
+    if (scheme != "http" && scheme != "https") {
       return error("invalid_url", "Only http and https URLs can be opened, not ${target.substringBefore(':')}")
     }
     if (closed) return error("closed", "The browser is closed")
     val pending = Navigation()
-    navigation.set(pending)
+    // The pending navigation is registered on the main thread, immediately before the load it
+    // describes: `onPageFinished` can then never match a navigation this call has not asked for.
     main.post {
+      if (pending.finished.get()) return@post
       val view = ensureView()
       if (view == null) {
         fail(pending, "The browser is closed")
         return@post
       }
+      expectedIndex = -1
+      navigation.set(pending)
       runCatching { view.loadUrl(target) }.onFailure { fail(pending, "Could not start the navigation: ${it.message}") }
     }
     if (!pending.latch.await(timeoutMs, TimeUnit.MILLISECONDS)) {
-      // A late load must not satisfy the next call: drop the pending navigation before answering.
+      // Answer before the page does, and make sure a late main-thread turn cannot start the load.
+      pending.finished.set(true)
       navigation.compareAndSet(pending, null)
       return error("timeout", "The page did not finish loading within ${timeoutMs}ms").put("url", pending.url)
     }
@@ -113,16 +153,21 @@ internal class NativeBrowserHost(
   }
 
   /** The page as text, optionally scoped to one CSS selector. */
-  fun read(selector: String?, maxBytes: Int): JSONObject {
+  fun read(selector: String?, maxBytes: Int): JSONObject = withPage {
     val result = evaluate(READ_SCRIPT, listOf(selector?.let { JSONObject.quote(it) } ?: "null"), READ_TIMEOUT_MS)
-    return if (result.optBoolean("ok")) clipText(result, maxBytes) else result
+    if (result.optBoolean("ok")) clipText(result, maxBytes) else result
   }
 
   /** The page's links, in document order. */
-  fun links(limit: Int): JSONObject = evaluate(LINKS_SCRIPT, listOf(limit.coerceIn(1, MAX_LINKS).toString()), READ_TIMEOUT_MS)
+  fun links(limit: Int): JSONObject = withPage {
+    evaluate(LINKS_SCRIPT, listOf(limit.coerceIn(1, MAX_LINKS).toString()), READ_TIMEOUT_MS)
+  }
 
   /** One page action: click, fill, press, scroll. */
-  fun act(action: String, selector: String?, value: String?, key: String?, timeoutMs: Long): JSONObject {
+  fun act(action: String, selector: String?, value: String?, key: String?, timeoutMs: Long): JSONObject =
+    withPage { actLocked(action, selector, value, key, timeoutMs) }
+
+  private fun actLocked(action: String, selector: String?, value: String?, key: String?, timeoutMs: Long): JSONObject {
     val quotedSelector = selector?.let { JSONObject.quote(it) } ?: "null"
     val started = System.currentTimeMillis()
     // A load left over from an earlier call is not this action's navigation.
@@ -131,9 +176,9 @@ internal class NativeBrowserHost(
     // thread is not allowed and would throw before the action even ran.
     val before = currentUrl
     val result = when (action) {
-      "click" -> evaluate(CLICK_SCRIPT, listOf(quotedSelector), timeoutMs)
+      "click" -> click(quotedSelector, timeoutMs)
       "fill" -> evaluate(FILL_SCRIPT, listOf(quotedSelector, JSONObject.quote(value ?: "")), timeoutMs)
-      "press" -> evaluate(PRESS_SCRIPT, listOf(key?.let { JSONObject.quote(it) } ?: "null", quotedSelector), timeoutMs)
+      "press" -> press(key, quotedSelector, timeoutMs)
       "scroll" -> evaluate(SCROLL_SCRIPT, listOf(value?.toIntOrNull()?.toString() ?: "0"), timeoutMs)
       else -> return error("invalid_action", "Unknown browser action: $action")
     }
@@ -142,11 +187,142 @@ internal class NativeBrowserHost(
     if (action != "click" && action != "press") return result
     // An action can navigate. Wait for a load it started so the caller reads the new page, not the
     // one it just left; a click that only toggled something costs at most the grace window.
-    val landed = followUp(started, ACT_NAVIGATION_GRACE_MS, timeoutMs, before)
+    //
+    // A link or a form submit is expected to navigate, and `onPageStarted` only fires once the
+    // response has committed — a server that takes a second to answer would answer inside the
+    // short window and be reported as "still on the page" while the POST had in fact gone through.
+    // An expected navigation waits longer; an ambiguous one (a button that may only toggle a menu)
+    // keeps the short window.
+    val expected = result.optBoolean("navigates") || result.optBoolean("submitted")
+    val grace = if (expected) {
+      timeoutMs.coerceIn(ACT_NAVIGATION_GRACE_MS, EXPECTED_NAVIGATION_GRACE_MS)
+    } else {
+      ACT_NAVIGATION_GRACE_MS
+    }
+    val landed = followUp(started, grace, timeoutMs, before)
     if (landed != null) {
       return result.put("navigation", JSONObject().put("url", landed.url).put("title", landed.title))
     }
     return result
+  }
+
+  /**
+   * Scroll an element into view and measure where a finger would land.
+   *
+   * `scrollIntoView` moves the visual viewport asynchronously, so the measurement is taken after it
+   * settles: a rect read in the same task is one scroll behind, and a tap built from it lands on
+   * whatever used to be at that point.
+   */
+  private fun locate(quotedSelector: String, timeoutMs: Long): JSONObject {
+    val scrolled = evaluate(SCROLL_INTO_VIEW_SCRIPT, listOf(quotedSelector), timeoutMs)
+    if (!scrolled.optBoolean("ok")) return scrolled
+    Thread.sleep(SCROLL_SETTLE_MS)
+    return evaluate(LOCATE_SCRIPT, listOf(quotedSelector), timeoutMs)
+  }
+
+  /**
+   * Click one element as a person would: a real touch event at its centre.
+   *
+   * `element.click()` looks equivalent and is not. A script click carries no user activation, so
+   * Chromium records the navigation it starts as a history entry the back button refuses to visit —
+   * the entry is listed, yet `canGoBack()` and `goBack()` act as if it were not there. That is what
+   * made `browser_click` navigate while `browser_back` skipped straight over the page the click came
+   * from. A tap dispatched by the embedder is trusted input: the navigation gets a normal history
+   * entry, `back` returns to it, and the page's own handlers see a genuine gesture as well.
+   *
+   * A target another element covers (a cookie wall, a modal) is refused with what stands in the
+   * way rather than script-clicked behind it: a person could not reach it either, and the model can
+   * dismiss the overlay and retry.
+   */
+  private fun click(quotedSelector: String, timeoutMs: Long): JSONObject {
+    val located = locate(quotedSelector, timeoutMs)
+    if (!located.optBoolean("ok")) return located
+    if (!located.optBoolean("visible", true)) return error("not_visible", "The element has no visible box on the page")
+    if (!located.optBoolean("reachable")) {
+      return error("covered", "A ${located.optString("coveredBy").ifBlank { "page element" }} covers the target; dismiss it and retry")
+        .put("url", located.optString("url"))
+    }
+    if (!tap(located)) return error("tap_failed", "The page did not accept the tap")
+    return JSONObject()
+      .put("ok", true)
+      .put("tag", located.optString("tag"))
+      .put("text", located.optString("text"))
+      .put("url", located.optString("url"))
+      .put("navigates", located.optBoolean("submits") || located.optString("href").startsWith("http"))
+  }
+
+  /**
+   * Dispatch one down/up pair at the point [located] describes.
+   *
+   * The page reports its own scale (`devicePixelRatio`, magnified by the visual viewport's pinch
+   * scale), which is the factor Chromium divides the touch's device pixels by. It is not the
+   * view-width-to-layout-width ratio: with `useWideViewPort` a page without a viewport meta lays out
+   * at ~980 CSS px while only ~411 of them are on screen, so that ratio is the zoom-out factor, not
+   * the input mapping. A rect is in layout pixels while the touch is measured from the visual
+   * viewport's origin, so a panned viewport's offset is subtracted before scaling.
+   *
+   * Runs on the main thread because a WebView is only ever touched there, and the caller waits so
+   * the tap's effects are ordered before the navigation check that follows.
+   */
+  private fun tap(located: JSONObject): Boolean {
+    val xCss = located.optDouble("x", Double.NaN) - located.optDouble("ox", 0.0)
+    val yCss = located.optDouble("y", Double.NaN) - located.optDouble("oy", 0.0)
+    val ratio = located.optDouble("dpr", 0.0) * located.optDouble("scale", 1.0)
+    if (!xCss.isFinite() || !yCss.isFinite() || !ratio.isFinite() || ratio <= 0.0) return false
+    val done = CountDownLatch(1)
+    val dispatched = AtomicBoolean(false)
+    main.post {
+      val view = webView
+      if (view == null || view.width <= 0 || view.height <= 0) {
+        done.countDown()
+        return@post
+      }
+      val x = (xCss * ratio).toFloat().coerceIn(1f, view.width - 1f)
+      val y = (yCss * ratio).toFloat().coerceIn(1f, view.height - 1f)
+      val downAt = SystemClock.uptimeMillis()
+      val down = MotionEvent.obtain(downAt, downAt, MotionEvent.ACTION_DOWN, x, y, 0).apply {
+        source = InputDevice.SOURCE_TOUCHSCREEN
+      }
+      val accepted = runCatching { view.dispatchTouchEvent(down) }.getOrDefault(false)
+      down.recycle()
+      if (!accepted) {
+        done.countDown()
+        return@post
+      }
+      dispatched.set(true)
+      // Chromium's gesture recogniser issues the click on the up, so the pair has to be separated by
+      // a real interval; an immediate up can be folded into the down and produce no tap at all.
+      main.postDelayed({
+        val upAt = SystemClock.uptimeMillis()
+        val up = MotionEvent.obtain(downAt, upAt, MotionEvent.ACTION_UP, x, y, 0).apply {
+          source = InputDevice.SOURCE_TOUCHSCREEN
+        }
+        runCatching { view.dispatchTouchEvent(up) }
+        up.recycle()
+        done.countDown()
+      }, TAP_DURATION_MS)
+    }
+    return done.await(TAP_TIMEOUT_MS, TimeUnit.MILLISECONDS) && dispatched.get()
+  }
+
+  /**
+   * Send one key, and submit a form the way a person does.
+   *
+   * A synthetic key event cannot perform Enter's default action, so the page script finds the form
+   * control that means "submit" and marks it. The host then taps that control exactly like [click]
+   * — the same trusted-gesture reason: a script submit's history entry is one `back` cannot return
+   * to. A hidden control has no point to tap, so the script submits it directly.
+   */
+  private fun press(key: String?, quotedSelector: String, timeoutMs: Long): JSONObject {
+    val quotedKey = key?.let { JSONObject.quote(it) } ?: "null"
+    val pressed = evaluate(PRESS_SCRIPT, listOf(quotedKey, quotedSelector), timeoutMs)
+    if (!pressed.optBoolean("ok") || !pressed.optBoolean("submitted")) return pressed
+    try {
+      click(JSONObject.quote(SUBMIT_MARKER_QUERY), timeoutMs)
+    } finally {
+      runCatching { evaluate(CLEAR_SUBMIT_MARKER_SCRIPT, emptyList(), timeoutMs) }
+    }
+    return pressed
   }
 
   /**
@@ -180,24 +356,38 @@ internal class NativeBrowserHost(
   }
 
   /** Navigate back or forward in this WebView's own history. */
-  fun history(direction: String, timeoutMs: Long): JSONObject {
+  fun history(direction: String, timeoutMs: Long): JSONObject = withPage { historyLocked(direction, timeoutMs) }
+
+  private fun historyLocked(direction: String, timeoutMs: Long): JSONObject {
     if (direction != "back" && direction != "forward") return error("invalid_action", "direction must be back or forward")
     if (closed) return error("closed", "The browser is closed")
     val pending = Navigation()
-    navigation.set(pending)
     main.post {
+      if (pending.finished.get()) return@post
       val view = ensureView()
       if (view == null) {
         fail(pending, "The browser is closed")
         return@post
       }
-      if (direction == "back") {
-        if (view.canGoBack()) view.goBack() else fail(pending, "No page to go back to")
-      } else {
-        if (view.canGoForward()) view.goForward() else fail(pending, "No page to go forward to")
+      // The back/forward list is the authority: WebView refuses `canGoBack()` for an entry a
+      // script-initiated navigation created, even while the list plainly holds it, but it can still
+      // say whether the step itself is walkable. Deciding from both means a real entry is attempted
+      // and an unreachable one is refused immediately instead of waiting out the whole timeout.
+      val step = if (direction == "back") -1 else 1
+      val list = view.copyBackForwardList()
+      val target = list.currentIndex + step
+      if (target < 0 || target >= list.size || !view.canGoBackOrForward(step)) {
+        fail(pending, if (direction == "back") "No page to go back to" else "No page to go forward to")
+        return@post
       }
+      // Registered only now that the entry is known: `onPageFinished` for a page being left cannot
+      // be mistaken for the page this call lands on.
+      expectedIndex = target
+      navigation.set(pending)
+      view.goBackOrForward(step)
     }
     if (!pending.latch.await(timeoutMs, TimeUnit.MILLISECONDS)) {
+      pending.finished.set(true)
       navigation.compareAndSet(pending, null)
       return error("timeout", "The navigation did not finish within ${timeoutMs}ms")
     }
@@ -209,7 +399,9 @@ internal class NativeBrowserHost(
   }
 
   /** The viewport as a PNG, written through the host's path rules. */
-  fun screenshot(path: String, timeoutMs: Long): JSONObject {
+  fun screenshot(path: String, timeoutMs: Long): JSONObject = withPage { screenshotLocked(path, timeoutMs) }
+
+  private fun screenshotLocked(path: String, timeoutMs: Long): JSONObject {
     if (path.isBlank()) return error("invalid", "path is required")
     if (webView == null) return error("no_page", "Open a page first")
     val routed = runCatching { io.confine(path) }
@@ -386,6 +578,11 @@ internal class NativeBrowserHost(
         if (pending.finished.compareAndSet(false, true)) pending.latch.countDown()
       }
       val pending = navigation.get() ?: return
+      // A back/forward call resolves only when the entry it targeted is the current one: the page
+      // being left can finish loading after the call began, and reporting that finish would claim
+      // the reader landed where they started.
+      val expected = expectedIndex
+      if (expected >= 0 && view.copyBackForwardList().currentIndex != expected) return
       pending.url = url
       pending.title = view.title.orEmpty()
       if (pending.finished.compareAndSet(false, true)) pending.latch.countDown()
@@ -435,6 +632,20 @@ internal class NativeBrowserHost(
     private const val READ_TIMEOUT_MS = 15_000L
     /** How long an action waits for the browser to *start* a navigation before answering. */
     private const val ACT_NAVIGATION_GRACE_MS = 800L
+    /**
+     * How long an action that should navigate (a link, a form submit) may take to commit.
+     *
+     * `onPageStarted` fires when the response commits, not when the request leaves, so this covers
+     * a server that takes a second or two to answer. An action with no expected navigation keeps
+     * the short window so a click that only toggles a menu stays fast.
+     */
+    private const val EXPECTED_NAVIGATION_GRACE_MS = 6_000L
+    /** How long a dispatched tap stays down, so Chromium reads it as a tap and not a cancelled one. */
+    private const val TAP_DURATION_MS = 50L
+    /** The main thread has to be free for a tap; anything longer means the view is not usable. */
+    private const val TAP_TIMEOUT_MS = 5_000L
+    /** How long `scrollIntoView` gets to move the visual viewport before the element is measured. */
+    private const val SCROLL_SETTLE_MS = 180L
     private const val SCREENSHOT_WIDTH_DP = 411f
     private const val SCREENSHOT_HEIGHT_DP = 823f
     private const val SCREENSHOT_WIDTH_PX = 1080
@@ -501,13 +712,53 @@ internal class NativeBrowserHost(
       })()
     """.trimIndent()
 
-    private val CLICK_SCRIPT = """
+    /**
+     * Bring an element to the middle of the visual viewport. Runs on its own, before measuring:
+     * the scroll applies asynchronously, so a rect read in the same task is one scroll behind.
+     */
+    private val SCROLL_INTO_VIEW_SCRIPT = """
       (() => {
         const el = document.querySelector(%s);
         if (!el) return { ok: false, code: 'not_found', message: 'No element matches the selector' };
-        el.scrollIntoView({ block: 'center', inline: 'center' });
-        el.click();
-        return { ok: true, tag: el.tagName.toLowerCase(), text: (el.innerText || el.value || '').trim().slice(0, 200), url: location.href };
+        el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+        return { ok: true };
+      })()
+    """.trimIndent()
+
+    /**
+     * Where an element's clickable centre is, and the page's own input scale.
+     *
+     * The rect is in client CSS pixels; the hit test says whether a person's finger would reach the
+     * element or land on something drawn over it, which decides between a real tap and a script
+     * click. `devicePixelRatio` times the visual viewport scale is the factor the embedder's touch
+     * coordinates are divided by, so the caller can turn this point back into device pixels.
+     */
+    private val LOCATE_SCRIPT = """
+      (() => {
+        const el = document.querySelector(%s);
+        if (!el) return { ok: false, code: 'not_found', message: 'No element matches the selector' };
+        const rect = el.getBoundingClientRect();
+        const x = rect.left + rect.width / 2;
+        const y = rect.top + rect.height / 2;
+        const hit = document.elementFromPoint(x, y);
+        return {
+          ok: true,
+          tag: el.tagName.toLowerCase(),
+          text: (el.innerText || el.value || '').trim().slice(0, 200),
+          url: location.href,
+          href: typeof el.href === 'string' ? el.href : null,
+          submits: !!el.form && ((el.tagName === 'BUTTON' && (el.type === 'submit' || !el.type)) ||
+                   (el.tagName === 'INPUT' && el.type === 'submit')),
+          x: x,
+          y: y,
+          ox: (window.visualViewport && window.visualViewport.offsetLeft) || 0,
+          oy: (window.visualViewport && window.visualViewport.offsetTop) || 0,
+          dpr: window.devicePixelRatio || 1,
+          scale: (window.visualViewport && window.visualViewport.scale) || 1,
+          visible: rect.width > 0 && rect.height > 0,
+          reachable: !!hit && (hit === el || el.contains(hit)),
+          coveredBy: hit && !(hit === el || hit.contains(el)) ? hit.tagName.toLowerCase() : null
+        };
       })()
     """.trimIndent()
 
@@ -543,7 +794,12 @@ internal class NativeBrowserHost(
         // default action (submit the form) only runs for trusted input. Do what the key means.
         if (key === 'Enter' && el.form) {
           const submit = el.form.querySelector('button[type="submit"], input[type="submit"], button:not([type])');
-          if (submit) { submit.click(); return { ok: true, key: key, submitted: true, tag: el.tagName.toLowerCase() }; }
+          if (submit) {
+            // Marked so the host can tap it as a real gesture; that is what makes the POST's
+            // history entry one `back` can return to.
+            submit.setAttribute('data-pi-submit', '');
+            return { ok: true, key: key, submitted: true, tag: el.tagName.toLowerCase() };
+          }
           if (typeof el.form.requestSubmit === 'function') { el.form.requestSubmit(); return { ok: true, key: key, submitted: true, tag: el.tagName.toLowerCase() }; }
           el.form.submit();
           return { ok: true, key: key, submitted: true, tag: el.tagName.toLowerCase() };
@@ -552,6 +808,18 @@ internal class NativeBrowserHost(
           el.dispatchEvent(new KeyboardEvent(type, { key: key, bubbles: true, cancelable: true }));
         }
         return { ok: true, key: key, tag: el.tagName.toLowerCase() };
+      })()
+    """.trimIndent()
+
+    /** The selector [press] marks a form's submit control with, so it can be tapped like a click. */
+    private const val SUBMIT_MARKER_QUERY = "[data-pi-submit]"
+
+    /** Remove the marker whether or not the tap ran, so the page is left as the author wrote it. */
+    private val CLEAR_SUBMIT_MARKER_SCRIPT = """
+      (() => {
+        const marked = document.querySelectorAll('[data-pi-submit]');
+        for (const el of marked) el.removeAttribute('data-pi-submit');
+        return { ok: true };
       })()
     """.trimIndent()
 

@@ -98,6 +98,25 @@ export function botFolder(botsRoot, id) {
   return root ? `${root}/${id}` : '';
 }
 
+/** True when the record marks this bot as the team's Chief of Staff orchestrator. */
+export function normalizeChiefOfStaff(input) {
+  if (!input || typeof input !== 'object') return false;
+  if (input.isChiefOfStaff === true) return true;
+  if (typeof input.kind === 'string' && input.kind.toLowerCase() === 'cos') return true;
+  return false;
+}
+
+/**
+ * Is this bot the Chief of Staff? Explicit flag wins; otherwise the role text names it.
+ * Kept here (in addition to team.mjs) so the roster and registry can answer without the team layer.
+ */
+export function isChiefOfStaff(bot) {
+  if (!bot || typeof bot !== 'object') return false;
+  if (bot.isChiefOfStaff === true) return true;
+  if (typeof bot.kind === 'string' && bot.kind.toLowerCase() === 'cos') return true;
+  return /chief\s*of\s*staff|\bcos\b/i.test(`${bot.name ?? ''} ${bot.role ?? ''} ${bot.instructions ?? ''}`);
+}
+
 /**
  * Build a record from what the person typed.
  *
@@ -118,6 +137,8 @@ export function newBot(input = {}, { id, folder, now = Date.now() } = {}) {
     approvalMode: mode,
     /** Tool names this bot may run without asking again, added by "always allow" on the card. */
     alwaysAllow: normalizeAlwaysAllow(input.alwaysAllow),
+    /** Chief of Staff orchestrator: splits goals, fans work out, synthesizes answers. */
+    isChiefOfStaff: normalizeChiefOfStaff(input),
     folder: isText(folder) ? folder : '',
     // Filled in by the host once the conversation exists; a record without one is still a bot.
     threadId: Number.isInteger(input.threadId) ? input.threadId : null,
@@ -146,6 +167,11 @@ export function patchBot(bot, patch = {}, { now = Date.now() } = {}) {
     next.approvalMode = patch.approvalMode;
   }
   if (patch.alwaysAllow !== undefined) next.alwaysAllow = normalizeAlwaysAllow(patch.alwaysAllow);
+  if (patch.isChiefOfStaff !== undefined || patch.kind !== undefined) {
+    const merged = { isChiefOfStaff: next.isChiefOfStaff, kind: next.kind, ...patch };
+    next.isChiefOfStaff = normalizeChiefOfStaff(merged);
+    if (typeof patch.kind === 'string') next.kind = patch.kind;
+  }
   if (patch.threadId !== undefined && Number.isInteger(patch.threadId)) next.threadId = patch.threadId;
   if (patch.archived !== undefined) next.archived = patch.archived === true;
   next.updatedAt = now;
@@ -172,6 +198,7 @@ export function projectBot(raw) {
     model: normalizeModel(raw.model),
     approvalMode: APPROVAL_MODES.includes(raw.approvalMode) ? raw.approvalMode : DEFAULT_APPROVAL_MODE,
     alwaysAllow: normalizeAlwaysAllow(raw.alwaysAllow),
+    isChiefOfStaff: normalizeChiefOfStaff(raw),
     folder: isText(raw.folder) ? raw.folder : '',
     threadId: Number.isInteger(raw.threadId) ? raw.threadId : null,
     createdAt,

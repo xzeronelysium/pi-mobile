@@ -49,10 +49,17 @@ test('every tool this app installs is classified, and an unknown name is never a
     js_search: 'read',
     js_info: 'read',
     // The team layer: asking is free, remembering is a write, delegation spends.
+    // True multi-agent teamwork adds fan-out, broadcast and ephemeral workers (all spend);
+    // introspection and memory recall are free reads.
     ask_human: 'read',
     remember: 'write',
     message_bot: 'execute',
     delegate_bot: 'execute',
+    delegate_parallel: 'execute',
+    broadcast: 'execute',
+    spawn_subagent: 'execute',
+    team_status: 'read',
+    recall_memory: 'read',
     // A server's tools arrive under their own names: nothing about them is known here.
     someMcpTool: 'unknown',
     '': 'unknown',

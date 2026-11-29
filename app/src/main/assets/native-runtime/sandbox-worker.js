@@ -125,20 +125,45 @@ const pyErrorOf = trace => {
 const runPython = async (config, piInputs, piWrite) => {
   let phase = 'boot';
   try {
-    const pyodideModule = await import(String(config.pyodide?.url ?? ''));
-    const py = await pyodideModule.loadPyodide({ indexURL: String(config.pyodide?.indexUrl ?? '') });
+    // Auto-update + self-heal: try each Pyodide CDN in order before failing the run.
+    const candidates = [];
+    if (config.pyodide?.url) candidates.push({ url: String(config.pyodide.url), indexUrl: String(config.pyodide?.indexUrl ?? '') });
+    for (const entry of config.pyodide?.fallbacks ?? []) {
+      if (entry?.url) candidates.push({ url: String(entry.url), indexUrl: String(entry.indexUrl ?? '') });
+    }
+    if (candidates.length === 0) candidates.push({ url: '', indexUrl: '' });
+    let py = null;
+    let bootError = null;
+    for (const candidate of candidates) {
+      try {
+        const pyodideModule = await import(candidate.url);
+        py = await pyodideModule.loadPyodide({ indexURL: candidate.indexUrl });
+        break;
+      } catch (error) {
+        bootError = error;
+      }
+    }
+    if (!py) throw new Error(`Pyodide boot failed on every CDN: ${bootError?.message ?? bootError}`);
     // print() and tracebacks are the Python run's window out; stdout is content, stderr is error-ish.
     py.setStdout({ batched: text => log('log', [text]) });
     py.setStderr({ batched: text => log('error', [text]) });
     phase = 'install';
-    const pins = config.imports ?? [];
-    if (pins.length > 0) {
+    // Prebuilt ports first (loadPackage, no PyPI), then pure wheels via micropip.
+    // This heals the numpy/scipy/matplotlib conflict: micropip would refuse them as impure.
+    const prebuilt = Array.isArray(config.prebuilt) ? config.prebuilt.filter(name => typeof name === 'string' && name !== '') : [];
+    if (prebuilt.length > 0) {
+      log('log', [`pyodide loadPackage: ${prebuilt.join(', ')}`]);
+      await py.loadPackage(prebuilt);
+    }
+    const pins = Array.isArray(config.imports) ? config.imports : (config.imports && typeof config.imports === 'object' ? Object.values(config.imports) : []);
+    const micropipPins = pins.filter(pin => typeof pin === 'string' && pin !== '' && !prebuilt.includes(pin));
+    if (micropipPins.length > 0) {
       // micropip is in the distribution but not preinstalled in 0.26's default set; loadPackage
       // fetches it from the pinned indexURL itself, before any package can ask for PyPI.
       await py.loadPackage('micropip');
       const micropip = py.pyimport('micropip');
-      log('log', [`micropip installing: ${pins.join(', ')}`]);
-      await micropip.install(pins);
+      log('log', [`micropip installing: ${micropipPins.join(', ')}`]);
+      await micropip.install(micropipPins);
     }
     phase = 'execution';
     // Declared state crosses as real Python values: input files become memoryviews (bytes via
@@ -221,10 +246,28 @@ self.onmessage = async event => {
     }
 
     let phase = 'install';
+    const importWithFallbacks = async (name, primary) => {
+      const extra = config.importFallbacks?.[name];
+      const urls = [primary, ...((Array.isArray(extra) ? extra : []).filter(url => typeof url === 'string' && url !== '' && url !== primary))];
+      let lastError = null;
+      for (const url of urls) {
+        try {
+          return await import(url);
+        } catch (error) {
+          lastError = error;
+          log('warn', [`CDN fallback for ${name}: ${url} failed, trying next`]);
+        }
+      }
+      throw new Error(`Package import failed: ${name}: ${lastError && (lastError.stack || lastError.message) || lastError}`);
+    };
     const piImports = {};
     for (const [name, url] of Object.entries(config.imports ?? {})) {
       try {
-        piImports[name] = await import(url);
+        if (typeof url === 'object' && url !== null) {
+          piImports[name] = await importWithFallbacks(name, String(url.url ?? url.esm ?? ''));
+        } else {
+          piImports[name] = await importWithFallbacks(name, String(url));
+        }
       } catch (error) {
         throw new Error(`Package import failed: ${name}: ${error && (error.stack || error.message) || error}`);
       }

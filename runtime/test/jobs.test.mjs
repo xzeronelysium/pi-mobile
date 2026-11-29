@@ -110,7 +110,8 @@ test('schedule_job saves a daily job for the bot whose chat this is', async () =
   assert.equal(saved.args.atHour, 7);
   assert.equal(saved.args.atMinute, 30);
   assert.equal(saved.args.everyMinutes, 0);
-  assert.equal(saved.args.enabled, true);
+  // Omitted means "leave it as it is": the host starts a new job enabled.
+  assert.equal(Object.hasOwn(saved.args, 'enabled'), false);
   assert.ok(reply.startsWith('Scheduled "Morning brief" for Nova'));
   assert.ok(reply.includes('next tomorrow 07:30'));
   assert.ok(reply.includes("Nova's approval level"));
@@ -140,6 +141,34 @@ test('schedule_job refuses a missing name, a missing prompt, and a bad schedule'
   assert.ok((await run(tool, { name: 'x', prompt: 'y', at: '07:00', every_minutes: 60 })).includes('exactly one schedule'));
   assert.ok((await run(tool, { name: 'x', prompt: 'y', every_minutes: 1 })).includes('at least'));
   assert.ok((await run(tool, { name: 'x', prompt: 'y', at: '07:00', bot: 'Nobody' })).includes('No teammate named'));
+});
+
+test('an update keeps the job\'s owner and paused state unless the model changes them', async () => {
+  const { calls, byName } = harness();
+  const reply = await run(byName('schedule_job'), {
+    job_id: 'job_1',
+    name: 'Morning brief',
+    prompt: 'Write the morning brief, shorter.',
+    at: '08:00',
+  });
+  const saved = calls.find(entry => entry.op === 'jobs.save');
+  assert.equal(saved.args.id, 'job_1');
+  // No `bot` was given, so it stays Echo's... no: job_1 belongs to Nova, and the update keeps that.
+  assert.equal(saved.args.botId, 'bot_a');
+  assert.equal(Object.hasOwn(saved.args, 'enabled'), false);
+  assert.ok(reply.startsWith('Updated "Morning brief"'));
+});
+
+test('an update naming a job that does not exist creates nothing', async () => {
+  const { calls, byName } = harness();
+  const reply = await run(byName('schedule_job'), {
+    job_id: 'job_missing',
+    name: 'Morning brief',
+    prompt: 'Write the brief.',
+    at: '08:00',
+  });
+  assert.ok(reply.includes('No job with id job_missing'));
+  assert.equal(calls.some(entry => entry.op === 'jobs.save'), false);
 });
 
 test('list_jobs names the teammate and the next run', async () => {

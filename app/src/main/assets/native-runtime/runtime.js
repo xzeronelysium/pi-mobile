@@ -78639,8 +78639,13 @@ ${line}
           if (!words) return text2("A job needs a prompt: the words you would send yourself when it runs.");
           let schedule = resolveJobSchedule({ at, every_minutes: everyMinutes });
           if (schedule.error) return text2(schedule.error);
-          let target;
-          if (bot == null || String(bot).trim() === "" ? target = await self(api.conversationId) : target = resolveJobBot(botsOf(await readBots()), { bot, conversationId: api.conversationId }), target.error) return text2(target.error);
+          let bots = botsOf(await readBots()), existing = null;
+          if (jobId) {
+            let listed = await call("jobs.list").catch(() => null);
+            if (existing = (Array.isArray(listed?.jobs) ? listed.jobs : []).find((job) => job.id === String(jobId)) ?? null, !existing) return text2(`No job with id ${jobId}. List them with list_jobs to find an existing one.`);
+          }
+          let named = bot == null || String(bot).trim() === "" ? existing?.botId ?? "" : String(bot).trim(), target = named ? resolveJobBot(bots, { bot: named, conversationId: api.conversationId }) : await self(api.conversationId);
+          if (target.error) return text2(target.error);
           try {
             let saved = await call("jobs.save", {
               ...jobId ? { id: String(jobId) } : {},
@@ -78650,7 +78655,7 @@ ${line}
               atHour: schedule.atHour,
               atMinute: schedule.atMinute,
               everyMinutes: schedule.everyMinutes,
-              enabled: enabled !== !1
+              ...enabled === void 0 ? {} : { enabled: enabled !== !1 }
             }), who = target.bot.name ?? target.bot.id, running = saved?.alwaysOn === !1 ? " Always-on is off, so it will not run until the person turns it on in Jobs." : "";
             return text2(
               `${jobId ? "Updated" : "Scheduled"} "${saved?.name ?? jobName}" for ${who} \u2014 ${saved?.schedule ?? scheduleLabel(schedule)}, ${saved?.nextRun ? `next ${saved.nextRun}` : "no next run"} (job ${saved?.id ?? "saved"}). It runs with the app closed, as ${who}, at ${who}'s approval level.${running}`

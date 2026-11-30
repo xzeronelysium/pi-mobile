@@ -6,13 +6,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import dev.pi.mobile.chat.CommandCatalog
-import dev.pi.mobile.chat.ConversationTree
-import dev.pi.mobile.chat.DurableEvent
-import dev.pi.mobile.chat.ExportFiles
-import dev.pi.mobile.chat.InboxState
 import dev.pi.mobile.chat.McpState
-import dev.pi.mobile.chat.SessionList
-import dev.pi.mobile.chat.UsageState
 
 // ---------------------------------------------------------------------------
 // Session surface: switching, the roster, export and device intents
@@ -28,19 +22,9 @@ internal fun MainActivity.requireRuntime(): Boolean {
   return false
 }
 
-/**
- * The session list, the usage line and the queue are one request each, and the roster rides with
- * them: between them they are everything the chat's chrome and MORE render.
- */
-internal fun MainActivity.requestSessionSurface() {
-  runtime?.sessions()
-  runtime?.usage()
-  runtime?.queue()
+/** The roster is the projection the chat's chrome renders. */
+internal fun MainActivity.requestRoster() {
   requestBots()
-}
-
-internal fun MainActivity.requestInbox() {
-  runtime?.queue()
 }
 
 /**
@@ -52,9 +36,6 @@ internal fun MainActivity.resetForSessionChange() {
   applyTranscript(emptyList())
   optimisticRowIds = emptySet()
   busy = false
-  usage = UsageState()
-  inbox = InboxState()
-  tree = ConversationTree()
   activeConversationId = null
   dropStagedForReset()
 }
@@ -66,7 +47,6 @@ internal fun MainActivity.resetForSessionChange() {
  */
 internal fun MainActivity.resetForWorkspaceChange() {
   resetForSessionChange()
-  sessions = SessionList()
   commands = CommandCatalog(loading = true)
   mcp = McpState()
 }
@@ -75,32 +55,7 @@ internal fun MainActivity.newSession() {
   if (busy) return
   resetForSessionChange()
   runtime?.newSession()
-  requestSessionSurface()
-}
-
-/** An export writes a real file the user can take off the phone; a fork switches conversation. */
-internal fun MainActivity.export(format: String) {
-  if (busy || sessions.rows.isEmpty()) {
-    noticeDialog = "Stop the current reply before exporting."
-    return
-  }
-  runtime?.exportSession(format)
-}
-
-/**
- * Write the exported document beside the app's other files, so the user has a real file to take
- * off the phone. [ExportFiles] owns the write and the report; this only surfaces the notice.
- */
-internal fun MainActivity.writeExport(result: DurableEvent.ExportResult) {
-  if (!result.hasContent) {
-    noticeDialog = "The runtime returned no export content."
-    return
-  }
-  val directory = ExportFiles.directory(getExternalFilesDir("exports"), filesDir)
-  ExportFiles.write(result, directory).fold(
-    onSuccess = { file -> noticeDialog = ExportFiles.notice(file, result) },
-    onFailure = { error -> noticeDialog = error.message ?: "Could not write the export." },
-  )
+  requestRoster()
 }
 
 /**

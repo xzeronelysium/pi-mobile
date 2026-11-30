@@ -43,7 +43,6 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.pi.mobile.backend.WorkspaceBinding
-import dev.pi.mobile.chat.DurableEvent
 import dev.pi.mobile.theme.PiAccent
 import dev.pi.mobile.theme.PiBackground
 import dev.pi.mobile.theme.PiError
@@ -310,37 +309,4 @@ internal fun FoldChevron(expanded: Boolean, tint: Color) {
     tint = tint,
     modifier = Modifier.padding(end = PiSpace.x1).size(PiGeometry.IconSm).rotate(if (expanded) 0f else 180f),
   )
-}
-
-/**
- * Plain-language summary of what this build can actually attempt for [provider]: the sign-in
- * transports pi-ai's own flow needs, and why a transport is missing. Shown instead of implying a
- * subscription button works because the provider merely advertises OAuth.
- */
-internal fun capabilityNote(provider: DurableEvent.CatalogProvider?): String {
-  val target = provider ?: return "provider not loaded yet"
-  val signIn = buildList {
-    if (target.apiKey) add("API key")
-    if (target.oauth) {
-      val mechanisms = buildList {
-        if (target.oauthDeviceCode) add("device code")
-        if (target.oauthLoopback) add("browser loopback" + if (target.oauthLoopbackRequired) " (required)" else "")
-        if (target.oauthManualCode) add("pasted code")
-      }
-      add(
-        if (!target.oauthMechanismKnown) "subscription (flow not source-reviewed)"
-        else "subscription: ${mechanisms.joinToString(" / ").ifEmpty { "no usable transport" }}",
-      )
-    }
-  }.ifEmpty { listOf("no sign-in method") }
-  val operations = buildList {
-    if (target.chatCount > 0) add("${target.chatCount} chat")
-    if (target.imageCount > 0) add("${target.imageCount} image")
-    if (target.classifierCount > 0) add("${target.classifierCount} classifier")
-  }
-  return buildString {
-    append("sign-in: ${signIn.joinToString(", ")}")
-    if (operations.isNotEmpty()) append("\nmodels: ${operations.joinToString(", ")}")
-    if (target.deferred) append("\ndeferred responses: advertised by this provider")
-  }
 }

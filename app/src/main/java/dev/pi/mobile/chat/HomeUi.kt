@@ -68,15 +68,11 @@ internal fun BotsHome(
   hidden: BotList = BotList(),
   ready: Boolean,
   workspaceLabel: String,
-  /** The one line about scheduled work; null hides the band entirely. */
-  jobsLine: String? = null,
-  onOpenJobs: () -> Unit = {},
+  /** True once a provider is connected and a model is selected: the first step of onboarding. */
+  hasModel: Boolean,
   onOpenBot: (BotRow) -> Unit,
   onNewBot: () -> Unit,
   onOpenModels: () -> Unit,
-  /** The bottom bar's Chat tab: resume the open conversation without a second tap. */
-  onOpenChat: () -> Unit,
-  /** The bottom bar's Settings tab. */
   onOpenSettings: () -> Unit,
   /** Restore an archived teammate from MORE. */
   onRestore: (BotRow) -> Unit = {},
@@ -98,17 +94,20 @@ internal fun BotsHome(
     HomeMasthead(status = statusColor)
     // One rule, one place: live while the runtime starts or any teammate is working.
     PiLiveRule(live = !ready || rows.any { it.isWorking })
-    if (jobsLine != null) {
-      JobsBand(line = jobsLine, onClick = onOpenJobs)
-    }
     LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
       if (rows.isEmpty()) {
         item(key = "no-bots") {
+          // The front door is the first step, not an empty roster. A model is the app; without
+          // one there is nothing a teammate could do, so that is the only action offered.
           PiEmptyState(
-            headline = stringResource(R.string.empty_roster_headline),
-            detail = stringResource(R.string.empty_roster_detail),
-            actionLabel = stringResource(R.string.new_bot),
-            onAction = onNewBot,
+            headline = stringResource(
+              if (hasModel) R.string.empty_roster_headline else R.string.empty_setup_headline,
+            ),
+            detail = stringResource(
+              if (hasModel) R.string.empty_roster_detail else R.string.empty_roster_setup_detail,
+            ),
+            actionLabel = stringResource(if (hasModel) R.string.new_bot else R.string.choose_model),
+            onAction = if (hasModel) onNewBot else onOpenModels,
             modifier = Modifier.padding(start = PiSpace.Screen, end = PiSpace.Screen, top = PiSpace.x16),
           )
         }
@@ -119,9 +118,8 @@ internal fun BotsHome(
       }
     }
     PiBottomNav(
-      selected = PiNavTab.Team,
+      teamSelected = true,
       onTeam = {},
-      onChat = onOpenChat,
       onMore = { moreOpen = true },
     )
   }
@@ -132,10 +130,6 @@ internal fun BotsHome(
       actions = listOf(
         ChatAction(stringResource(R.string.new_bot), stringResource(R.string.new_bot_detail), PiIcons.plus) {
           onNewBot()
-          moreOpen = false
-        },
-        ChatAction(stringResource(R.string.jobs), stringResource(R.string.jobs_detail), PiIcons.history) {
-          onOpenJobs()
           moreOpen = false
         },
         ChatAction(stringResource(R.string.model), stringResource(R.string.model_home_detail), PiIcons.model) {

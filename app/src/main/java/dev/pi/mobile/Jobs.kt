@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import dev.pi.mobile.chat.BotRow
 import dev.pi.mobile.chat.JobDialogReducer
 import dev.pi.mobile.jobs.AlwaysOn
 import dev.pi.mobile.jobs.JobSchedule
@@ -32,22 +33,16 @@ internal fun MainActivity.refreshJobs() {
   batteryExempt = AlwaysOn.isBatteryExempt(this)
 }
 
-internal fun MainActivity.openJobs() {
-  refreshJobs()
-  screen = HomeScreen.Jobs
+/** The next run for one teammate, or null when it has no schedule. */
+internal fun MainActivity.nextRunLine(botId: String): String? {
+  val rows = jobs.filter { it.botId == botId }
+  if (rows.isEmpty()) return null
+  return JobsSummary.line(rows, alwaysOn).takeIf { it.isNotBlank() }
 }
 
-/**
- * Create mode opens on the teammate whose chat is open, else the first one. A job with no teammate
- * cannot exist, so the notice says what to do instead of opening a dialog whose save is disabled.
- */
-internal fun MainActivity.newJob() {
-  val current = bots.current ?: bots.rows.firstOrNull()
-  if (current == null) {
-    noticeDialog = "Create a teammate first: a job is one bot's message to itself."
-    return
-  }
-  jobDialog = JobDialogReducer.create(current.id, timeText = nextRoundHour())
+/** A new schedule for one teammate: the agent's own clock, with no global Jobs screen. */
+internal fun MainActivity.newSchedule(row: BotRow) {
+  jobDialog = JobDialogReducer.create(row.id, timeText = nextRoundHour())
 }
 
 internal fun MainActivity.editJob(job: PiJob) {
@@ -76,16 +71,6 @@ internal fun MainActivity.deleteJob(job: PiJob) {
     return
   }
   jobDialog = JobDialogReducer.close()
-  refreshJobs()
-  PiService.refresh(this)
-}
-
-/** Pause or resume a job without opening the editor. */
-internal fun MainActivity.toggleJob(job: PiJob, enabled: Boolean) {
-  if (!JobStore.forApp(this).upsert(job.copy(enabled = enabled))) {
-    noticeDialog = "Could not change this job."
-    return
-  }
   refreshJobs()
   PiService.refresh(this)
 }

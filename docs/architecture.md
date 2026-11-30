@@ -113,6 +113,14 @@ driven as native tools by `backend/NativeLightpanda.kt`: a ptrace shim turns And
 `SIGSYS` seccomp traps into `-ENOSYS`, and `NativeBrowserProxy.kt` supplies DNS through a loopback
 tunnel. Verbs, limits, licences and the security posture are in [browser.md](browser.md).
 
+## Web search
+
+Discovery before fetching: `runtime/src/search-tool.mjs` (`web_search`, `web_news`)
+fans keyless DuckDuckGo, Bing, Mojeek and Wikipedia out together over the same
+bridge transport and merges ranked, de-duplicated hits with instant answers and
+suggestions. Optional Tavily/Serper/Brave keys upgrade ranking. Verbs, filters,
+limits and the security posture are in [search.md](search.md).
+
 ## MCP
 
 MCP servers are Streamable HTTP endpoints, reached from the **app's own socket**: the manager
@@ -141,20 +149,20 @@ answered. Ten minutes without an answer is a refusal, so a phone in a pocket can
 
 ## The team
 
-A bot is not alone: the same registry that names it gives it teammates, and the team layer
-(`runtime/src/team.mjs` + `runtime/src/host/team.mjs`) is how they reach one another. It is the
-shape dusk bot calls `coordinate_bots` and OpenBot calls `delegate`, built on one capability this
-engine already had: a tool inside one conversation's turn can submit to another conversation and
-await its full agent turn — verified against the real engine before a line of it was written.
+A bot is not alone: the same registry that names it gives it teammates. By default the roster is a
+set of independent specialists and the person routes work between them; the core team surface is
+`ask_human`, `remember` and `recall_memory`. The Advanced pack adds the team layer
+(`runtime/src/team.mjs` + `runtime/src/host/team.mjs`), built on one capability this engine already
+had: a tool inside one conversation's turn can submit to another conversation and await its full
+agent turn — verified against the real engine before a line of it was written.
 
-True multi-agent teamwork, including the Chief of Staff (CoS) orchestrator role:
+The Advanced multi-agent tools, including the Chief of Staff (CoS) role:
 
 - **Chief of Staff** — a bot flagged `isChiefOfStaff` (or whose role names it) orchestrates: it
   splits a goal into self-contained pieces, fans them out, and synthesizes the answers. The
-  `team` section renders it extra orchestration guidance (`COS_GUIDANCE`) and marks it
-  `(Chief of Staff)` in the roster; workers are told who their CoS is and route cross-team
-  questions through it. The flag lives on the record (`bots.mjs`), is set from the bot dialog,
-  and shows as a `CoS ·` badge in the roster.
+  Advanced `team` section renders it extra orchestration guidance (`COS_GUIDANCE`) and names the
+  fan-out tools. The flag lives on the record (`bots.mjs`); it is no longer offered in the create
+  dialog and is not a roster badge, so the default UI stays a list of independent teammates.
 - **`message_bot`** — ask a teammate a question; their own turn runs, their reply returns as-is.
 - **`delegate_bot`** — hand a piece of work over. The brief must stand on its own (at least the
   eighty characters of figures, names, links and constraints the work needs) and is refused when it
@@ -198,12 +206,8 @@ True multi-agent teamwork, including the Chief of Staff (CoS) orchestrator role:
   long-form memory, its teammates and the fan-out tools, and nothing at all for a conversation
   no bot owns: an ordinary session never learns the roster exists.
 
-OpenBot-style autonomous capabilities are always active, not opt-in:
+What is always on, and what is Advanced:
 
-- **Self-management always on** (`update_self` / `create_bot`): a bot rewrites its own name, avatar,
-  role, instructions, model, approval level, or CoS flag, and grows the roster when no bot covers a
-  job. Both are spend-gated (`execute`): `full` runs them, `auto` / `ask` hold an approval card first.
-  The shared folder (`<botsRoot>/shared`) teammates hand files through is ensured on creation.
 - **Persistent memory always on** (`runtime/src/memory.mjs`): every bot owns `NOTES.md` (dated
   one-liners via `remember`) plus `MEMORY.md` (standing facts a person can edit directly). Both
   are read back into every request; `recall_memory` searches both. Nothing is cached past a
@@ -212,14 +216,15 @@ OpenBot-style autonomous capabilities are always active, not opt-in:
   rides every request as the `skills-auto` section, and plain language that clearly matches a
   skill is auto-expanded on the send path (`autoSkillPrompt`) exactly as an explicit `/skill`
   would be. The model is told to follow the matching skill without waiting to be told.
-- **Skill authoring always on** (`create_skill` / `revise_skill` + reads): any bot can save a
-  reusable workflow to `<workspace>/.pi-skills/<name>.md` and revise it, exactly OpenBot's local
-  skills — writes ride with the other file writes, reads are free.
-- **Autonomous teamwork always on** (`runtime/src/autonomy.mjs` + team tools): the `autonomy`
-  section keeps the standing rules in front of the model on every turn — act within policy, keep
-  memory, use skills automatically, manage yourself, grow the roster when needed, fan work out
-  through the team, ask the person only when blocked — backed by the primitives that make it real
-  (self-edits, creation, delegation, fan-out, broadcast, ephemeral subagents, flows).
+- **Autonomous core rules always on** (`runtime/src/autonomy.mjs`): act within policy, keep
+  memory, use skills automatically, put recurring work on the clock with `schedule_job`, and ask
+  the person only when blocked. This is the core section; it names only tools the core registry
+  holds.
+- **Advanced only** (`update_self` / `create_bot`, skill authoring, delegation/fan-out/broadcast/
+  subagents, flows, sandboxes, MCP, Lightpanda): the same primitives exist, but they are installed
+  only when the person turns the power pack on. The Advanced team section adds the CoS/fan-out
+  guidance; the core section deliberately says the person routes work between independent
+  teammates, because that is the default product.
 
 The roster's status chips (`working` / `waiting-on-you` / `idle`) come from the harness's own live
 task list — the one source that cannot lie — with a held card (an approval or a question) winning
@@ -234,19 +239,36 @@ rules this layer does not have yet.
 
 ## The front door
 
-The front door is the contact list. A row is a bot. Opening it shows that bot's chat: the name and
-the job in the header, the transcript, and a message field. The model and the approval level live on
-the bot's About page, and a change there is written onto the bot, which is what the next turn runs.
-The model picker opened from the list or from About is that picker alone: dismissing it closes it,
-and connecting a provider returns to it. It does not open the old settings index (workspace,
-thinking effort, templates, extensions, MCP).
+The app has two screens. The front door is the contact list; a row is a bot. Opening it shows that
+bot's timeline: the name and the job in the header, the next scheduled run, the transcript, and a
+message field. Chat and scheduled runs are the same conversation, not two destinations. The model,
+the approval level and the schedules live on the bot's About page, and a change there is written
+onto the bot, which is what the next turn runs. The model picker opened from the list or from About
+is that picker alone: dismissing it closes it, and connecting a provider returns to it.
+
+A first run with no model says so and offers the model picker; once a model is selected, the empty
+roster offers "New bot". A new bot starts at `auto` (reads and writes free, execution and network
+ask) and needs only a name and a job; its long instructions and approval level are depth on About.
 `sendToBot` delivers the message to the embedded runtime on the bot's own model. A message sent while
 a turn is in flight is a follow-up, so it waits rather than steering the turn. Bots that are waiting
 on a person are listed first. Creating a bot opens its conversation in the same call.
 
 The embedded runtime is the app's **one backend** — there is no second Pi process to connect to.
-Background execution — a bot's run continuing with the screen off — is not implemented. Bot-to-bot
-messaging and delegation are the team tools above.
+Background execution is the foreground service's job: a due job opens the bot's own conversation,
+runs the turn with the screen off, and restores the conversation the person left (see "Always on and
+jobs"). Bot-to-bot messaging and delegation are Advanced tools, not the default team.
+
+## Advanced
+
+The default registry is the product: files (`read`/`write`/`edit`), `shell`, `fetch_url`, the
+WebView browser, `web_search`/`web_news`, memory (`remember`/`recall_memory`), `ask_human`, and the
+`schedule_job`/`list_jobs`/`cancel_job` clock. The power pack — `js_*`, `py_*`, `run_script`,
+Lightpanda (`web_*`), flows, MCP, delegation/fan-out/broadcast/subagents, `update_self`,
+`create_bot` and skill authoring — is installed only when Settings → Advanced → Power tools is on.
+The app passes `advancedTools` on `init`; the runtime uninstalls the pack before the harness opens,
+and the `team`/`autonomy` sections render a core version that never names a missing tool. Off is the
+default, so a first run is small and the prompt does not pay for capabilities the person did not ask
+for.
 
 No Node.js executable or packaged shell is shipped; the arm64 build bundles only the glibc loader
 and libraries its headless browser needs. Commands use Android's `/system/bin/sh` (mksh). Command

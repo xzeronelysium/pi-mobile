@@ -74,16 +74,10 @@ internal fun MainActivity.saveBot(): Boolean {
       instructions = BotDialogReducer.instructions(state),
       model = selectedModelJson(),
       approvalMode = BotDialogReducer.approvalMode(state),
-      isChiefOfStaff = BotDialogReducer.isChiefOfStaff(state),
     )
   }
   botDialog = BotDialogReducer.close()
   return true
-}
-
-/** Take a bot out of the roster. Its conversation and its files stay. */
-internal fun MainActivity.archiveBot(row: BotRow) {
-  runtime?.archiveBot(row.id)
 }
 
 /** Bring a hidden bot back. The runtime emits both rosters; no local patch needed. */
@@ -124,7 +118,7 @@ internal fun MainActivity.openBot(row: BotRow): Boolean {
   if (!requireRuntime()) return false
   resetForSessionChange()
   runtime?.openBot(row.id)
-  requestSessionSurface()
+  requestRoster()
   botModelOption(row)?.let { settings = SettingsUiReducer.selectModel(settings, it) }
   return true
 }

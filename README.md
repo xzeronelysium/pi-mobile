@@ -3,57 +3,61 @@
 **pi-bot** (the Android client formerly called Pi Mobile) is an actively developed client for
 Pi AI, built with Kotlin and Jetpack Compose. It runs Pi Durable in an app-owned WebView and delegates filesystem, shell, networking, and persistence work to Android-native adapters. The phone needs no separate Node.js installation or Linux userland.
 
-> **[Get the latest APK](https://github.com/xzeronelysium/pi-mobile/releases/latest)** · [Architecture](docs/architecture.md) · [Browser](docs/browser.md) · [MCP](docs/mcp.md) · [Markdown](docs/markdown.md) · [Contributing](CONTRIBUTING.md) · [Support](SUPPORT.md) · MIT licensed
+> **[Get the latest APK](https://github.com/xzeronelysium/pi-mobile/releases/latest)** · [Architecture](docs/architecture.md) · [Simplification](docs/simplification.md) · [Browser](docs/browser.md) · [MCP](docs/mcp.md) · [Markdown](docs/markdown.md) · [Contributing](CONTRIBUTING.md) · [Support](SUPPORT.md) · MIT licensed
 
 ## Features today
 
 - **Bots** — a teammate with a name, a job in plain words, its own model and a folder of its own
-  under app-private storage. Creating a bot creates that folder and its conversation; the roster sits
-  above the session list, and a bot's folder is the working directory its turns run in. Each bot
-  carries an approval level — `full` (the default, every tool live), `edits, not shell` (reads and
-  writes free, execution and network ask) or `ask first` — enforced by a gate on the tool seam: a
+  under app-private storage. Creating a bot creates that folder and its conversation; the app opens
+  on the roster, and a bot's folder is the working directory its turns run in. Each bot
+  carries an approval level — `edits, not shell` (the default: reads and writes free, execution and
+  network ask), `full` (every tool live) or `ask first` — enforced by a gate on the tool seam: a
   call that needs a person pauses the run on a card with Deny / Allow once / Always allow, and
-  "always" is remembered on the bot. Bots manage themselves from inside a turn (`update_self`
-  rewrites name, avatar, role, instructions, model, approval level, or CoS flag) and grow the roster
-  (`create_bot` makes a teammate with its own folder and conversation) — both spend-gated, so `full`
-  runs them and tighter levels ask first. A shared folder (`shared` beside the bot folders) is ensured
-  on creation for handoffs, matching OpenBot's shared workspace.
-- **The team** — true multi-agent teamwork with a Chief of Staff orchestrator: one-to-one
-  (`delegate_bot` hands a teammate a standalone brief and the teammate's own turn runs at the
-  teammate's policy, `message_bot` asks one a question), one-to-many (`delegate_parallel` fans
-  independent pieces out together, `broadcast` asks every teammate at once, `team_status` lists
-  who exists), and ephemeral workers (`spawn_subagent` runs a self-contained piece with no roster
-  entry). `ask_human` pauses the run on a question card the person answers in one tap. Mark any
-  bot Chief of Staff and it splits goals, fans work out, and synthesizes answers. The roster shows
-  who is working, who is waiting on you, and who orchestrates.
+  "always" is remembered on the bot. A shared folder (`shared` beside the bot folders) is ensured
+  on creation for handoffs.
+- **Advanced, only when asked** — the default agent is small: files, shell, one browser, search,
+  memory, questions and a clock. Sandboxes, flows, MCP, a second browser, delegation and
+  self-management are one switch in Settings → Advanced; off, they are not installed in the
+  runtime and the prompt never names them.
+- **The team** — the roster, by default, is a set of independent specialists: the person is the
+  orchestrator and routes work by opening the teammate it belongs to. `ask_human` pauses a run on a
+  question card the person answers in one tap. Delegation, fan-out, broadcast, ephemeral workers
+  and the Chief of Staff role are part of the Advanced pack; they are the power version of the same
+  roster, not the first-run product.
 - **Always on, with jobs** — Pi runs as a foreground service, so the runtime keeps living after the
   app is closed and comes back after a reboot. A job is a bot, a message and a clock — every N
   minutes or daily at a time — and it runs even with the screen off: the bot's own conversation
   opens, the prompt is sent as that bot at its own approval level, and the outcome lands in that
   chat, in a notification, and in the job's own history. Jobs never interrupt you while the app is
   on screen (they wait), they catch up once after the phone slept through a run, and a tool the bot
-  may not use alone becomes an Allow/Deny notification instead of a silent escalation. The switch
-  lives on the Jobs screen, which is also where you add, pause, edit and run one now. The team can
-  schedule itself too: `schedule_job`, `list_jobs` and `cancel_job` let a bot put its own recurring
-  work on the clock, and an agent-created job lands in the same Jobs screen. Scheduling is a write
-  in the approval policy; each scheduled run then uses that bot's own level.
+  may not use alone becomes an Allow/Deny notification instead of a silent escalation. A schedule
+  belongs to its teammate: the next run rides above that teammate's timeline, and About → Jobs
+  lists, adds, pauses, edits and runs one now. There is no separate global Jobs screen. The team
+  can schedule itself too: `schedule_job`, `list_jobs` and `cancel_job` let a bot put its own
+  recurring work on the clock, and an agent-created job lands on the same teammate. Scheduling is a
+  write in the approval policy; each scheduled run then uses that bot's own level.
 - **Memory and skills, always on** — every bot keeps persistent memory (`NOTES.md` dated lines via
   `remember` plus `MEMORY.md` standing facts, both read back every turn and searchable with
   `recall_memory`) and the app-owned skill catalog selects itself (listed every turn, auto-expanded
-  on the send path, no `/skill` required; `list/read_local_skills` inspect it, `create/revise_skill`
-  author it from inside a turn). Autonomous rules ride every turn: act within policy,
-  keep memory, use skills, manage yourself, grow the roster when needed, work through the team, and ask the person only when blocked.
-- **Home-first navigation** — the front door is a contact list, the shape dusk bot and OpenBot use.
-  A bot is one job and one chat.
-- **Chat and sessions** — start conversations and revisit session history.
+  on the send path, no `/skill` required). Skill authoring (`create/revise_skill` and the read
+  tools) is part of Advanced. The core autonomous rules ride every turn: act within policy, keep
+  memory, use skills, put recurring work on the clock, and ask the person only when blocked.
+- **Two screens** — the front door is the roster, the shape dusk bot and OpenBot use. A teammate
+  opens its own timeline: chat, runs, approvals and the next scheduled turn in one place. There is
+  no separate Chat tab and no separate Jobs screen.
+- **One timeline per teammate** — chat, scheduled runs, approvals and outcomes are one conversation,
+  not a session drawer and a separate chat.
 - **File-aware workspace** — attach files and use the app's Android workspace tools.
 - **Provider connections** — API-key setup and supported OAuth flows, depending on provider and device capabilities.
 - **Pi Durable runtime** — the app's one backend: Pi Durable in an app-owned WebView, with bots,
   conversations, the model catalogue and every provider sign-in in the app's own vault. No second
   process or separate installation is needed. See [docs/architecture.md](docs/architecture.md).
 - **Android-native runtime** — Kotlin file and SQLite adapters, bounded shell execution and streaming through Android's `/system/bin/sh` (`mksh`), and provider networking.
-- **Two native browser engines** — a headless WebView a bot can open, read, click, fill and screenshot (`browser_*`), and a bundled Lightpanda 1.0.6 driven by `web_read`/`web_run` (`web_*`). Neither needs a server or an MCP connection; see [docs/browser.md](docs/browser.md).
-- **Agent tools and integrations** — URL fetching, script execution, browser JavaScript packages in an isolated Worker, HTTP MCP (a remote Lightpanda server included — see [docs/mcp.md](docs/mcp.md)), app resources, and durable workflows.
+- **One browser, one web path** — a headless WebView a bot can open, read, click, fill and screenshot (`browser_*`), plus keyless search and `fetch_url`. The bundled Lightpanda 1.0.6 (`web_read`/`web_run`) is part of Advanced; see [docs/browser.md](docs/browser.md).
+- **Federated web search** — keyless `web_search` (general) and `web_news` (fresh items) fan DuckDuckGo, Bing, Mojeek and Wikipedia out together and merge ranked, de-duplicated hits with instant answers and related searches. Optional Tavily/Serper/Brave keys upgrade ranking when supplied. Hits open in `fetch_url` / `browser_open` / `web_read`; see [docs/search.md](docs/search.md).
+- **Agent tools and integrations** — the core is files, shell, fetch, one browser and search. The
+  Advanced pack adds script execution, isolated browser JavaScript and Python packages, HTTP MCP
+  (see [docs/mcp.md](docs/mcp.md)), app resources and durable workflows.
 
 Capabilities vary by provider and environment. Consult the app's capability report and source; upstream Pi features are not automatically available on Android. This independent project is not affiliated with or endorsed by Pi, Nous Research, or connected providers.
 
@@ -83,7 +87,10 @@ Runtime source lives in `runtime/src`; esbuild generates the JavaScript asset at
 
 ## Screenshots
 
-Real captures from the current build (v1.2.0) running on a phone. The app opens on the team roster; a bot is one job and one chat. The visual rules live in `app/src/main/java/dev/pi/mobile/theme/` and are enforced by `./gradlew :app:checkDesign`.
+Real captures from v1.2.0 running on a phone. The app opens on the team roster; a bot is one job
+and one chat. The unreleased tree removes the Chat tab and the global Jobs screen — the captures
+below predate that change. The visual rules live in `app/src/main/java/dev/pi/mobile/theme/` and are
+enforced by `./gradlew :app:checkDesign`.
 
 <p align="center">
   <img src="docs/images/overview.jpg" alt="pi-bot: team roster, a bot's chat, and the settings sheet" width="900">
@@ -97,7 +104,6 @@ Real captures from the current build (v1.2.0) running on a phone. The app opens 
     <img src="docs/images/sessions.png" alt="Team MORE sheet" width="240">
   </p>
   <p align="center">
-    <img src="docs/images/jobs.png" alt="Scheduled jobs" width="240">
     <img src="docs/images/settings.png" alt="Settings sheet" width="240">
     <img src="docs/images/model-setup.png" alt="Model picker" width="240">
   </p>

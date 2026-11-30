@@ -18,8 +18,8 @@
 // WHAT A BOT MAY DO ALONE
 // `approvalMode` and `alwaysAllow` are enforced by the approval gate (`host/approvals.mjs`), which
 // reads them off the record at the moment a tool is called: the level is never inferred from the
-// provider, the model or the conversation's age. `full` is the default — the app's behaviour before
-// the gate existed — so a bot never starts by stopping.
+// provider, the model or the conversation's age. `auto` is the default: reads and edits are free,
+// execution and the network ask. A new teammate does not start with the shell and the wallet open.
 
 import { APPROVAL_MODES, DEFAULT_APPROVAL_MODE } from './approval.mjs';
 import { TitleDoc, renameSession } from './sessions.mjs';

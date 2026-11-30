@@ -151,19 +151,14 @@ internal fun StatusTag(label: String, color: Color, modifier: Modifier = Modifie
   }
 }
 
-/** The two places the bottom bar can say you are; MORE is a door, not a place. */
-internal enum class PiNavTab { Team, Chat }
-
 /**
- * Three equal targets, nothing else. Team and Chat say where you are; MORE is the one door to
- * everything the surface is not showing right now. No status text, no badge, no extra glyph — the
- * bar is a place, not a dashboard.
+ * Two targets: the team and the one door to everything the surface is not showing. There is no
+ * Chat tab — a conversation is what a teammate opens, not a second place to stand.
  */
 @Composable
 internal fun PiBottomNav(
-  selected: PiNavTab,
+  teamSelected: Boolean,
   onTeam: () -> Unit,
-  onChat: () -> Unit,
   onMore: () -> Unit,
 ) {
   Column(Modifier.navigationBarsPadding()) {
@@ -175,8 +170,7 @@ internal fun PiBottomNav(
         .background(PiBackground),
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      NavTab(stringResource(R.string.tab_team), PiIcons.team, selected == PiNavTab.Team, onTeam, Modifier.weight(1f))
-      NavTab(stringResource(R.string.tab_chat), PiIcons.chat, selected == PiNavTab.Chat, onChat, Modifier.weight(1f))
+      NavTab(stringResource(R.string.tab_team), PiIcons.team, teamSelected, onTeam, Modifier.weight(1f))
       NavTab(stringResource(R.string.tab_more), PiIcons.more, false, onMore, Modifier.weight(1f))
     }
   }

@@ -29,8 +29,9 @@ object DurableRuntimeScripts {
     probeShell: Boolean = true,
     conversationId: Long? = null,
     botsRoot: String? = null,
+    advancedTools: Boolean = true,
   ): String {
-    val options = JSONObject().put("probeShell", probeShell)
+    val options = JSONObject().put("probeShell", probeShell).put("advancedTools", advancedTools)
     if (!workspace.isNullOrBlank()) options.put("workspace", workspace)
     if (!botsRoot.isNullOrBlank()) options.put("botsRoot", botsRoot)
     if (conversationId != null) options.put("conversationId", conversationId)
@@ -38,8 +39,6 @@ object DurableRuntimeScripts {
   }
 
   fun history(): String = guard("window.PiNative.history()")
-
-  fun snapshot(): String = guard("window.PiNative.snapshot()")
 
   fun send(config: JSONObject): String = guard("window.PiNative.send($config)")
 
@@ -75,25 +74,11 @@ object DurableRuntimeScripts {
 
   fun authState(): String = guard("window.PiNative.authState()")
 
-  /** Resolve request auth, refreshing an expired OAuth token through the provider's flow. */
-  fun getAuth(provider: String): String = guard("window.PiNative.getAuth(${JSONObject().put("provider", provider)})")
-
-  fun images(config: JSONObject): String = guard("window.PiNative.generateImages($config)")
-
-  fun classify(config: JSONObject): String = guard("window.PiNative.classify($config)")
-
-  // ------------------------------------------------------------------ sessions, usage, queue
+  // ------------------------------------------------------------------ sessions
   //
-  // Exactly the operations `runtime/src/host.mjs` exposes today. Its ids are integers — a
-  // conversation id, a fork entry id and a submission id are all refused when they are not — so a
-  // numeric string travels as a number and anything else travels as text, which the runtime rejects
-  // rather than acting on the wrong conversation.
-
-  /** The `conversations` frame: every conversation in storage, newest activity first. */
-  fun sessions(): String = guard("window.PiNative.sessions()")
-
-  /** The `tree` frame: fork edges, with no depth — `ConversationTreeReducer` computes it. */
-  fun tree(): String = guard("window.PiNative.tree()")
+  // Exactly the session operations the simplified app uses. Its ids are integers, so a numeric
+  // string travels as a number and anything else travels as text, which the runtime rejects rather
+  // than acting on the wrong conversation.
 
   /** Switch the host to another conversation; its history and event stream follow. */
   fun openSession(id: String): String =
@@ -102,50 +87,8 @@ object DurableRuntimeScripts {
   /** Create a fresh conversation and switch to it. */
   fun newSession(): String = guard("window.PiNative.newSession()")
 
-  /** Fork the active conversation at one visible entry and switch to the fork. */
-  fun forkSession(entryId: String): String =
-    guard("window.PiNative.forkSession(${JSONObject().put("entryId", idArg(entryId))})")
-
-  /** Start a new context in the active conversation, optionally with a handoff note. */
-  fun resetSession(note: String?): String {
-    val text = note?.trim().orEmpty()
-    val config = if (text.isEmpty()) "{}" else JSONObject().put("handoff", text).toString()
-    return guard("window.PiNative.resetSession($config)")
-  }
-
-  /** Rename a conversation. The name written is the one the list and the tree already report. */
-  fun renameSession(id: String, name: String): String =
-    guard("window.PiNative.renameSession(${JSONObject().put("conversationId", idArg(id)).put("name", name)})")
-
-  /** Compact older messages into a summary, optionally guided by instructions. */
-  fun compactSession(instructions: String?): String {
-    val text = instructions?.trim().orEmpty()
-    val config = if (text.isEmpty()) "{}" else JSONObject().put("instructions", text).toString()
-    return guard("window.PiNative.compactSession($config)")
-  }
-
-  /** The `usage` frame: model and tool totals plus the active conversation's context pressure. */
-  fun usage(): String = guard("window.PiNative.usage()")
-
-  /** The `inbox` frame: input waiting for a boundary in the active conversation. */
-  fun queue(): String = guard("window.PiNative.queue()")
-
-  /** Admit input that joins the running work at the next tool boundary. */
-
   /** Admit input that starts the next run once the current answer lands. */
-  fun steer(text: String): String = guard("window.PiNative.steer(${submit(text)})")
   fun followUp(text: String): String = guard("window.PiNative.followUp(${submit(text)})")
-
-  /** Withdraw a queued submission; the durable outcome is reported, never assumed. */
-  fun withdraw(submissionId: String): String =
-    guard("window.PiNative.withdraw(${JSONObject().put("submissionId", idArg(submissionId))})")
-
-  /**
-   * Export the active transcript. The exporter renders `markdown`, `json` or `jsonl` and rejects
-   * anything else, so the caller asks for one of those and the file is named for what came back.
-   */
-  fun exportSession(format: String): String =
-    guard("window.PiNative.exportSession(${JSONObject().put("format", format)})")
 
   /** A queued submission carries its text and the request id its outcome is reported under. */
   private fun submit(text: String): String = JSONObject()
@@ -265,9 +208,6 @@ object DurableRuntimeScripts {
    * the bot's recorded thread is not in this workspace's store, which is a normal first visit.
    */
   fun openBot(id: String): String = guard("window.PiNative.openBot(${JSONObject().put("id", id)})")
-
-  /** Take a bot out of the roster, keeping its conversation and its folder. */
-  fun archiveBot(id: String): String = guard("window.PiNative.archiveBot(${JSONObject().put("id", id)})")
 
   /** The hidden roster: archived bots the person can bring back with one tap. */
   fun hiddenBots(): String = guard("window.PiNative.hiddenBots()")

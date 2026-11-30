@@ -4,6 +4,28 @@ Notable changes to pi-bot are documented here. Entries are grouped by release; d
 
 ## Unreleased
 
+- Simplified the product to two screens. **Team** is the roster; **Agent** is one teammate's
+  timeline, with the next scheduled run in a band above it and every schedule reachable from About.
+  The Chat tab and the global Jobs screen are gone; jobs are the teammate's clock. The agent's MORE
+  sheet is three routes (About, Model, Settings), the home's is three (New bot, Model, Settings), and
+  the settings index is Model, Effort, Stay on and Advanced.
+- First run is onboarding: with no model the empty roster offers the model picker; once a model is
+  selected it offers the first teammate. A new bot is a name and a job; instructions and approval
+  are depth on About. New bots default to `auto` (reads and edits free, execution and the network
+  ask) instead of `full`.
+- The core runtime is now files, shell, fetch, the WebView browser, search, memory, `ask_human` and
+  the job clock. Script sandboxes, Lightpanda, flows, MCP, delegation/fan-out, self-management and
+  skill authoring sit behind one Settings → Advanced → Power tools switch, off by default. The app
+  passes `advancedTools` on `init`; the runtime uninstalls the pack before the harness opens and the
+  team/autonomy sections render a core version that never names a missing tool. Added runtime tests
+  for the core/power split and the core sections.
+- Removed the queue and context panels, the in-chat teammate switcher, archive/hide, image and
+  classifier operations, the model visibility checklist (search, connect and select remain), and
+  the Workspace sheet's template/extension/MCP entries from the main surface. The dead data layer
+  went with them: the session drawer/list, entry tree, usage and queue projections, and export are
+  gone from the Kotlin client and their reducers/tests deleted; the runtime still emits those
+  frames, and the client ignores them without turning them into unknown-event log lines. The old
+  `docs/images/jobs.png` capture is removed.
 - Rebuilt the UI around one visual system: a single palette, type scale and spacing scale in
   `theme/`, shared components in `theme/Components.kt` (`PiScreenFrame`, `PiSheetHandle`,
   `PiEmptyState`, `PiInlineError`, `PiLiveRule`, `piPressable`), one sheet handle, one press

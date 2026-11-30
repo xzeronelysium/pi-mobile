@@ -10,7 +10,6 @@ import dev.pi.mobile.chat.ChatAttachmentReducer
 import dev.pi.mobile.chat.ChatEntry
 import dev.pi.mobile.chat.CommandRow
 import dev.pi.mobile.chat.ComposerDraft
-import dev.pi.mobile.chat.EXPORT_MARKDOWN
 import dev.pi.mobile.chat.PendingAttachment
 import dev.pi.mobile.chat.PickerSheet
 import dev.pi.mobile.chat.PromptAttachments
@@ -40,7 +39,6 @@ internal fun MainActivity.sendToBot() {
     if (text.isEmpty()) return
     runtime?.followUp(text)
     draft = ""
-    requestInbox()
     return
   }
   if (text.isEmpty() && attachments.isEmpty()) return
@@ -63,10 +61,7 @@ internal fun MainActivity.sendToBot() {
 internal fun MainActivity.runLocalCommand(row: CommandRow, arguments: String) {
   val handled = when (row.name) {
     "new" -> { newSession(); true }
-    "compact" -> { runtime?.compactSession(arguments.takeIf { it.isNotBlank() }); true }
     "reload" -> { refreshModels(); true }
-    "export" -> { export(EXPORT_MARKDOWN); true }
-    "usage" -> { requestSessionSurface(); true }
     else -> false
   }
   draft = ""

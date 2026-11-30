@@ -24,9 +24,9 @@ import {
 import { createApprovalGate } from '../src/host/approvals.mjs';
 import { newBot } from '../src/bots.mjs';
 
-test('the ladder is ask, auto, full — and full is the default', () => {
+test('the ladder is ask, auto, full — and auto is the default', () => {
   assert.deepEqual([...APPROVAL_MODES], ['ask', 'auto', 'full']);
-  assert.equal(DEFAULT_APPROVAL_MODE, 'full');
+  assert.equal(DEFAULT_APPROVAL_MODE, 'auto');
 });
 
 test('every tool this app installs is classified, and an unknown name is never a read', () => {
@@ -48,6 +48,11 @@ test('every tool this app installs is classified, and an unknown name is never a
     sandbox_capabilities: 'read',
     js_search: 'read',
     js_info: 'read',
+    web_search: 'network',
+    web_news: 'network',
+    browser_open: 'network',
+    browser_read: 'network',
+    web_read: 'network',
     // The team layer: asking is free, remembering is a write, delegation spends.
     // True multi-agent teamwork adds fan-out, broadcast and ephemeral workers (all spend);
     // introspection and memory recall are free reads. Self-management spends like delegation —
@@ -217,8 +222,8 @@ test('full access never reaches the card: the tool runs unprompted', async () =>
   const bot = { ...newBot({ name: 'Nova' }, { id: 'bot_1', folder: '/f' }), threadId: 0 };
   const botsRef = { bots: [] };
   await withGatedHarness({ answer: { approved: true }, botsRef }, async ({ conversation, ran, calls, emits, botsRef, send }) => {
-    // The bot runs at `full`, which is the default the record was created with.
-    botsRef.bots = [{ ...bot, threadId: conversation.id }];
+    // `full` is one deliberate choice away from the default; a person can pick it per bot.
+    botsRef.bots = [{ ...bot, threadId: conversation.id, approvalMode: 'full' }];
     assert.equal(botsRef.bots[0].approvalMode, 'full');
     await send();
     assert.deepEqual(ran, ['probe_tool']);
@@ -269,11 +274,12 @@ test('the remembered tool is not asked about again', async () => {
   });
 });
 
-test('an ordinary session has no bot, so it runs at full and is never gated', async () => {
+test('an ordinary session has no bot, so it uses the safe default and asks', async () => {
   await withGatedHarness({ answer: { approved: false } }, async ({ ran, calls, emits, send }) => {
     await send();
-    assert.deepEqual(ran, ['probe_tool']);
-    assert.deepEqual(calls, []);
-    assert.equal(emits.some(event => event.type === 'approval.ask'), false);
+    assert.deepEqual(ran, []);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].operation, 'approval.ask');
+    assert.equal(emits.some(event => event.type === 'approval.ask'), true);
   });
 });

@@ -20,10 +20,12 @@ class DurableRuntime(
   private val workspace: File?,
   /** The conversation the user was last reading, to resume when it still exists; null starts fresh. */
   private val resumeConversation: Long? = null,
+  /** False keeps the power pack — sandboxes, flows, MCP, Lightpanda, team tools — out of the registry. */
+  advancedTools: Boolean,
   onEvent: (DurableEvent) -> Unit,
 ) : Closeable {
   private val context = context.applicationContext
-  private val host = NativeRuntimeHost(context, workspace?.path, resumeConversation) { json ->
+  private val host = NativeRuntimeHost(context, workspace?.path, resumeConversation, advancedTools = advancedTools) { json ->
     DurableEvent.parse(json)?.let(onEvent)
   }
 
@@ -40,8 +42,6 @@ class DurableRuntime(
   fun reach(): CapabilityReport.Reach = host.reach()
 
   fun history() = host.requestHistory()
-
-  fun snapshot() = host.requestSnapshot()
 
   fun send(config: JSONObject) = host.send(config)
 
@@ -71,61 +71,20 @@ class DurableRuntime(
 
   fun authState() = host.authState()
 
-  fun getAuth(provider: String) = host.getAuth(provider)
-
-  fun images(config: JSONObject) = host.images(config)
-
-  fun classify(config: JSONObject) = host.classify(config)
-
-  // --------------------------------------------------------- sessions, usage, queue
+  // --------------------------------------------------------- sessions
   //
-  // These are the session surfaces the UI drives: the history drawer, the dock's usage line and
-  // the queue dialog. Results arrive as events (`DurableEvent.Conversations`, `Tree`, `Usage`,
-  // `Inbox`, `Export`, `Switched`, `Compacted`), so nothing is returned here. The script builders
-  // are what the bridge contract is checked against; see [DurableRuntimeScripts].
+  // Switching and the one queued shape the composer uses. The switch is reported as `Switched`,
+  // so nothing is returned here. The script builders are what the bridge contract is checked
+  // against; see [DurableRuntimeScripts].
 
-  /** Every conversation in storage: the `conversations` frame. */
-  fun sessions() = host.evaluate(DurableRuntimeScripts.sessions())
-
-  /** The active conversation's entry tree: the `tree` frame. */
-  fun tree() = host.evaluate(DurableRuntimeScripts.tree())
-
-  /** Switch to another conversation; its history and event stream follow. Resets run/queue state. */
+  /** Switch to another conversation; its history and event stream follow. */
   fun openSession(id: String) = host.evaluate(DurableRuntimeScripts.openSession(id))
 
   /** Create a fresh conversation and switch to it. */
   fun newSession() = host.evaluate(DurableRuntimeScripts.newSession())
 
-  /** Fork the active conversation at one visible entry and switch to the fork. */
-  fun forkSession(entryId: String) = host.evaluate(DurableRuntimeScripts.forkSession(entryId))
-
-  /** Start a new context, optionally with a handoff note. */
-  fun resetSession(note: String? = null) = host.evaluate(DurableRuntimeScripts.resetSession(note))
-
-  /** Rename a conversation: the name the list and the tree already report. */
-  fun renameSession(id: String, name: String) = host.evaluate(DurableRuntimeScripts.renameSession(id, name))
-
-  /** Compact older messages into a summary; the durable outcome arrives as `session.compacted`. */
-  fun compactSession(instructions: String? = null) =
-    host.evaluate(DurableRuntimeScripts.compactSession(instructions))
-
-  /** Session spend plus the active conversation's own usage. */
-  fun usage() = host.evaluate(DurableRuntimeScripts.usage())
-
-  /** Input waiting for a boundary in the active conversation: the `inbox` frame. */
-  fun queue() = host.evaluate(DurableRuntimeScripts.queue())
-
-  /** Admit input that joins the running work at the next tool boundary. */
-
   /** Admit input that starts the next run once the current answer lands. */
-  fun steer(text: String) = host.evaluate(DurableRuntimeScripts.steer(text))
   fun followUp(text: String) = host.evaluate(DurableRuntimeScripts.followUp(text))
-
-  /** Withdraw a queued submission. */
-  fun withdraw(submissionId: String) = host.evaluate(DurableRuntimeScripts.withdraw(submissionId))
-
-  /** Export the active transcript as `markdown` or `jsonl`; the file arrives as an `export` event. */
-  fun exportSession(format: String) = host.evaluate(DurableRuntimeScripts.exportSession(format))
 
   // --------------------------------------------------------- bots
   //
@@ -145,9 +104,6 @@ class DurableRuntime(
 
   /** Open a bot's conversation, creating one for this workspace when the bot has not run here yet. */
   fun openBot(id: String) = host.evaluate(DurableRuntimeScripts.openBot(id))
-
-  /** Take a bot out of the roster. Its conversation and files are kept. */
-  fun archiveBot(id: String) = host.evaluate(DurableRuntimeScripts.archiveBot(id))
 
   /** The hidden roster, emitted as its own frame. */
   fun hiddenBots() = host.evaluate(DurableRuntimeScripts.hiddenBots())

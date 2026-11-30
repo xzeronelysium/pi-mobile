@@ -15,14 +15,11 @@ data class BotDraft(
   val role: String = "",
   val instructions: String = "",
   /**
-   * A new bot starts at the app's own default level. A record we did not read, by contrast, reads
-   * as [ApprovalMode.DEFAULT] — an absent field must never be read as permission.
+   * A new bot starts one rung short of full: reads and edits are free, execution and the network
+   * ask. A record we did not read reads as [ApprovalMode.DEFAULT] — an absent field must never be
+   * read as permission.
    */
-  val approvalMode: ApprovalMode = ApprovalMode.Full,
-  /** True when this bot orchestrates the team as Chief of Staff: split, fan out, synthesize. */
-  val isChiefOfStaff: Boolean = false,
-  /** True while the save is in flight, so a double tap cannot create two bots. */
-  val saving: Boolean = false,
+  val approvalMode: ApprovalMode = ApprovalMode.Auto,
 )
 
 /** The dialog's own state: closed when [draft] is null. */
@@ -51,7 +48,6 @@ object BotDialogReducer {
       role = row.role,
       instructions = row.instructions,
       approvalMode = row.approvalMode,
-      isChiefOfStaff = row.isChiefOfStaff,
     ),
   )
 
@@ -71,15 +67,10 @@ object BotDialogReducer {
     return state.copy(draft = draft.copy(approvalMode = mode))
   }
 
-  fun setChiefOfStaff(state: BotDialogState, chief: Boolean): BotDialogState {
-    val draft = state.draft ?: return state
-    return state.copy(draft = draft.copy(isChiefOfStaff = chief))
-  }
-
   /** A save is allowed while the dialog is open, the name is real text, and nothing is in flight. */
   fun canSave(state: BotDialogState, busy: Boolean): Boolean {
     val draft = state.draft ?: return false
-    return !busy && !draft.saving && draft.name.trim().isNotEmpty()
+    return !busy && draft.name.trim().isNotEmpty()
   }
 
   /** The name the save will use: trimmed, so a record never carries the spaces around it. */
@@ -90,8 +81,6 @@ object BotDialogReducer {
   fun instructions(state: BotDialogState): String = state.draft?.instructions?.trim().orEmpty()
 
   fun approvalMode(state: BotDialogState): ApprovalMode = state.draft?.approvalMode ?: ApprovalMode.DEFAULT
-
-  fun isChiefOfStaff(state: BotDialogState): Boolean = state.draft?.isChiefOfStaff ?: false
 
   /**
    * The update payload: the id plus the fields this dialog owns. Fields it does not own (the model,
@@ -107,19 +96,6 @@ object BotDialogReducer {
       .put("role", role(state))
       .put("instructions", instructions(state))
       .put("approvalMode", draft.approvalMode.wire)
-      .put("isChiefOfStaff", draft.isChiefOfStaff)
-  }
-
-  /** The create payload: what a new bot records, including whether it orchestrates the team. */
-  fun createPayload(state: BotDialogState): JSONObject? {
-    val draft = state.draft ?: return null
-    if (draft.editingId != null) return null
-    return JSONObject()
-      .put("name", name(state))
-      .put("role", role(state))
-      .put("instructions", instructions(state))
-      .put("approvalMode", draft.approvalMode.wire)
-      .put("isChiefOfStaff", draft.isChiefOfStaff)
   }
 
   /** The title the dialog shows: the mode, in the same words the roster uses. */

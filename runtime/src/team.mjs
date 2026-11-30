@@ -143,7 +143,7 @@ export async function lastAnswer(conversation, context, { scan = 10 } = {}) {
  * Persistent memory and autonomous skill use ride alongside: the section names both so they stay
  * active without any one bot's instructions having to remember them.
  */
-export function teamSection({ readBots, readNotes, readMemory }) {
+export function teamSection({ readBots, readNotes, readMemory, advanced = () => true }) {
   return section('team', async input => {
     // `readBots` may hand the stored registry document or the list; the section only ever wants the
     // list, and a shape it cannot read must not cost a bot its identity.
@@ -161,6 +161,7 @@ export function teamSection({ readBots, readNotes, readMemory }) {
       })(),
     ]);
     const others = (Array.isArray(bots) ? bots : []).filter(candidate => candidate.id !== bot.id);
+    const power = typeof advanced === 'function' ? advanced() : advanced !== false;
     const chief = findChiefOfStaff(bots);
     const mineIsChief = isChiefOfStaff(bot);
     const teammates = others.length > 0
@@ -170,26 +171,38 @@ export function teamSection({ readBots, readNotes, readMemory }) {
     const lines = [
       `You are ${bot.name}.${bot.role ? ` ${bot.role}.` : ''} Your folder is ${bot.folder || 'not set'}.`,
     ];
-    if (mineIsChief) lines.push(COS_GUIDANCE);
-    if (teammates) {
+    if (power) {
+      if (mineIsChief) lines.push(COS_GUIDANCE);
+      if (teammates) {
+        lines.push(
+          `Your teammates are listed below. Reach them with message_bot (a question they answer in one reply) or`,
+          `delegate_bot (work, with a brief that stands on its own, because they cannot see this conversation).`,
+          `Fan independent pieces out together with delegate_parallel, message everyone at once with broadcast, check who does what with team_status, or run a self-contained piece on an ephemeral subagent with spawn_subagent.`,
+          workerGuidance(mineIsChief ? null : chief),
+          teammates,
+        );
+      } else {
+        lines.push('You have no teammates. Do not invent any, and do not promise work to a bot that does not exist.');
+        lines.push('You can still run a self-contained piece on an ephemeral subagent with spawn_subagent when the work splits cleanly.');
+        lines.push('You can also create a teammate with create_bot when the work needs a job no bot covers — give it a name and a self-contained role and instructions.');
+      }
+    } else if (others.length > 0) {
       lines.push(
-        `Your teammates are listed below. Reach them with message_bot (a question they answer in one reply) or`,
-        `delegate_bot (work, with a brief that stands on its own, because they cannot see this conversation).`,
-        `Fan independent pieces out together with delegate_parallel, message everyone at once with broadcast, check who does what with team_status, or run a self-contained piece on an ephemeral subagent with spawn_subagent.`,
-        workerGuidance(mineIsChief ? null : chief),
-        teammates,
+        'You are one of several independent teammates. The person routes work between you; you cannot message or delegate to the others yourself.',
       );
-    } else {
-      lines.push('You have no teammates. Do not invent any, and do not promise work to a bot that does not exist.');
-      lines.push('You can still run a self-contained piece on an ephemeral subagent with spawn_subagent when the work splits cleanly.');
-      lines.push('You can also create a teammate with create_bot when the work needs a job no bot covers — give it a name and a self-contained role and instructions.');
     }
     lines.push(
       'When the work needs something only the person knows, ask with ask_human and wait for the card they answer.',
       'Persistent memory is always on: what you keep with remember (and MEMORY.md beside it) is read back on every turn — search it with recall_memory before asking about something you may already know.',
-      'Skills are always on: when the work matches a skill in the catalog, follow its instructions automatically. List them with list_local_skills, read one with read_local_skill, and save reusable workflows with create_skill (revise_skill to update).',
-      'You manage your own identity with update_self (name, avatar, role, instructions, model, approval level, Chief of Staff flag). Changing to a more permissive approval level or creating bots asks the person first unless you already run at full access.',
+      power
+        ? 'Skills are always on: when the work matches a skill in the catalog, follow its instructions automatically. List them with list_local_skills, read one with read_local_skill, and save reusable workflows with create_skill (revise_skill to update).'
+        : 'Skills are always on: when the work matches a skill in the catalog, follow its instructions automatically.',
     );
+    if (power) {
+      lines.push(
+        'You manage your own identity with update_self (name, avatar, role, instructions, model, approval level, Chief of Staff flag). Changing to a more permissive approval level or creating bots asks the person first unless you already run at full access.',
+      );
+    }
     const memoryText = String(memory ?? '').trim();
     if (notes.trim()) {
       lines.push('', 'Notes you have kept about this person and how they like things done:', notes.trim());
@@ -588,7 +601,7 @@ export function createTeamTools({ harnessOf, readBots, askHuman, rememberNote, e
             },
             additionalProperties: false,
           },
-          approvalMode: { type: 'string', description: 'What it may do alone: ask, auto, or full (default full).' },
+          approvalMode: { type: 'string', description: 'What it may do alone: ask, auto, or full (default auto).' },
           isChiefOfStaff: { type: 'boolean', description: 'True when the new bot should orchestrate the team.' },
         },
         required: ['name'],

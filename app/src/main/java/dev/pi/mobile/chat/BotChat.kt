@@ -34,9 +34,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import dev.pi.mobile.AppVersion
 import dev.pi.mobile.PiIcons
+import dev.pi.mobile.R
+import dev.pi.mobile.jobs.JobSchedule
+import dev.pi.mobile.jobs.PiJob
 import dev.pi.mobile.theme.PiAccent
 import dev.pi.mobile.theme.PiBackground
 import dev.pi.mobile.theme.PiEmptyState
@@ -45,24 +50,24 @@ import dev.pi.mobile.theme.PiForeground
 import dev.pi.mobile.theme.PiGeometry
 import dev.pi.mobile.theme.PiHairline
 import dev.pi.mobile.theme.PiLabel
+import dev.pi.mobile.theme.PiLiveRule
+import dev.pi.mobile.theme.PiMuted
 import dev.pi.mobile.theme.PiRule
 import dev.pi.mobile.theme.PiScreenFrame
-import dev.pi.mobile.theme.PiLiveRule
 import dev.pi.mobile.theme.PiSecondary
 import dev.pi.mobile.theme.PiSpace
 import dev.pi.mobile.theme.PiSurface
 import dev.pi.mobile.theme.PiType
 import dev.pi.mobile.theme.piPressable
-import androidx.compose.ui.res.stringResource
-import dev.pi.mobile.R
 
 /**
- * One bot's chat.
+ * One teammate's timeline.
  *
  * A contact onto its own thread. The chrome is shared with the team home ([ChatChrome.kt]): a
- * quiet header, a transcript, one input row and the bottom bar. The bot's identity — initials,
- * name, job and live status — lives in the header; everything else is behind MORE. Messages go to
- * this bot through [onSend], and a message while it is working queues rather than steering.
+ * quiet header, the schedule line, a transcript, one input row and the bottom bar. The bot's
+ * identity — initials, name, job and live status — lives in the header; its settings live behind
+ * MORE. Scheduled runs are not a second screen: they are this same conversation, with the next
+ * run named above it.
  */
 @Composable
 internal fun BotChatScreen(
@@ -80,11 +85,10 @@ internal fun BotChatScreen(
   notice: String?,
   /** The composer's one metadata line, the same projection the session surface uses. */
   dock: ComposerDockState,
-  /** The whole roster, so the chat can switch teammates without a trip back to the home. */
-  bots: BotList = BotList(),
-  /** Archived teammates, restorable from MORE. */
-  hidden: BotList = BotList(),
-  compactInstructions: String,
+  /** The next run for this teammate, or null when nothing is scheduled. */
+  scheduleLine: String?,
+  /** Every schedule this teammate owns; the sheet edits one and can add another. */
+  schedules: List<PiJob>,
   workspaceLabel: String,
   onDraft: (String) -> Unit,
   onSend: () -> Unit,
@@ -96,10 +100,6 @@ internal fun BotChatScreen(
   onOpenAttachment: (AttachedFileRef) -> Unit,
   onBack: () -> Unit,
   onEdit: (BotRow) -> Unit,
-  onHide: (BotRow) -> Unit,
-  onNewBot: () -> Unit,
-  onRestore: (BotRow) -> Unit,
-  onSwitchBot: (BotRow) -> Unit,
   onModel: () -> Unit,
   onApproval: (BotRow, ApprovalMode) -> Unit,
   onApprove: (Boolean) -> Unit,
@@ -109,24 +109,19 @@ internal fun BotChatScreen(
   onDeclineHuman: () -> Unit,
   onDismissNotice: () -> Unit,
   onChevron: () -> Unit,
-  onWithdraw: (String) -> Unit,
-  onRefreshQueue: () -> Unit,
-  onCompactInstructions: (String) -> Unit,
-  onCompact: () -> Unit,
-  onResetContext: () -> Unit,
+  onNewSchedule: () -> Unit,
+  onEditSchedule: (PiJob) -> Unit,
 ) {
   var panel by remember(bot?.id) { mutableStateOf(false) }
-  var teamOpen by remember { mutableStateOf(false) }
   var moreOpen by remember { mutableStateOf(false) }
-  BackHandler(enabled = panel || teamOpen || moreOpen) {
+  var scheduleOpen by remember { mutableStateOf(false) }
+  BackHandler(enabled = panel || moreOpen || scheduleOpen) {
     when {
+      scheduleOpen -> scheduleOpen = false
       moreOpen -> moreOpen = false
-      teamOpen -> teamOpen = false
       else -> panel = false
     }
   }
-  var queueOpen by remember { mutableStateOf(false) }
-  var contextOpen by remember { mutableStateOf(false) }
   // The measured height of the dock: the transcript's bottom reserve tracks it instead of guessing.
   var bottomOverlayHeightPx by remember { mutableIntStateOf(0) }
   val name = bot?.name ?: stringResource(R.string.new_bot)
@@ -153,6 +148,9 @@ internal fun BotChatScreen(
         },
       )
       PiLiveRule(live = busy)
+      if (scheduleLine != null) {
+        ScheduleBand(line = scheduleLine, onClick = { scheduleOpen = true })
+      }
       if (transcript.isEmpty()) {
         val hello = stringResource(R.string.hello_name, name)
         QuietEmptyState(
@@ -177,8 +175,8 @@ internal fun BotChatScreen(
       }
     }
     // The one dock: nothing permanent above the input. A line appears only when something needs a
-    // person or an answer; model, effort, usage and queue all live in MORE.
-    if (!panel && !teamOpen) {
+    // person or an answer; model, effort and the schedule all live in MORE.
+    if (!panel) {
       ComposerDock(
         draft = draft,
         busy = busy,
@@ -201,69 +199,29 @@ internal fun BotChatScreen(
         },
         footer = {
           PiBottomNav(
-            selected = PiNavTab.Chat,
+            teamSelected = false,
             onTeam = onBack,
-            onChat = {},
             onMore = { moreOpen = true },
           )
-        },
-      )
-    }
-    if (teamOpen) {
-      BotSwitcherPanel(
-        bots = bots,
-        currentId = bot?.id,
-        onClose = { teamOpen = false },
-        onSwitch = { row ->
-          onSwitchBot(row)
-          teamOpen = false
-        },
-        onNewBot = {
-          onNewBot()
-          teamOpen = false
         },
       )
     }
     if (panel && bot != null) {
       BotPanel(
         bot = bot,
+        scheduleLine = scheduleLine,
+        scheduleCount = schedules.size,
         onClose = { panel = false },
         onEdit = { onEdit(bot) },
-        onHide = { onHide(bot) },
-        onSwitch = {
-          panel = false
-          teamOpen = true
-        },
         onModel = onModel,
         onApproval = { mode -> onApproval(bot, mode) },
+        onSchedule = {
+          panel = false
+          scheduleOpen = true
+        },
       )
     }
   }
-  }
-  if (queueOpen) {
-    QueueDialog(
-      inbox = dock.inbox,
-      onWithdraw = onWithdraw,
-      onRefresh = onRefreshQueue,
-      onDismiss = { queueOpen = false },
-    )
-  }
-  if (contextOpen) {
-    ContextDialog(
-      instructions = compactInstructions,
-      onInstructions = onCompactInstructions,
-      busy = busy,
-      ready = ready,
-      onCompact = {
-        onCompact()
-        contextOpen = false
-      },
-      onReset = {
-        onResetContext()
-        contextOpen = false
-      },
-      onDismiss = { contextOpen = false },
-    )
   }
   humanAsk.card?.let {
     HumanAskDialog(
@@ -292,10 +250,6 @@ internal fun BotChatScreen(
             moreOpen = false
           })
         }
-        add(ChatAction(stringResource(R.string.switch_teammate), stringResource(R.string.switch_teammate_detail), PiIcons.team) {
-          teamOpen = true
-          moreOpen = false
-        })
         add(ChatAction(stringResource(R.string.model), stringResource(R.string.model_bot_detail), PiIcons.model) {
           onModel()
           moreOpen = false
@@ -304,35 +258,10 @@ internal fun BotChatScreen(
           onChevron()
           moreOpen = false
         })
-        add(ChatAction(stringResource(R.string.context_usage), stringResource(R.string.context_usage_detail), PiIcons.history) {
-          contextOpen = true
-          moreOpen = false
-        })
-        add(ChatAction(stringResource(R.string.pending_queue), stringResource(R.string.pending_queue_detail), PiIcons.queue) {
-          queueOpen = true
-          onRefreshQueue()
-          moreOpen = false
-        })
-        add(ChatAction(stringResource(R.string.new_bot), stringResource(R.string.new_bot_short), PiIcons.plus) {
-          onNewBot()
-          moreOpen = false
-        })
-        if (bot != null) {
-          add(ChatAction(stringResource(R.string.edit_job), stringResource(R.string.edit_job_detail), PiIcons.edit) {
-            onEdit(bot)
-            moreOpen = false
-          })
-          add(ChatAction(stringResource(R.string.hide_from_team), stringResource(R.string.hide_from_team_detail), PiIcons.close) {
-            onHide(bot)
-            moreOpen = false
-          })
-        }
       },
       footnote = piFootnote(
         headline = dock.model.takeIf { it.isNotBlank() } ?: stringResource(R.string.no_model),
-        detail = listOf(dock.effort, UsageReducer.compactFooter(dock.usage))
-          .filter { it.isNotBlank() }
-          .joinToString(" · "),
+        detail = dock.effort.takeIf { it.isNotBlank() }.orEmpty(),
         state = when {
           busy -> stringResource(R.string.state_streaming)
           ready -> stringResource(R.string.state_ready)
@@ -341,9 +270,65 @@ internal fun BotChatScreen(
         workspace = workspaceLabel,
         version = AppVersion.of(LocalContext.current),
       ),
-      hiddenActions = hiddenBotActions(hidden, onRestore) { moreOpen = false },
       onDismiss = { moreOpen = false },
     )
+  }
+  if (scheduleOpen) {
+    PiMoreSheet(
+      title = stringResource(R.string.jobs).uppercase(),
+      actions = buildList {
+        for (job in schedules) {
+          add(ChatAction(
+            title = job.name,
+            detail = listOf(
+              JobSchedule.describe(job),
+              if (job.enabled) "" else stringResource(R.string.paused),
+            ).filter { it.isNotBlank() }.joinToString(" · "),
+            icon = PiIcons.history,
+          ) {
+            onEditSchedule(job)
+            scheduleOpen = false
+          })
+        }
+        add(ChatAction(
+          title = stringResource(R.string.new_job),
+          detail = stringResource(R.string.new_job_detail),
+          icon = PiIcons.plus,
+        ) {
+          onNewSchedule()
+          scheduleOpen = false
+        })
+      },
+      footnote = stringResource(R.string.schedule_sheet_detail),
+      onDismiss = { scheduleOpen = false },
+    )
+  }
+}
+
+/** The next run on this teammate's clock: one line, tappable, and never a separate screen. */
+@Composable
+private fun ScheduleBand(line: String, onClick: () -> Unit) {
+  Column {
+    Row(
+      Modifier
+        .fillMaxWidth()
+        .heightIn(min = PiSpace.Touch)
+        .piPressable(onClick = onClick)
+        .padding(horizontal = PiSpace.Screen),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      PiLabel(stringResource(R.string.jobs_label), color = PiMuted)
+      Spacer(Modifier.width(PiSpace.x2))
+      Text(line, style = PiType.Meta, color = PiSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      Spacer(Modifier.weight(1f))
+      androidx.compose.material3.Icon(
+        painter = painterResource(PiIcons.chevron),
+        contentDescription = null,
+        tint = PiMuted,
+        modifier = Modifier.size(PiGeometry.IconSm),
+      )
+    }
+    PiRule()
   }
 }
 
@@ -423,54 +408,6 @@ private fun QuietEmptyState(
   }
 }
 
-/**
- * Switch teammates without leaving the conversation. It is the home roster in the chat's own
- * voice — attention first, the same status LEDs, the open bot marked by the accent rail — because
- * hopping between bots is the thing a person does most once the team is more than one.
- */
-@Composable
-private fun BotSwitcherPanel(
-  bots: BotList,
-  currentId: String?,
-  onClose: () -> Unit,
-  onSwitch: (BotRow) -> Unit,
-  onNewBot: () -> Unit,
-) {
-  val rows = BotListReducer.attentionFirst(bots.rows)
-  Column(
-    Modifier
-      .fillMaxSize()
-      .background(PiBackground)
-      .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
-      .statusBarsPadding()
-      .navigationBarsPadding()
-      .verticalScroll(rememberScrollState()),
-  ) {
-    PanelHeader(title = stringResource(R.string.team), onClose = onClose)
-    PiLabel(
-      stringResource(R.string.switch_count, rows.size),
-      color = PiSecondary,
-      modifier = Modifier.padding(start = PiSpace.Screen, top = PiSpace.x4, bottom = PiSpace.x1),
-    )
-    for (row in rows) {
-      SwitcherRow(
-        row = row,
-        current = row.id == currentId,
-        onClick = { onSwitch(row) },
-      )
-    }
-    ChatActionRow(
-      action = ChatAction(
-        title = stringResource(R.string.new_bot),
-        detail = stringResource(R.string.new_bot_switch_detail),
-        icon = PiIcons.plus,
-        onClick = onNewBot,
-      ),
-      horizontalPadding = PiSpace.Screen,
-    )
-  }
-}
-
 /** The back row both full-screen panels share: the word "chat" returns to the conversation. */
 @Composable
 private fun PanelHeader(title: String, onClose: () -> Unit) {
@@ -491,59 +428,20 @@ private fun PanelHeader(title: String, onClose: () -> Unit) {
   PiRule()
 }
 
-@Composable
-private fun SwitcherRow(row: BotRow, current: Boolean, onClick: () -> Unit) {
-  Row(
-    Modifier
-      .fillMaxWidth()
-      .heightIn(min = PiSpace.Row)
-      .piPressable(onClick = onClick)
-      .padding(horizontal = PiSpace.Screen),
-    verticalAlignment = Alignment.CenterVertically,
-  ) {
-    if (current) {
-      Box(Modifier.width(PiSpace.RailWidth).height(PiGeometry.Rail).background(PiAccent))
-      Spacer(Modifier.width(PiSpace.x2))
-    }
-    Box(
-      Modifier.size(PiGeometry.AvatarSm).background(PiSurface, CircleShape).border(PiSpace.Hairline, PiHairline, CircleShape),
-      contentAlignment = Alignment.Center,
-    ) {
-      Text(row.initials, style = PiType.Meta, color = if (current) PiAccent else PiSecondary)
-    }
-    Spacer(Modifier.width(PiSpace.x3))
-    Column(Modifier.weight(1f)) {
-      Text(
-        row.name,
-        style = PiType.Ui,
-        color = if (current) PiAccent else PiForeground,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-      )
-      val job = BotListReducer.subtitle(row)
-      if (job.isNotEmpty()) {
-        Text(job, style = PiType.Meta, color = PiSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-      }
-    }
-    when {
-      row.isWaiting -> StatusTag(stringResource(R.string.status_needs_you), PiError, Modifier.padding(start = PiSpace.x2))
-      row.isWorking -> StatusTag(stringResource(R.string.status_working), PiAccent, Modifier.padding(start = PiSpace.x2))
-      current -> StatusTag(stringResource(R.string.status_here), PiAccent, Modifier.padding(start = PiSpace.x2))
-    }
-  }
-  PiRule()
-}
-
-/** The bot's own page: job, model, how much it may do alone. Editing the job opens the same dialog the roster uses. */
+/**
+ * The teammate's own page: job, model, how much it may do alone, and its clock. Editing the job
+ * opens the same dialog the agent's schedule uses.
+ */
 @Composable
 private fun BotPanel(
   bot: BotRow,
+  scheduleLine: String?,
+  scheduleCount: Int,
   onClose: () -> Unit,
   onEdit: () -> Unit,
-  onHide: () -> Unit,
-  onSwitch: () -> Unit,
   onModel: () -> Unit,
   onApproval: (ApprovalMode) -> Unit,
+  onSchedule: () -> Unit,
 ) {
   Column(
     Modifier
@@ -563,7 +461,13 @@ private fun BotPanel(
       }
     }
     PiRule()
-    PanelRow(title = stringResource(R.string.switch_teammate), trailing = "", onClick = onSwitch)
+    PanelRow(title = stringResource(R.string.about_bot), trailing = stringResource(R.string.edit), onClick = onEdit)
+    PanelRow(
+      title = stringResource(R.string.jobs),
+      trailing = scheduleLine
+        ?: if (scheduleCount > 0) stringResource(R.string.paused) else stringResource(R.string.new_job),
+      onClick = onSchedule,
+    )
     PiRule()
     PiLabel(stringResource(R.string.model_label), color = PiSecondary, modifier = Modifier.padding(start = PiSpace.Screen, top = PiSpace.x4, bottom = PiSpace.x1))
     PanelRow(
@@ -585,16 +489,6 @@ private fun BotPanel(
         onClick = { onApproval(mode) },
       )
     }
-    Spacer(Modifier.height(PiSpace.x4))
-    PiRule()
-    PanelRow(title = stringResource(R.string.edit_job), trailing = "", onClick = onEdit)
-    PanelRow(title = stringResource(R.string.hide_from_team_full), trailing = "", danger = true, onClick = onHide)
-    Text(
-      stringResource(R.string.hide_explanation),
-      style = PiType.Meta,
-      color = PiSecondary,
-      modifier = Modifier.padding(horizontal = PiSpace.Screen, vertical = PiSpace.x2),
-    )
   }
 }
 
@@ -603,7 +497,6 @@ private fun PanelRow(
   title: String,
   trailing: String,
   accent: Boolean = false,
-  danger: Boolean = false,
   onClick: () -> Unit,
 ) {
   Row(
@@ -617,17 +510,19 @@ private fun PanelRow(
     Text(
       title,
       style = PiType.Ui,
-      color = when {
-        danger -> PiError
-        accent -> PiAccent
-        else -> PiForeground
-      },
+      color = if (accent) PiAccent else PiForeground,
       modifier = Modifier.weight(1f),
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,
     )
     if (trailing.isNotBlank()) {
-      Text(trailing, style = PiType.UiSmall, color = if (accent) PiAccent else PiSecondary)
+      Text(
+        trailing,
+        style = PiType.UiSmall,
+        color = if (accent) PiAccent else PiSecondary,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
     }
   }
 }

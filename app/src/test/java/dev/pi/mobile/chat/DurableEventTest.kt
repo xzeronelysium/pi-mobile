@@ -18,9 +18,6 @@ class DurableEventTest {
     assertEquals(2, history.rows.size)
     assertEquals("hi", (history.rows[0] as ChatEntry.User).text)
     assertEquals(ChatEntry.ToolStatus.Ok, (history.rows[1] as ChatEntry.Tool).status)
-
-    val snapshot = DurableEvent.parse(JSONObject().put("event", "snapshot").put("value", JSONObject().put("rows", rows()))) as DurableEvent.Snapshot
-    assertEquals(2, snapshot.rows.size)
   }
 
   @Test fun parsesLifecycleAndFailureEvents() {

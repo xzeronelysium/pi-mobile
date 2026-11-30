@@ -38,7 +38,6 @@ class DurableRuntimeScriptsTest {
 
   @Test fun lifecycleCallsTargetTheRuntime() {
     assertTrue(DurableRuntimeScripts.history().startsWith("window.PiNative.history()"))
-    assertTrue(DurableRuntimeScripts.snapshot().startsWith("window.PiNative.snapshot()"))
     assertTrue(DurableRuntimeScripts.abort().startsWith("window.PiNative.abort()"))
     // close is fire-and-forget; it needs no error guard.
     assertEquals("window.PiNative.close()", DurableRuntimeScripts.close())

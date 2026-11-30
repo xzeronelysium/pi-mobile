@@ -1,4 +1,4 @@
 package dev.pi.mobile
 
-/** The three places the app can be: the roster home, a conversation, or the scheduled work. */
-enum class HomeScreen { Home, Chat, Jobs }
+/** The two places the app can be: the roster home, or one teammate's timeline. */
+enum class HomeScreen { Home, Agent }

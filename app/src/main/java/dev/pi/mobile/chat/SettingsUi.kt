@@ -20,14 +20,10 @@ enum class PickerSheet {
   Effort,
   Connect,
 
-  /** Images and classifier testing: reachable from the Workspace sheet, never a menu entry. */
-  Operations,
+  /** The one gate for power: folder binding, templates, extensions and MCP. */
+  Advanced,
 
-  /**
-   * The resource and server surfaces: the app-owned commands and the MCP server list. They are one
-   * tap behind the Workspace sheet for the same reason [Operations] is — the chevron menu is exactly
-   * Workspace, Model and Effort, and none of these is one of them.
-   */
+  /** The resource and server surfaces, one tap behind Advanced. */
   Templates,
   Extensions,
   Mcp,
@@ -112,18 +108,18 @@ data class SettingsUiState(
   val selectedProvider: String = "",
   val selectedModel: String = "",
   val effort: String = "Medium",
+  /**
+   * The power pack: sandboxes, flows, MCP, the second browser and the team tools. Off by default,
+   * because the core product is files, shell, one browser, search, memory and a clock.
+   */
+  val advancedTools: Boolean = false,
   val modelQuery: String = "",
   val connectQuery: String = "",
-  val operationQuery: String = "",
-  /** Provider whose visibility checklist is open in the Model sheet. */
-  val editingProvider: String? = null,
-  val hiddenByProvider: Map<String, Set<String>> = emptyMap(),
   /** Typed into the Connect sheet; cleared whenever that sheet closes. */
   val apiKeyDraft: String = "",
   val signIn: SignInSessionState? = null,
   /** Bumped by every start and every abandonment; late callbacks carry the old value. */
   val loginGeneration: Long = 0,
-  val operationResult: String? = null,
 )
 
 /** The transition functions behind the chevron, the sheets and the sign-in session. */
@@ -169,7 +165,6 @@ object SettingsUiReducer {
   fun dismissSheet(state: SettingsUiState): SettingsUiState = state.copy(
     sheet = null,
     sheetUnder = emptyList(),
-    editingProvider = null,
     connectQuery = "",
     apiKeyDraft = "",
     signIn = null,
@@ -180,13 +175,12 @@ object SettingsUiReducer {
   fun shouldCancelLogin(previous: SettingsUiState, next: SettingsUiState): Boolean =
     previous.signIn != null && next.signIn == null
 
+  fun setAdvancedTools(state: SettingsUiState, enabled: Boolean): SettingsUiState =
+    state.copy(advancedTools = enabled)
+
   fun setModelQuery(state: SettingsUiState, query: String): SettingsUiState = state.copy(modelQuery = query)
 
-  fun setOperationQuery(state: SettingsUiState, query: String): SettingsUiState = state.copy(operationQuery = query)
-
   fun setConnectQuery(state: SettingsUiState, query: String): SettingsUiState = state.copy(connectQuery = query)
-
-  fun setEditingProvider(state: SettingsUiState, provider: String?): SettingsUiState = state.copy(editingProvider = provider)
 
   fun setApiKeyDraft(state: SettingsUiState, draft: String): SettingsUiState = state.copy(apiKeyDraft = draft)
 
@@ -199,34 +193,22 @@ object SettingsUiReducer {
     effort = ModelCatalogReducer.clampEffort(option, state.effort),
     sheet = null,
     sheetUnder = emptyList(),
-    editingProvider = null,
   )
 
   /** An effort the model cannot run is refused rather than stored and silently ignored upstream. */
   fun selectEffort(state: SettingsUiState, effort: String, allowed: List<String>): SettingsUiState =
     if (allowed.contains(effort)) state.copy(effort = effort, sheet = null, sheetUnder = emptyList()) else state
 
-  fun toggleHidden(state: SettingsUiState, option: ChatModelOption, hidden: Boolean): SettingsUiState =
-    state.copy(hiddenByProvider = ModelCatalogReducer.hideModel(state.hiddenByProvider, option, hidden))
-
-  fun hideAll(state: SettingsUiState, provider: String, catalog: List<ChatModelOption>): SettingsUiState =
-    state.copy(hiddenByProvider = ModelCatalogReducer.hideProvider(state.hiddenByProvider, catalog, provider))
-
-  fun showAll(state: SettingsUiState, provider: String): SettingsUiState =
-    state.copy(hiddenByProvider = ModelCatalogReducer.showProvider(state.hiddenByProvider, provider))
-
-  /** Search is a projection: it never changes the selected model or the visibility checklist. */
+  /** Search is a projection: it never changes the selected model or the catalog. */
   fun modelGroups(
     groups: List<PickerProviderGroup>,
     query: String,
-    editingProvider: String?,
   ): List<PickerProviderGroup> {
     if (query.isBlank()) return groups
     return groups.mapNotNull { group ->
       val providerMatches = group.providerName.contains(query.trim(), ignoreCase = true)
       val matches = group.models.filter { providerMatches || ModelCatalogReducer.matches(it, query) }
-      val rows = if (editingProvider == group.provider) matches else matches.filter { it.modelId !in group.hiddenIds }
-      if (rows.isEmpty()) null else group.copy(models = matches)
+      if (matches.isEmpty()) null else group.copy(models = matches)
     }
   }
 
@@ -401,7 +383,4 @@ object SettingsUiReducer {
     return state.copy(signIn = null, loginGeneration = state.loginGeneration + 1)
   }
 
-  // ------------------------------------------------------------------ operations sheet
-
-  fun setOperationResult(state: SettingsUiState, result: String?): SettingsUiState = state.copy(operationResult = result)
 }

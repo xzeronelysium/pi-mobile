@@ -27,6 +27,7 @@ import { createBridgeFetch, withBridgeFetch } from './fetch.mjs';
 import { createFetchTools } from './fetch-tool.mjs';
 import { createBrowserTools } from './browser-tool.mjs';
 import { createLightpandaTools } from './lightpanda-tool.mjs';
+import { createSearchTools } from './search-tool.mjs';
 import { createAndroidShellTools } from './shell-tool.mjs';
 import { createJsTools } from './js-tools.mjs';
 import { createPyTools } from './py-tools.mjs';
@@ -56,9 +57,26 @@ import { autonomySection } from './autonomy.mjs';
 
 const context = BACKGROUND_CONTEXT;
 
+/** Extensions that exist only when the person turns the power pack on. */
+const ADVANCED_EXTENSION_NAMES = Object.freeze([
+  'team-advanced',
+  'js-sandbox',
+  'py-sandbox',
+  'sandbox-info',
+  'scripts',
+  'lightpanda',
+  'flows',
+]);
+
 export function createPiNative(bridge, options = {}) {
   let opening;
   let closed = false;
+  /**
+   * The power pack. True by default so a plain host (and every existing test) keeps the full
+   * registry; the app passes `advancedTools: false` on init, and the pack is uninstalled before
+   * the harness opens. The sections read the same flag so the prompt never names a missing tool.
+   */
+  let advancedTools = true;
   // Automatic discovery: every provider refreshes itself once a credential exists (live list
   // endpoint where one is known, models.dev union otherwise), on sign-in and whenever the picker
   // reads a stale catalog — never only on a manual tap. Tests pass `autoRefresh: false` to keep
@@ -133,6 +151,10 @@ export function createPiNative(bridge, options = {}) {
   // On a device/ABI without the arm64 binary `web_status` says so, and the WebView tools above
   // remain the default browser.
   registry.install(createLightpandaTools({ call: bridge.call }));
+  // Federated keyless discovery: web_search + web_news over the same Kotlin HTTP transport the
+  // provider calls and fetch_url use. No API key required; optional Tavily/Serper/Brave keys
+  // upgrade ranking when supplied. Results feed straight into fetch_url / browser_open.
+  registry.install(createSearchTools({ transport }));
   // The autonomous JS package path: search npm/cdnjs, resolve an exact browser ESM package, and run
   // it in the Kotlin-side sandbox (no app bridge). The registry is the source; there is no
   // hand-curated catalog. `workspaceRoot` is read per call for the same reason as the fetch tool's.
@@ -257,6 +279,7 @@ export function createPiNative(bridge, options = {}) {
       call: bridge.call,
       refreshed: () => commandSurface.commands().catch(() => undefined),
     },
+    advanced: () => advancedTools,
   });
 
   // The team extension: the tools above and one section. Selected by the default (every
@@ -268,8 +291,14 @@ export function createPiNative(bridge, options = {}) {
   // (spawn_subagent) for the Chief of Staff to fan work out with.
   registry.install(defineExtension({
     name: 'team',
-    tools: teamSurface.tools,
+    tools: teamSurface.coreTools,
     sections: [teamSurface.section],
+  }));
+  // The power pack of the team: delegation, fan-out, self-management, roster growth and skill
+  // authoring. Uninstalled at init when the person has not turned Advanced on.
+  registry.install(defineExtension({
+    name: 'team-advanced',
+    tools: teamSurface.advancedTools,
   }));
 
   // Scheduled work the team can own: a job is a prompt on a clock, run by the app's always-on
@@ -293,7 +322,10 @@ export function createPiNative(bridge, options = {}) {
   // only when blocked. Rendered for bot chats and ordinary sessions alike.
   registry.install(defineExtension({
     name: 'autonomy',
-    sections: [autonomySection({ readBots: async () => (await botSurface.read()).bots })],
+    sections: [autonomySection({
+      readBots: async () => (await botSurface.read()).bots,
+      advanced: () => advancedTools,
+    })],
   }));
 
   // The approval gate: the one seam that sees every tool, whatever installed it. Installed after the
@@ -324,6 +356,16 @@ export function createPiNative(bridge, options = {}) {
   function init(options = {}) {
     if (opening) return opening;
     opening = (async () => {
+      // The app decides the default; a host that was not told keeps the full registry so existing
+      // callers and tests do not lose tools. The uninstall happens before Harness.open, so every
+      // request resolves against exactly what remains.
+      advancedTools = options.advancedTools !== false;
+      if (!advancedTools) {
+        const dropped = new Set(ADVANCED_EXTENSION_NAMES);
+        for (const extension of registry.snapshot().installed()) {
+          if (dropped.has(extension.name) || extension.name.startsWith('mcp:')) registry.uninstall(extension);
+        }
+      }
       // One database facade for the whole host, shared with the durable storage: the app has ONE
       // SQLite connection and ONE serial database thread (`sql.begin` refuses a second transaction),
       // so a flow checkpoint and a durable commit have to be ordered through the same queue.
@@ -363,7 +405,7 @@ export function createPiNative(bridge, options = {}) {
       // runnable, `flows()`-listed, and resumable exactly like a shipped one. A broken spec is
       // reported as an error frame and skipped, never thrown here: one bad file must not fail the
       // launch or hide the specs beside it.
-      await flowSurface.init(database);
+      if (advancedTools) await flowSurface.init(database);
       state.harness = await Harness.open(storage, {
         models,
         registry,

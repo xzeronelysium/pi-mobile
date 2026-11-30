@@ -69,7 +69,7 @@ object JobNotifications {
       .setOnlyAlertOnce(true)
       .setShowWhen(false)
       .setCategory(Notification.CATEGORY_SERVICE)
-      .setContentIntent(openApp(context, openJobs = false))
+      .setContentIntent(openApp(context))
       .addAction(
         Notification.Action.Builder(
           Icon.createWithResource(context, R.drawable.ic_pi_notification),
@@ -108,7 +108,7 @@ object JobNotifications {
         .setStyle(Notification.BigTextStyle().bigText(text))
         .setAutoCancel(true)
         .setCategory(Notification.CATEGORY_STATUS)
-        .setContentIntent(openApp(context, openJobs = true))
+        .setContentIntent(openApp(context))
         .build(),
     )
   }
@@ -137,7 +137,7 @@ object JobNotifications {
       .setStyle(Notification.BigTextStyle().bigText("${card.title}\n\n$text\n\nIt is paused until you answer; unanswered after 10 minutes is a no."))
       .setAutoCancel(false)
       .setCategory(Notification.CATEGORY_REMINDER)
-      .setContentIntent(openApp(context, openJobs = false))
+      .setContentIntent(openApp(context))
       .addAction(
         Notification.Action.Builder(
           Icon.createWithResource(context, R.drawable.ic_pi_notification),
@@ -168,7 +168,7 @@ object JobNotifications {
         .setStyle(Notification.BigTextStyle().bigText(text))
         .setAutoCancel(true)
         .setCategory(Notification.CATEGORY_REMINDER)
-        .setContentIntent(openApp(context, openJobs = false))
+        .setContentIntent(openApp(context))
         .build(),
     )
   }
@@ -199,14 +199,13 @@ object JobNotifications {
       )
     }
 
-  private fun openApp(context: Context, openJobs: Boolean): PendingIntent {
+  private fun openApp(context: Context): PendingIntent {
     val intent = Intent(context, MainActivity::class.java).apply {
       addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-      if (openJobs) putExtra(MainActivity.EXTRA_OPEN_JOBS, true)
     }
     return PendingIntent.getActivity(
       context,
-      if (openJobs) OPEN_REQUEST + 1 else OPEN_REQUEST,
+      OPEN_REQUEST,
       intent,
       PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )

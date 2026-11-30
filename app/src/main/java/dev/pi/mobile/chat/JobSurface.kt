@@ -1,11 +1,9 @@
 package dev.pi.mobile.chat
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -46,10 +44,8 @@ import dev.pi.mobile.R
 @Composable
 internal fun JobDialog(
   state: JobDialogState,
-  bots: List<BotRow>,
   onName: (String) -> Unit,
   onPrompt: (String) -> Unit,
-  onBot: (String) -> Unit,
   onKind: (JobKind) -> Unit,
   onEvery: (String) -> Unit,
   onTime: (String) -> Unit,
@@ -80,33 +76,6 @@ internal fun JobDialog(
           singleLine = false,
           onValueChange = onPrompt,
         )
-        PiRule()
-        Text(stringResource(R.string.job_who), style = PiType.Meta, color = PiSecondary)
-        Row(
-          Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        ) {
-          for (bot in bots) {
-            val selected = draft.botId == bot.id
-            Text(
-              if (selected) stringResource(R.string.bracketed, bot.name) else bot.name,
-              style = PiType.UiSmall,
-              color = if (selected) PiAccent else PiSecondary,
-              modifier = Modifier
-                .heightIn(min = PiSpace.Touch)
-                .semantics {
-                  this.selected = selected
-                  stateDescription = if (selected) selectedState else notSelectedState
-                }
-                .piPressable(onClick = { onBot(bot.id) }, role = Role.RadioButton)
-                .padding(end = PiSpace.x4, top = PiSpace.x1, bottom = PiSpace.x1),
-            )
-          }
-          if (bots.isEmpty()) {
-            Text(stringResource(R.string.create_bot_first), style = PiType.Meta, color = PiError)
-          }
-        }
         PiRule()
         Text(stringResource(R.string.job_when), style = PiType.Meta, color = PiSecondary)
         Row(verticalAlignment = Alignment.CenterVertically) {

@@ -56,7 +56,6 @@ class BotListReducerTest {
     assertEquals("claude", bot.modelId)
     assertEquals("anthropic/claude", bot.modelLine)
     assertEquals("42", bot.threadId)
-    assertEquals("/data/bots/bot_1", bot.folder)
     assertEquals("mug prices", BotListReducer.subtitle(bot))
   }
 
@@ -121,11 +120,11 @@ class BotListReducerTest {
 /** The dialog's transitions: what opens, what is saveable, and exactly what a save sends. */
 class BotDialogReducerTest {
   @Test
-  fun `create starts empty and at the app's own default level`() {
+  fun `create starts empty and one rung short of full`() {
     val state = BotDialogReducer.create()
     assertTrue(state.isOpen)
     assertFalse(state.isEditing)
-    assertEquals(ApprovalMode.Full, state.draft?.approvalMode)
+    assertEquals(ApprovalMode.Auto, state.draft?.approvalMode)
     assertFalse("a nameless bot cannot be saved", BotDialogReducer.canSave(state, busy = false))
     assertNull("create has no update payload", BotDialogReducer.updatePayload(state))
   }

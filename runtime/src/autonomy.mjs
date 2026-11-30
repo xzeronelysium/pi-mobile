@@ -32,14 +32,24 @@ export const AUTONOMY_RULES = [
   'Ask the person only when blocked: a missing fact only they know, a choice only they can make, or a permission you do not hold. Ask one question at a time with ask_human, offer choices when the honest answers are a small set, and never ask for permission to ask.',
 ].join('\n');
 
+/** The core rules when the power pack is off: act, remember, use skills, keep the clock, ask. */
+export const CORE_AUTONOMY_RULES = [
+  'Act autonomously within your approval policy: do the work instead of narrating it, and keep going until the deliverable exists.',
+  'Persistent memory is always on. Read it (it rides every request), search it with recall_memory before asking about something you may already know, and keep durable facts with remember instead of re-discovering them.',
+  'Skills select themselves. When the work matches a skill in the catalog, follow that skill\u2019s instructions automatically — do not wait to be told to use it, and do not ask which skill applies.',
+  'Put recurring work on a clock. When something will need doing again — a morning brief, a periodic check, a follow-up the person would otherwise have to remember — save it with schedule_job (daily at a time, or every N minutes), and inspect or stop it with list_jobs and cancel_job. Do one-off work now; do not schedule a job for it.',
+  'Ask the person only when blocked: a missing fact only they know, a choice only they can make, or a permission you do not hold. Ask one question at a time with ask_human, offer choices when the honest answers are a small set, and never ask for permission to ask.',
+].join('\n');
+
 /**
  * The `autonomy` section: always active, for bot chats and ordinary sessions alike.
  *
- * A bot-owned conversation gets the full rules plus its own identity line; an ordinary session
- * gets the portable subset (act, use skills, ask when blocked) without the bot-only tools. The
- * section is tagged so the transcript presenter can render it like every other system section.
+ * A bot-owned conversation gets the rules plus its own identity line; an ordinary session gets the
+ * portable subset (act, use skills, ask when blocked). The power pack adds teamwork and
+ * self-management; off, the section never names a tool the registry does not hold.
  */
-export function autonomySection({ readBots }) {
+export function autonomySection({ readBots, advanced = () => true }) {
+  const power = typeof advanced === 'function' ? advanced() : advanced !== false;
   return section('autonomy', async input => {
     const bots = readBots ? readRegistry(await readBots().catch(() => [])).bots : [];
     const bot = botForConversation(bots, input.conversationId);
@@ -50,6 +60,6 @@ export function autonomySection({ readBots }) {
         'Ask the person only when blocked on something only they know.',
       ].join('\n');
     }
-    return [`You are ${bot.name}, working autonomously.`, '', AUTONOMY_RULES].join('\n');
+    return [`You are ${bot.name}, working autonomously.`, '', power ? AUTONOMY_RULES : CORE_AUTONOMY_RULES].join('\n');
   }, { tag: true });
 }

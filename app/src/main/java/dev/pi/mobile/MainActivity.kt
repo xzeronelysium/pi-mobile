@@ -36,31 +36,24 @@ import dev.pi.mobile.chat.ChatModelOption
 import dev.pi.mobile.chat.CommandCatalog
 import dev.pi.mobile.chat.ComposerDockState
 import dev.pi.mobile.chat.ComposerDraft
-import dev.pi.mobile.chat.ConversationTree
 import dev.pi.mobile.chat.DurableEvent
 import dev.pi.mobile.chat.HumanAskReducer
 import dev.pi.mobile.chat.HumanAskState
-import dev.pi.mobile.chat.InboxState
 import dev.pi.mobile.chat.JobDialog
 import dev.pi.mobile.chat.JobDialogReducer
 import dev.pi.mobile.chat.JobDialogState
-import dev.pi.mobile.chat.JobsScreen
 import dev.pi.mobile.chat.McpState
 import dev.pi.mobile.chat.ModelKind
 import dev.pi.mobile.chat.NoticeDialog
 import dev.pi.mobile.chat.PendingAttachment
 import dev.pi.mobile.chat.PickerSheet
-import dev.pi.mobile.chat.SessionDialogsReducer
-import dev.pi.mobile.chat.SessionList
 import dev.pi.mobile.chat.SettingsUiReducer
 import dev.pi.mobile.chat.SettingsUiState
 import dev.pi.mobile.chat.TranscriptFoldReducer
 import dev.pi.mobile.chat.TranscriptFoldState
-import dev.pi.mobile.chat.UsageState
 import dev.pi.mobile.chat.activeSessionStore
 import dev.pi.mobile.chat.settingsStore
 import dev.pi.mobile.jobs.AlwaysOn
-import dev.pi.mobile.jobs.JobsSummary
 import dev.pi.mobile.jobs.PiJob
 import dev.pi.mobile.service.PiService
 import dev.pi.mobile.theme.PiAITheme
@@ -80,10 +73,8 @@ import dev.pi.mobile.theme.PiAITheme
  * their stack and the live sign-in session — is state in [SettingsUiState] with its transitions in
  * [SettingsUiReducer], so every rule the UI depends on is testable off-device.
  *
- * The rest of the surface has the same shape: the composer dock and the queue/context dialogs read
- * [SessionList], [UsageState] and [InboxState] from the host's events, and every decision they make
- * (what is sendable, which section is expanded, where an export lands) lives in a pure reducer
- * under `chat/`.
+ * The rest of the surface has the same shape: the composer dock and the roster read the host's
+ * events, and every decision they make lives in a pure reducer under `chat/`.
  *
  * Provider sign-in is real: the `auth.*` events come from pi-ai's own flows running inside the
  * hidden WebView, and the Connect sheet only renders them and answers their prompts.
@@ -212,11 +203,6 @@ class MainActivity : ComponentActivity() {
   internal var catalog by mutableStateOf<Map<ModelKind, List<ChatModelOption>>>(emptyMap())
   /** The authenticated subset, by kind: what the picker offers for selection. */
   internal var available by mutableStateOf<Map<ModelKind, List<ChatModelOption>>>(emptyMap())
-  internal var operationKind by mutableStateOf(ModelKind.Image)
-  internal var operationModels by mutableStateOf<Map<ModelKind, String>>(emptyMap())
-  internal var imagePrompt by mutableStateOf("")
-  internal var classifyState by mutableStateOf("""{"text":"hello"}""")
-  internal var classifyQuestion by mutableStateOf("Is this a greeting?")
 
   /** The conversation the host is reading, as it reports it; what the roster marks as current. */
   internal var activeConversationId: Long? = null
@@ -227,11 +213,9 @@ class MainActivity : ComponentActivity() {
    * later launch comes back to, and a stale record replaces itself with the truth.
    */
   internal val activeSession by lazy { activeSessionStore(this) }
-  internal var sessions by mutableStateOf(SessionList())
   /**
-   * The roster. Held apart from [sessions] on purpose: a bot is an identity that owns a
-   * conversation, and its record lives in the app's own store rather than in this workspace's
-   * database — the two lists refresh for different reasons and must not be confused.
+   * The roster. A bot is an identity that owns a conversation, and its record lives in the app's
+   * own store rather than in this workspace's database, so it survives binding another folder.
    */
   internal var bots by mutableStateOf(BotList())
   /** Archived teammates. Not deleted: MORE lists these so one tap brings a bot back. */
@@ -245,9 +229,6 @@ class MainActivity : ComponentActivity() {
   internal var jobDialog by mutableStateOf(JobDialogState())
   internal var alwaysOn by mutableStateOf(true)
   internal var batteryExempt by mutableStateOf(true)
-  internal var tree by mutableStateOf(ConversationTree())
-  internal var usage by mutableStateOf(UsageState())
-  internal var inbox by mutableStateOf(InboxState())
   /** The bot dialog: closed unless a create or edit is on screen. */
   internal var botDialog by mutableStateOf(BotDialogState())
   /** The approval card the run is paused on, if one is waiting. */
@@ -256,7 +237,6 @@ class MainActivity : ComponentActivity() {
   internal var humanAsk by mutableStateOf(HumanAskState())
   /** The front of the app: the roster home, or the conversation behind it. */
   internal var screen by mutableStateOf(HomeScreen.Home)
-  internal var compactInstructions by mutableStateOf("")
 
   /** The app-owned commands the host discovered: skills (prompt expansions) and templates. */
   internal var commands by mutableStateOf(CommandCatalog(loading = true))
@@ -295,9 +275,9 @@ class MainActivity : ComponentActivity() {
     workspace = binding.resolve()
     setContent {
       PiAITheme {
-        // One projection of the roster per frame: the home, the chat header and the switcher must
-        // all read the same "who is open" answer.
-        val roster = BotListReducer.select(bots, sessions.currentId)
+        // One projection of the roster per frame: the home and the chat header must read the same
+        // "who is open" answer, derived from the conversation the runtime is actually reading.
+        val roster = BotListReducer.select(bots, activeConversationId?.toString())
         // The front of the app is the team; a conversation is what a row of it opens.
         when (screen) {
           HomeScreen.Home -> {
@@ -306,18 +286,10 @@ class MainActivity : ComponentActivity() {
               hidden = hiddenBots,
               ready = ready,
               workspaceLabel = workspaceLabel(workspace),
-              jobsLine = if (jobs.isNotEmpty() || alwaysOn) JobsSummary.line(jobs, alwaysOn) else null,
-              onOpenJobs = ::openJobs,
-              onOpenBot = { if (openBot(it)) screen = HomeScreen.Chat },
+              hasModel = selectedModel() != null || settings.selectedModel.isNotBlank(),
+              onOpenBot = { if (openBot(it)) screen = HomeScreen.Agent },
               onNewBot = { newBot() },
               onOpenModels = { settings = SettingsUiReducer.openSheet(settings, PickerSheet.Model) },
-              onOpenChat = {
-                // Resume the open conversation; if no bot owns the current session, open the first
-                // teammate so the Chat tab never lands on an empty "New bot" screen.
-                val target = roster.current ?: roster.rows.firstOrNull()
-                if (target != null && roster.current == null) openBot(target)
-                screen = HomeScreen.Chat
-              },
               onOpenSettings = { settings = SettingsUiReducer.openSheet(settings, PickerSheet.Index) },
               onRestore = ::restoreBot,
             )
@@ -325,7 +297,7 @@ class MainActivity : ComponentActivity() {
               NoticeDialog(getString(R.string.notice), message) { noticeDialog = null }
             }
           }
-          HomeScreen.Chat -> {
+          HomeScreen.Agent -> {
             val openBot = roster.current
             BotChatScreen(
               bot = openBot,
@@ -347,12 +319,9 @@ class MainActivity : ComponentActivity() {
                   ?: selectedModel()?.name
                   ?: settings.selectedModel,
                 effort = settings.effort,
-                usage = usage,
-                inbox = inbox,
               ),
-              bots = roster,
-              hidden = hiddenBots,
-              compactInstructions = compactInstructions,
+              scheduleLine = openBot?.let { nextRunLine(it.id) },
+              schedules = openBot?.let { bot -> jobs.filter { it.botId == bot.id } }.orEmpty(),
               workspaceLabel = workspaceLabel(workspace),
               onDraft = { draft = it },
               onSend = ::sendToBot,
@@ -364,17 +333,6 @@ class MainActivity : ComponentActivity() {
               onOpenAttachment = ::openAttachment,
               onBack = { screen = HomeScreen.Home },
               onEdit = { editBot(it) },
-              onHide = {
-                archiveBot(it)
-                screen = HomeScreen.Home
-              },
-              onNewBot = { newBot() },
-              onRestore = ::restoreBot,
-              onSwitchBot = { row ->
-                // The switch is a real conversation open: the runtime refuses it while a turn is
-                // running, and its own notice explains why rather than silently changing nothing.
-                openBot(row)
-              },
               onModel = { settings = SettingsUiReducer.openSheet(settings, PickerSheet.Model) },
               onApproval = { row, mode -> setBotApprovalMode(row, mode) },
               onApprove = { always -> answerApproval(approved = true, always = always) },
@@ -384,40 +342,15 @@ class MainActivity : ComponentActivity() {
               onDeclineHuman = { answerHuman(null) },
               onDismissNotice = { noticeDialog = null },
               onChevron = { settings = SettingsUiReducer.openSheet(settings, PickerSheet.Index) },
-              onWithdraw = { id ->
-                inbox = SessionDialogsReducer.withdraw(inbox, id)
-                runtime?.withdraw(id)
-              },
-              onRefreshQueue = { requestInbox() },
-              onCompactInstructions = { compactInstructions = it },
-              onCompact = {
-                runtime?.compactSession(SessionDialogsReducer.compactNote(compactInstructions))
-                compactInstructions = ""
-              },
-              onResetContext = { runtime?.resetSession(null) },
-            )
-          }
-          HomeScreen.Jobs -> {
-            JobsScreen(
-              jobs = jobs,
-              bots = roster.rows,
-              alwaysOn = alwaysOn,
-              batteryExempt = batteryExempt,
-              onBack = { screen = HomeScreen.Home },
-              onNewJob = ::newJob,
-              onEditJob = ::editJob,
-              onToggleAlwaysOn = ::setAlwaysOn,
-              onToggleJob = ::toggleJob,
-              onBatterySettings = ::requestBatteryExemption,
+              onNewSchedule = { openBot?.let { newSchedule(it) } },
+              onEditSchedule = ::editJob,
             )
           }
         }
         if (jobDialog.isOpen) {
           JobDialog(
             state = jobDialog,
-            bots = roster.rows,
             onName = { value -> jobDialog = JobDialogReducer.setName(jobDialog, value) },
-            onBot = { id -> jobDialog = JobDialogReducer.setBot(jobDialog, id) },
             onPrompt = { value -> jobDialog = JobDialogReducer.setPrompt(jobDialog, value) },
             onKind = { kind -> jobDialog = JobDialogReducer.setKind(jobDialog, kind) },
             onEvery = { value -> jobDialog = JobDialogReducer.setEvery(jobDialog, value) },
@@ -437,10 +370,9 @@ class MainActivity : ComponentActivity() {
             onRole = { text -> botDialog = BotDialogReducer.setRole(botDialog, text) },
             onInstructions = { text -> botDialog = BotDialogReducer.setInstructions(botDialog, text) },
             onApproval = { mode -> botDialog = BotDialogReducer.setApprovalMode(botDialog, mode) },
-            onChiefOfStaff = { chief -> botDialog = BotDialogReducer.setChiefOfStaff(botDialog, chief) },
             onSave = {
               val creating = botDialog.draft?.editingId == null
-              if (saveBot() && creating) screen = HomeScreen.Chat
+              if (saveBot() && creating) screen = HomeScreen.Agent
             },
             onDismiss = { closeBotDialog() },
           )
@@ -456,10 +388,9 @@ class MainActivity : ComponentActivity() {
       PiService.start(this)
       requestNotificationPermission()
     }
-    if (intent?.getBooleanExtra(EXTRA_OPEN_JOBS, false) == true) screen = HomeScreen.Jobs
     onBackPressedDispatcher.addCallback(this) {
       when (screen) {
-        HomeScreen.Chat, HomeScreen.Jobs -> screen = HomeScreen.Home
+        HomeScreen.Agent -> screen = HomeScreen.Home
         else -> finish()
       }
     }
@@ -468,15 +399,12 @@ class MainActivity : ComponentActivity() {
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
     setIntent(intent)
-    if (intent.getBooleanExtra(EXTRA_OPEN_JOBS, false)) {
-      refreshJobs()
-      screen = HomeScreen.Jobs
-    }
   }
 
   override fun onStart() {
     super.onStart()
     RuntimeOwner.setUiVisible(true)
+    activeConversationId = RuntimeOwner.activeConversationId ?: activeConversationId
     // A job may have taken the runtime while this screen was away; the composer must not pretend
     // it can send into a live turn.
     busy = RuntimeOwner.turnActive
@@ -550,8 +478,11 @@ class MainActivity : ComponentActivity() {
     val listener: (DurableEvent) -> Unit = { event ->
       runOnUiThread { if (epoch == runtimeEpoch) handle(event) }
     }
-    val next = RuntimeOwner.open(this, resolved.root, resume, this, listener)
+    val next = RuntimeOwner.open(this, resolved.root, resume, this, listener, advancedTools = settings.advancedTools)
     runtime = next
+    // A runtime that was already up may have switched conversations while this screen was away
+    // (a scheduled job opens its bot's thread). Adopt the runtime's own answer, not a stale local id.
+    activeConversationId = RuntimeOwner.activeConversationId ?: activeConversationId
     // Prove what this app's own process can do — which exec routes work for a file it wrote, and which
     // PATH binaries its uid may actually run — from inside its own SELinux domain, then drop the
     // report in the bound workspace for the agent to read. Off the main thread, fire-and-forget; one
@@ -561,8 +492,4 @@ class MainActivity : ComponentActivity() {
     CapabilityProbe.forApp(this, resolved.root, reachSource = next::reach).runDetached()
   }
 
-  companion object {
-    /** A notification's tap asks for the Jobs screen instead of whatever conversation was last open. */
-    const val EXTRA_OPEN_JOBS = "dev.pi.mobile.extra.OPEN_JOBS"
-  }
 }

@@ -100,6 +100,11 @@ test('browser bundle loads without Node globals and exposes PiNative', async () 
   assert.equal(code.includes('flow_checkpoints'), true, 'and so is the store schema it writes');
   assert.equal(code.includes('flow.step.started'), true, 'and the frames the host emits');
   assert.equal(code.includes('pi-flow-probe.sh'), true, 'and the example flow that is runnable on device');
+  // Federated keyless search ships too: without search-tool.mjs the agent can fetch known URLs
+  // but can never discover new ones, so a bundle missing web_search leaves discovery to guesses.
+  assert.equal(code.includes('web_search'), true, 'the web search tool is in the bundle');
+  assert.equal(code.includes('web_news'), true, 'and so is the news search tool');
+  assert.equal(code.includes('Search the public web without an API key'), true, 'and its keyless description');
   // The new ops answer on the real durable host of the shipped bundle, not just in source.
   for (const name of ['sessions', 'usage', 'queue', 'exportSession']) assert.equal(typeof scope.PiNative[name], 'function', name);
   const db = new DatabaseSync(':memory:');
@@ -152,6 +157,10 @@ test('browser bundle loads without Node globals and exposes PiNative', async () 
     for (const tool of ['delegate_bot', 'delegate_parallel', 'broadcast', 'team_status', 'spawn_subagent', 'recall_memory', 'remember']) {
       assert.ok(requestBody.includes(tool), `the agent is offered ${tool} too`);
     }
+    // Federated discovery reaches the model too: without it the agent could fetch but never find.
+    for (const tool of ['web_search', 'web_news']) {
+      assert.ok(requestBody.includes(tool), `the agent is offered ${tool} too`);
+    }
     // The shipped bundle projects the transcript itself: a `message` frame carries rows the UI
     // merges, so the Kotlin host never re-reads the whole conversation for a batch.
     const rowFrame = messages.find(m => m.event === 'message' && Array.isArray(m.value?.rows) && m.value.rows.some(row => row.role === 'user'));
@@ -184,7 +193,7 @@ test('the packaged asset is byte-for-byte what the current source builds', async
     assert.ok(fresh.length > 0, 'the build produced an empty bundle');
     assert.equal(
       digest(fresh),
-      '0e5bf33fb1724a757093757e1ea2d8fac254cb8a3d38c1cfabfdc1ed1dcd29c2',
+      '796ceb12e26b7d54b366095cb1b2c14f060dc74e91492f98baec86249b4a9b24',
       'the runtime build changed; rebuild app/src/main/assets/native-runtime/runtime.js',
     );
     const shipped = await readFile(SHIPPED_BUNDLE);
@@ -201,6 +210,8 @@ test('the packaged asset is byte-for-byte what the current source builds', async
     assert.equal(shipped.includes('update_self'), true, 'the packaged asset predates bot self-management');
     assert.equal(shipped.includes('create_bot'), true, 'the packaged asset predates agent-created bots');
     assert.equal(shipped.includes('create_skill'), true, 'the packaged asset predates local skill authoring');
+    assert.equal(shipped.includes('web_search'), true, 'the packaged asset predates federated web search');
+    assert.equal(shipped.includes('web_news'), true, 'the packaged asset predates news search');
   } finally {
     await rm(scratch, { force: true });
   }

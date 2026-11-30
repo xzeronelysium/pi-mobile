@@ -36,11 +36,6 @@ class SettingsUiReducerTest {
     // The Model sheet's plus opens Connect; the Model sheet goes away.
     state = SettingsUiReducer.openSheet(state, PickerSheet.Connect)
     assertEquals(PickerSheet.Connect, state.sheet)
-    // Opening Connect clears the model sheet's checklist editor.
-    state = SettingsUiReducer.setEditingProvider(SettingsUiReducer.openSheet(state, PickerSheet.Model), "openai")
-    assertEquals("openai", state.editingProvider)
-    assertEquals(PickerSheet.Connect, SettingsUiReducer.openSheet(state, PickerSheet.Connect).sheet)
-    assertNull(SettingsUiReducer.openSheet(state, PickerSheet.Connect).editingProvider)
   }
 
   @Test fun aModelPickerOpenedOnItsOwnClosesInsteadOfOpeningTheSettingsIndex() {
@@ -85,15 +80,10 @@ class SettingsUiReducerTest {
     assertEquals("Medium", SettingsUiReducer.selectEffort(base, "Max", listOf("Low", "Medium", "High")).effort)
   }
 
-  @Test fun searchSelectionAndVisibilityPersistInTheChromeState() {
-    var state = SettingsUiReducer.setModelQuery(SettingsUiState(), "fable")
+  @Test fun searchPersistsInTheChromeState() {
+    val state = SettingsUiReducer.setModelQuery(SettingsUiState(), "fable")
     assertEquals("fable", state.modelQuery)
-    state = SettingsUiReducer.setEditingProvider(state, "openrouter")
-    assertEquals("openrouter", state.editingProvider)
-    state = SettingsUiReducer.toggleHidden(state, ChatModelOption("openrouter", "a/one", "One"), hidden = true)
-    assertEquals(setOf("a/one"), state.hiddenByProvider["openrouter"])
-    state = SettingsUiReducer.toggleHidden(state, ChatModelOption("openrouter", "a/one", "One"), hidden = false)
-    assertTrue(state.hiddenByProvider.isEmpty())
+    assertEquals("", SettingsUiReducer.setModelQuery(state, "").modelQuery)
   }
 
   @Test fun connectingAnotherProviderDoesNotChangeTheActiveChatModel() {
@@ -105,42 +95,21 @@ class SettingsUiReducerTest {
     assertEquals("High", connecting.effort)
   }
 
-  @Test fun operationsSearchDoesNotReplaceTheChatModelSearch() {
-    val state = SettingsUiReducer.setOperationQuery(SettingsUiReducer.setModelQuery(SettingsUiState(), "chat"), "image")
-    assertEquals("chat", state.modelQuery)
-    assertEquals("image", state.operationQuery)
-  }
-
   @Test fun modelSearchMatchesProviderLabelsIdsAndNamesWithoutChangingSelection() {
     val one = ChatModelOption("router", "vendor/one", "Alpha")
     val two = ChatModelOption("other", "vendor/two", "Beta")
     val groups = listOf(
-      PickerProviderGroup("router", "Open Router", listOf(one), emptySet()),
-      PickerProviderGroup("other", "Other", listOf(two), emptySet()),
+      PickerProviderGroup("router", "Open Router", listOf(one)),
+      PickerProviderGroup("other", "Other", listOf(two)),
     )
     for (query in listOf(" ALPHA ", "vendor/one", "Open Router", "ROUTER")) {
-      assertEquals(listOf(one), SettingsUiReducer.modelGroups(groups, query, null).single().visible)
+      assertEquals(listOf(one), SettingsUiReducer.modelGroups(groups, query).single().models)
     }
-    assertTrue(SettingsUiReducer.modelGroups(groups, "missing", null).isEmpty())
+    assertTrue(SettingsUiReducer.modelGroups(groups, "missing").isEmpty())
     val state = SettingsUiState(selectedProvider = "other", selectedModel = two.modelId)
     assertEquals("other", SettingsUiReducer.setModelQuery(state, "Alpha").selectedProvider)
     assertEquals(two.modelId, SettingsUiReducer.setModelQuery(state, "Alpha").selectedModel)
-    assertEquals(groups, SettingsUiReducer.modelGroups(groups, "  ", null))
-  }
-
-  @Test fun modelSearchKeepsHiddenMatchesRecoverableOnlyInTheirChecklist() {
-    val hidden = ChatModelOption("one", "shared", "Hidden")
-    val visible = ChatModelOption("two", "shared", "Visible")
-    val groups = listOf(
-      PickerProviderGroup("one", "One", listOf(hidden), setOf("shared")),
-      PickerProviderGroup("two", "Two", listOf(visible), emptySet()),
-    )
-    assertTrue(SettingsUiReducer.modelGroups(groups, "Hidden", null).isEmpty())
-    assertEquals(listOf(hidden), SettingsUiReducer.modelGroups(groups, "Hidden", "one").single().models)
-    assertEquals(listOf(visible), SettingsUiReducer.modelGroups(groups, "shared", null).single().visible)
-    // An empty filter preserves even an entirely hidden provider's Edit affordance.
-    assertEquals(2, SettingsUiReducer.modelGroups(groups, "", null).size)
-    assertEquals(setOf("shared"), groups.first().hiddenIds)
+    assertEquals(groups, SettingsUiReducer.modelGroups(groups, "  "))
   }
 
   @Test fun everyExitFromConnectInvalidatesTheLoginAndClearsItsDraft() {
@@ -157,12 +126,6 @@ class SettingsUiReducerTest {
       assertTrue(SettingsUiReducer.shouldCancelLogin(running, exit))
     }
     assertEquals(running, SettingsUiReducer.openSheet(running, PickerSheet.Connect))
-  }
-
-  @Test fun selectingAModelDoesNotReopenItsOldVisibilityEditor() {
-    val option = ChatModelOption("one", "id", "One")
-    val picked = SettingsUiReducer.selectModel(SettingsUiState(sheet = PickerSheet.Model, editingProvider = "one"), option)
-    assertNull(SettingsUiReducer.openSheet(picked, PickerSheet.Model).editingProvider)
   }
 
   @Test fun anAnsweredPromptReturnsToWaitingAndDoneAllowsAnotherProvider() {
@@ -360,12 +323,11 @@ class SettingsUiReducerTest {
     requestId = requestId, type = "text", message = "Paste the code", placeholder = "code", options = emptyList(),
   )
 
-  // ------------------------------------------------------------------ operations sheet
+  // ------------------------------------------------------------------ advanced sheet
 
-  @Test fun theOperationsSheetIsOneStepBehindItsParent() {
-    // Workspace → Images & classifier keeps the images/classifier testing surface off the index.
-    val state = SettingsUiReducer.openSheet(SettingsUiState(), PickerSheet.Workspace)
-    assertEquals(PickerSheet.Workspace, state.sheet)
-    assertEquals(PickerSheet.Operations, SettingsUiReducer.pushSheet(state, PickerSheet.Operations).sheet)
+  @Test fun advancedIsOneStepBehindTheIndex() {
+    val state = SettingsUiReducer.openSheet(SettingsUiState(), PickerSheet.Index)
+    assertEquals(PickerSheet.Index, state.sheet)
+    assertEquals(PickerSheet.Advanced, SettingsUiReducer.pushSheet(state, PickerSheet.Advanced).sheet)
   }
 }

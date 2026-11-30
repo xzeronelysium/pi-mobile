@@ -1,12 +1,10 @@
 package dev.pi.mobile.chat
 
 /**
- * The state MORE's footnote and the queue dialog read: which model is answering, its effort, the
- * session's usage, and what is queued. Formatting lives in the reducers that own each value.
+ * The state MORE's footnote reads: which model is answering and its effort. Usage and the queue
+ * are deliberately not here — they are diagnostics, not the product.
  */
 data class ComposerDockState(
   val model: String = "",
   val effort: String = "",
-  val usage: UsageState = UsageState(),
-  val inbox: InboxState = InboxState(),
 )

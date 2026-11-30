@@ -23,7 +23,7 @@ export const HUMAN_ASK_TIMEOUT_MS = 15 * 60 * 1000;
 /** The maximum choices one card offers: a phone dialog is answerable in one thumb. */
 const MAX_CHOICES = 4;
 
-export function createTeamSurface({ bridge, context, harnessOf, readBots, manageBots, skillFiles }) {
+export function createTeamSurface({ bridge, context, harnessOf, readBots, manageBots, skillFiles, advanced = () => true }) {
   /** Conversations with a card a person must answer: approvals mark this too. */
   const waitingFor = new Set();
 
@@ -128,7 +128,7 @@ export function createTeamSurface({ bridge, context, harnessOf, readBots, manage
     return value;
   };
 
-  const tools = [
+  const allTools = [
     ...createTeamTools({
       harnessOf,
       readBots,
@@ -141,11 +141,17 @@ export function createTeamSurface({ bridge, context, harnessOf, readBots, manage
     // Persistent-memory recall: read-only, so it is free at every approval level.
     ...createMemoryTools({ readBots, recallMemory }),
   ];
+  // The core is the person's teammate: it can ask, remember, and recall. Reaching other bots,
+  // rewriting itself, growing the roster and authoring skills are the power pack.
+  const CORE_TOOL_NAMES = new Set(['ask_human', 'remember', 'recall_memory']);
+  const coreTools = allTools.filter(tool => CORE_TOOL_NAMES.has(tool.name));
+  const advancedTools = allTools.filter(tool => !CORE_TOOL_NAMES.has(tool.name));
 
-  const section = teamSection({ readBots, readNotes, readMemory });
+  const section = teamSection({ readBots, readNotes, readMemory, advanced });
 
   return {
-    tools,
+    coreTools,
+    advancedTools,
     section,
     readNotes,
     readMemory,

@@ -4,29 +4,31 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SettingsStoreTest {
-  @Test fun transientChangesDoNotWriteAndShowingModelsClearsSavedHiddenRows() {
+  @Test fun transientChangesDoNotWriteAndAdvancedIsDurable() {
     var disk: Map<String, String> = emptyMap()
     var writes = 0
     val store = SettingsStore({ disk }, { disk = it; writes++ })
-    val state = SettingsUiState(hiddenByProvider = mapOf("provider" to setOf("a", "b")))
+    val state = SettingsUiState(advancedTools = true)
     store.record(state)
+    assertEquals(1, writes)
+    // Typing in a sheet is chrome, not a preference: it must not hit disk.
     store.record(state.copy(modelQuery = "typing", apiKeyDraft = "secret"))
     assertEquals(1, writes)
-    store.record(state.copy(hiddenByProvider = emptyMap()))
-    assertTrue(store.restore().hiddenByProvider.isEmpty())
+    store.record(state.copy(advancedTools = false))
+    assertFalse(store.restore().advancedTools)
   }
 
   @Test fun restartRestoresPreferencesWithoutTransientOrSecretState() {
     var disk: Map<String, String> = emptyMap()
     val store = SettingsStore({ disk }, { disk = it })
     val chosen = SettingsUiState(selectedProvider = "openai", selectedModel = "gpt", effort = "High",
-      hiddenByProvider = mapOf("openai" to setOf("old")), apiKeyDraft = "secret", modelQuery = "query")
+      advancedTools = true, apiKeyDraft = "secret", modelQuery = "query")
     store.record(chosen)
     val restored = SettingsStore({ disk }, { disk = it }).restore()
     assertEquals("openai", restored.selectedProvider)
     assertEquals("gpt", restored.selectedModel)
     assertEquals("High", restored.effort)
-    assertEquals(chosen.hiddenByProvider, restored.hiddenByProvider)
+    assertEquals(true, restored.advancedTools)
     assertEquals("", restored.apiKeyDraft)
     assertEquals("", restored.modelQuery)
     assertFalse(disk.values.contains("secret"))

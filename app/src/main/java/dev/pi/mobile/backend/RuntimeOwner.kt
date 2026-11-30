@@ -99,6 +99,7 @@ object RuntimeOwner {
     resume: Long?,
     client: Any,
     listener: (DurableEvent) -> Unit,
+    advancedTools: Boolean,
   ): DurableRuntime {
     clients[client] = listener
     val current = runtime
@@ -106,7 +107,7 @@ object RuntimeOwner {
       replay(client, listener)
       return current
     }
-    val next = create(context, root, resume)
+    val next = create(context, root, resume, advancedTools)
     // Closing after the new one starts keeps its database lock from overlapping the old one longer
     // than the teardown itself needs.
     current?.close()
@@ -114,10 +115,10 @@ object RuntimeOwner {
   }
 
   /** Start the runtime for the background service, with no screen attached. */
-  fun ensure(context: Context, root: File, resume: Long?): DurableRuntime {
+  fun ensure(context: Context, root: File, resume: Long?, advancedTools: Boolean): DurableRuntime {
     runtime?.let { current -> if (sameWorkspace(workspace, root)) return current }
     val previous = runtime
-    val next = create(context, root, resume)
+    val next = create(context, root, resume, advancedTools)
     previous?.close()
     return next
   }
@@ -156,11 +157,11 @@ object RuntimeOwner {
   }
 
   /** One runtime, one generation, one workspace: the only place a [DurableRuntime] is constructed. */
-  private fun create(context: Context, root: File, resume: Long?): DurableRuntime {
+  private fun create(context: Context, root: File, resume: Long?, advancedTools: Boolean): DurableRuntime {
     val gen = ++generation
     reset()
     val app = context.applicationContext
-    val next = DurableRuntime(app, root, resume) { event ->
+    val next = DurableRuntime(app, root, resume, advancedTools = advancedTools) { event ->
       // The host's bridge posts every frame to the main thread already; the generation check is
       // what keeps a frame from a runtime this process has replaced out of the current surface.
       if (gen == generation) dispatch(event)

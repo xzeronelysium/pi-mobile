@@ -27,8 +27,6 @@ sealed class DurableEvent {
   data class History(val rows: List<ChatEntry>, val complete: Boolean = true) : DurableEvent()
 
   /** Full conversation view pushed by the host. */
-  data class Snapshot(val rows: List<ChatEntry>) : DurableEvent()
-
   /**
    * The conversation changed (a durable commit landed). [changed] is how many engine events the
    * batch carried and [rows] are the transcript rows that changed in it, already projected by
@@ -81,14 +79,7 @@ sealed class DurableEvent {
   /** Result of re-listing models from the providers. */
   data class Refresh(val aborted: Boolean, val errors: List<String>) : DurableEvent()
 
-  // ------------------------------------------------------------------ sessions, usage, queue
-
-  /**
-   * The conversation list the host keeps (`{current, rows:[{id, name, created,
-   * modified, messageCount, owner, current}]}`), projected by the sibling [SessionListReducer]. A
-   * field the payload does not carry stays absent rather than being invented.
-   */
-  data class Conversations(val list: SessionList) : DurableEvent()
+  // ------------------------------------------------------------------ roster and approval
 
   /**
    * A tool call the bot's level did not allow, waiting for a person (`approval.ask`).
@@ -114,8 +105,8 @@ sealed class DurableEvent {
    * The roster: bots as identities that own conversations, projected by [BotListReducer].
    *
    * Pushed at launch and after every create, update and archive, so the roster is never a stale copy
-   * of the registry. Which row is open is a property of the session surface
-   * ([SessionList.currentId]), not of the record, so it is derived where the roster is shown.
+   * of the registry. Which row is open is a property of the active conversation, not of the record,
+   * so it is derived where the roster is shown.
    */
   data class Bots(val list: BotList) : DurableEvent()
 
@@ -124,9 +115,6 @@ sealed class DurableEvent {
    * and its folder all survive — and MORE offers one tap to restore them.
    */
   data class HiddenBots(val list: BotList) : DurableEvent()
-
-  /** The active conversation's entry tree, flattened parents-first by [ConversationTreeReducer]. */
-  data class Tree(val tree: ConversationTree) : DurableEvent()
 
   /**
    * The app-owned commands the host discovered and parsed: skills (prompt expansions) and
@@ -137,47 +125,8 @@ sealed class DurableEvent {
   /** The configured MCP servers and what each one is doing right now. */
   data class Mcp(val state: McpState) : DurableEvent()
 
-  /** Session spend and the conversation's own usage, projected for the composer dock. */
-  data class Usage(val usage: UsageState) : DurableEvent()
-
-  /** Input waiting for a boundary: steer and follow-up submissions. */
-  data class Inbox(val inbox: InboxState) : DurableEvent()
-
-  /** An exported transcript: bytes when the host encoded them, text when it inlined them. */
-  data class Export(val export: ExportResult) : DurableEvent()
-
   /** The host moved to another conversation; the rows have been re-requested separately. */
   data class Switched(val id: String) : DurableEvent()
-
-  /**
-   * A session operation with no payload of its own (`queued`, `withdrawn`, `session.reset`,
-   * `written`, `session.renamed`). The list, usage and inbox are stale, so the caller re-requests.
-   */
-  data class SessionChanged(val name: String) : DurableEvent()
-
-  /**
-   * A manual compaction, in two frames: the admission (`status = "admitted"`) and then the
-   * summarization task's own terminal outcome, which is never assumed to have succeeded.
-   */
-  data class Compacted(
-    val status: String,
-    val taskId: String = "",
-    val error: String? = null,
-    val entryId: String? = null,
-  ) : DurableEvent()
-
-  /** One exported document. A filename the host did not send is derived from real fields. */
-  data class ExportResult(
-    val format: String,
-    val filename: String,
-    val mime: String = "",
-    val base64: String = "",
-    val text: String = "",
-    val truncated: Boolean = false,
-  ) {
-    /** True when there is something to write; a name alone is not an export. */
-    val hasContent: Boolean get() = base64.isNotBlank() || text.isNotBlank()
-  }
 
   // ------------------------------------------------------------------ sign-in
 
@@ -234,28 +183,6 @@ sealed class DurableEvent {
   /** Resolved request auth (never the token itself). */
   data class AuthResolved(val provider: String, val configured: Boolean, val source: String?, val hasApiKey: Boolean) : DurableEvent()
 
-  // ------------------------------------------------------------- operations
-
-  data class ImagesResult(
-    val provider: String?,
-    val model: String?,
-    val error: String?,
-    val stopReason: String?,
-    val text: String,
-    val imageCount: Int,
-    val imageBytes: Int,
-    val known: List<String> = emptyList(),
-  ) : DurableEvent()
-
-  data class ClassifyResult(
-    val provider: String?,
-    val model: String?,
-    val error: String?,
-    val stopReason: String?,
-    val answers: String,
-    val known: List<String> = emptyList(),
-  ) : DurableEvent()
-
   /**
    * A frame this build has no arm for, kept rather than dropped.
    *
@@ -282,7 +209,6 @@ sealed class DurableEvent {
         // does not carry.
         History(rowsOf(value), complete = !value.has("next"))
       } ?: History(emptyList())
-      "snapshot" -> Snapshot(rowsOf(json.optJSONObject("value")))
       "message" -> json.optJSONObject("value")?.let { value ->
         // A frame with no `value` carries nothing to apply, so it is not an event at all: the raw
         // durable events no longer ride along, only the projection the UI merges.
@@ -329,7 +255,9 @@ sealed class DurableEvent {
       }
       // Exactly the frames `runtime/src/host.mjs` emits, each projected by the sibling reducer
       // that owns its shape.
-      "conversations" -> Conversations(SessionListReducer.fromValue(json.optJSONObject("value")))
+      // The host still emits its conversation list on every switch; the simplified UI has no
+      // session drawer, so the frame is ignored rather than logged as unknown.
+      "conversations" -> null
       "bots" -> Bots(BotListReducer.fromValue(json.optJSONObject("value")))
       "hiddenBots" -> HiddenBots(BotListReducer.fromValue(json.optJSONObject("value")))
       "approval.ask" -> ApprovalAsk(ApprovalReducer.fromValue(json.optJSONObject("value")))
@@ -339,18 +267,13 @@ sealed class DurableEvent {
         requestId = json.optString("requestId"),
         approved = json.optBoolean("approved"),
       )
-      "tree" -> Tree(ConversationTreeReducer.fromValue(json.optJSONObject("value")))
       // The app-owned commands and the MCP server surface: one frame each, projected by the reducer
       // that owns its shape.
       "commands" -> Commands(CommandCatalogReducer.fromValue(json.optJSONObject("value")))
       "mcp" -> Mcp(McpUiReducer.fromValue(json.optJSONObject("value")))
-      "usage" -> Usage(UsageReducer.fromValue(json.optJSONObject("value")))
-      "inbox" -> Inbox(InboxReducer.fromValue(json.optJSONObject("value")))
-      "export" -> json.optJSONObject("value")?.let { Export(exportOf(it)) }
       // An activation is announced as `session`, carrying the conversation that is now being read.
       "session" -> json.optString("conversationId").takeIf { it.isNotBlank() }?.let { Switched(it) }
-      "session.compacted" -> json.optJSONObject("value")?.let { compactedOf(it) }
-      "queued", "withdrawn", "session.reset", "written", "session.renamed" -> SessionChanged(type)
+      "queued", "withdrawn", "session.reset", "written", "session.renamed" -> null
       "auth.started" -> AuthStarted(
         provider = json.optString("provider"),
         name = json.optString("name"),
@@ -389,8 +312,6 @@ sealed class DurableEvent {
         source = json.optJSONObject("value")?.optString("source")?.takeIf { it.isNotBlank() && it != "null" },
         hasApiKey = json.optJSONObject("value")?.optBoolean("hasApiKey") == true,
       )
-      "images" -> json.optJSONObject("value")?.let(::imagesOf)
-      "classify" -> json.optJSONObject("value")?.let(::classifyOf)
       "" -> null
       // A frame whose type this build does not know is surfaced, never dropped: the flow frames and
       // any future host event reach the caller intact instead of vanishing here. Only the `else`
@@ -400,35 +321,6 @@ sealed class DurableEvent {
 
     private fun rowsOf(value: JSONObject?): List<ChatEntry> =
       DurableTranscriptReducer.fromRows(value?.optJSONArray("rows"))
-
-    /**
-     * The `session.compacted` frame: the admission first, then the task's own terminal outcome.
-     * A failure carries its message; a success carries the summary entry it placed.
-     */
-    private fun compactedOf(value: JSONObject): Compacted = Compacted(
-      status = text(value.optString("status")) ?: "terminal",
-      taskId = text(value.optString("taskId")).orEmpty(),
-      error = text(value.optString("error")),
-      entryId = text(value.optString("entryId")),
-    )
-
-    /**
-     * One export. The host inlines the rendered document (`content`) and reports the format it
-     * actually rendered; a host that encodes the bytes instead is read just the same. Either way
-     * the file is named for the format that came back, not for the one that was asked for.
-     */
-    private fun exportOf(value: JSONObject): ExportResult {
-      val format = text(value.optString("format")) ?: "markdown"
-      val conversationId = text(value.optString("conversationId")).orEmpty()
-      return ExportResult(
-        format = format,
-        filename = SessionExportUi.safeFileName(text(value.optString("filename")), format, "conversation-$conversationId"),
-        mime = text(value.optString("mime")).orEmpty(),
-        base64 = text(value.optString("base64")).orEmpty(),
-        text = text(value.optString("content")).orEmpty(),
-        truncated = value.optBoolean("truncated"),
-      )
-    }
 
     /** A JSON `null` (which `optString` may report as the text "null") is an absent value. */
     private fun text(value: String): String? = value.takeIf { it.isNotBlank() && it != "null" }
@@ -583,39 +475,6 @@ sealed class DurableEvent {
         detail = stored?.let(::credentialDetail),
       )
     }
-
-    private fun imagesOf(value: JSONObject): ImagesResult {
-      val output = value.optJSONArray("output")
-      var text = ""
-      var images = 0
-      var bytes = 0
-      if (output != null) {
-        for (index in 0 until output.length()) {
-          val part = output.optJSONObject(index) ?: continue
-          if (part.optString("type") == "text") text += part.optString("text")
-          else { images += 1; bytes += part.optString("base64").length * 3 / 4 }
-        }
-      }
-      return ImagesResult(
-        provider = value.optString("provider").takeIf { it.isNotBlank() && it != "null" },
-        model = value.optString("model").takeIf { it.isNotBlank() && it != "null" } ?: value.optString("modelId").takeIf { it.isNotBlank() && it != "null" },
-        error = value.optString("error").takeIf { it.isNotBlank() && it != "null" },
-        stopReason = value.optString("stopReason").takeIf { it.isNotBlank() && it != "null" },
-        text = text,
-        imageCount = images,
-        imageBytes = bytes,
-        known = stringsOf(value.optJSONArray("known")),
-      )
-    }
-
-    private fun classifyOf(value: JSONObject): ClassifyResult = ClassifyResult(
-      provider = value.optString("provider").takeIf { it.isNotBlank() && it != "null" },
-      model = value.optString("model").takeIf { it.isNotBlank() && it != "null" } ?: value.optString("modelId").takeIf { it.isNotBlank() && it != "null" },
-      error = value.optString("error").takeIf { it.isNotBlank() && it != "null" },
-      stopReason = value.optString("stopReason").takeIf { it.isNotBlank() && it != "null" },
-      answers = value.optJSONObject("answers")?.toString().orEmpty(),
-      known = stringsOf(value.optJSONArray("known")),
-    )
 
   }
 }

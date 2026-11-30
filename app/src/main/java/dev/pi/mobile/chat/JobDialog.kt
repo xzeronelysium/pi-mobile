@@ -63,9 +63,6 @@ object JobDialogReducer {
   fun setName(state: JobDialogState, value: String): JobDialogState =
     state.copy(draft = state.draft?.copy(name = value))
 
-  fun setBot(state: JobDialogState, botId: String): JobDialogState =
-    state.copy(draft = state.draft?.copy(botId = botId))
-
   fun setPrompt(state: JobDialogState, value: String): JobDialogState =
     state.copy(draft = state.draft?.copy(prompt = value))
 

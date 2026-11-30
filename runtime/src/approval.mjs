@@ -1,5 +1,6 @@
 import { BROWSER_TOOL_NAMES } from './browser-tool.mjs';
 import { LIGHTPANDA_TOOL_NAMES } from './lightpanda-tool.mjs';
+import { SEARCH_TOOL_NAMES } from './search-tool.mjs';
 
 // What a bot may do alone, and how a call that needs a person asks for one.
 //
@@ -25,10 +26,11 @@ export const APPROVAL_EXTENSION_NAME = 'approval-policy';
 export const APPROVAL_MODES = Object.freeze(['ask', 'auto', 'full']);
 
 /**
- * The level a bot runs at until a person picks one. Full, as in dusk bot: unattended work is the
- * point, and the two safer levels are a choice, not a default that has to be discovered.
+ * The level a bot runs at until a person picks one: reads and edits free, execution and the
+ * network ask. Unattended work is the point, but a new teammate should not start with the shell
+ * and the wallet open; `full` is one deliberate choice away.
  */
-export const DEFAULT_APPROVAL_MODE = 'full';
+export const DEFAULT_APPROVAL_MODE = 'auto';
 
 /** How a tool call is classified, before any level is applied. */
 export const TOOL_KINDS = Object.freeze(['read', 'write', 'execute', 'network', 'unknown']);
@@ -78,6 +80,7 @@ const NETWORK_TOOLS = new Set([
   // a file, but what it writes is a page the bot opened.
   ...BROWSER_TOOL_NAMES,
   ...LIGHTPANDA_TOOL_NAMES,
+  ...SEARCH_TOOL_NAMES,
 ]);
 
 /** Flows run steps of their own, so starting or continuing one is not a read. */
@@ -139,7 +142,9 @@ export function summarizeCall(name, args) {
     case 'fetch_url':
     case 'browser_open':
     case 'web_read':
-      return cap(firstText('url') || 'a URL');
+    case 'web_search':
+    case 'web_news':
+      return cap(firstText('query', 'url') || 'a URL');
     case 'web_run':
       return cap(firstText('script') || 'a browser script');
     case 'browser_screenshot':

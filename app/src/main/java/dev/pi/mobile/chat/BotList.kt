@@ -8,8 +8,8 @@ import org.json.JSONObject
  * One bot in the roster: an identity that owns a conversation, not the conversation itself.
  *
  * Mirrors the `bots` payload rows (`runtime/src/bots.mjs`): `{id, name, role, instructions, model,
- * approvalMode, folder, threadId, createdAt, updatedAt}`. A field the payload does not carry stays
- * absent or defaulted — nothing is invented for a bot whose record never said it.
+ * approvalMode, threadId, activity}`. A field the payload does not carry stays absent or defaulted —
+ * nothing is invented for a bot whose record never said it.
  */
 data class BotRow(
   val id: String,
@@ -22,27 +22,16 @@ data class BotRow(
   val modelId: String? = null,
   /** What it may do without asking; the tool gate enforces it. */
   val approvalMode: ApprovalMode = ApprovalMode.DEFAULT,
-  /** True when this bot orchestrates the team as Chief of Staff. */
-  val isChiefOfStaff: Boolean = false,
-  /** The bot's own app-private folder — its computer. Empty when the host was built without one. */
-  val folder: String = "",
   /** The conversation its turns land in, as a string like every other session id in the UI. */
   val threadId: String? = null,
   /** True while this bot's conversation is the one on screen. */
   val current: Boolean = false,
-  val createdAt: Long = 0L,
-  val updatedAt: Long = 0L,
   /** `working` | `waiting-on-you` | `idle`, from the runtime's own task list. Absent means unknown. */
   val activity: String = "",
 ) {
   /** The roster dot's colour: honest for each state, quiet when there is nothing to say. */
   val isWorking: Boolean get() = activity == "working"
   val isWaiting: Boolean get() = activity == "waiting-on-you"
-  /** The orchestrator: the explicit flag, or the role text that names it. */
-  val isOrchestrator: Boolean get() = isChiefOfStaff ||
-    role.contains("chief of staff", ignoreCase = true) ||
-    role.contains("\\bcos\\b".toRegex()) ||
-    name.contains("chief of staff", ignoreCase = true)
   /** The model line the roster shows: `provider/model`, or a plain "app default". */
   val modelLine: String
     get() = if (provider.isNullOrBlank() || modelId.isNullOrBlank()) "" else "$provider/$modelId"
@@ -95,13 +84,8 @@ object BotListReducer {
       // An unknown level reads as `ask`: the record is the runtime's, and a level this build does not
       // know is one it cannot safely claim is permissive.
       approvalMode = ApprovalMode.ofWire(json.optString("approvalMode")),
-      // The Chief of Staff orchestrator flag: absent reads as a worker, never as an orchestrator.
-      isChiefOfStaff = json.optBoolean("isChiefOfStaff", false),
-      folder = json.optString("folder").trim(),
       threadId = thread,
       current = thread != null && thread == currentThread,
-      createdAt = json.optLong("createdAt"),
-      updatedAt = json.optLong("updatedAt"),
       activity = json.optString("activity").takeIf { it == "working" || it == "waiting-on-you" || it == "idle" } ?: "",
     )
   }
@@ -111,10 +95,8 @@ object BotListReducer {
     BotList(state.rows.map { it.copy(current = it.threadId != null && it.threadId == currentThread) })
 
 
-  /** What the roster says under a bot's name: CoS badge first, then role, else model, else nothing. */
+  /** What the roster says under a bot's name: its job, else its model, else nothing. */
   fun subtitle(row: BotRow): String = when {
-    row.isOrchestrator && row.role.isNotBlank() -> "CoS · ${row.role}"
-    row.isOrchestrator -> "Chief of Staff"
     row.role.isNotBlank() -> row.role
     row.modelLine.isNotBlank() -> row.modelLine
     else -> ""
@@ -145,8 +127,7 @@ object BotListReducer {
     }
     val busy = if (working > 0) "$working working" else ""
     val count = "${rows.size} ${if (rows.size == 1) "bot" else "bots"}"
-    val chief = rows.firstOrNull { it.isOrchestrator }?.let { "CoS ${it.name}" } ?: ""
-    return (listOf(count, needs, busy, chief)).filter { it.isNotBlank() }.joinToString(" · ")
+    return listOf(count, needs, busy).filter { it.isNotBlank() }.joinToString(" · ")
   }
 
   /**
@@ -167,6 +148,4 @@ object BotListReducer {
     return waiting + working + rest
   }
 
-  /** A name can be saved only when it is non-blank once trimmed. */
-  fun canSave(name: String, busy: Boolean): Boolean = !busy && name.trim().isNotEmpty()
 }

@@ -44,18 +44,13 @@ enum class ModelKind(val wire: String, val label: String) {
  *
  * [models] is the single list this section renders: the provider's catalog rows when the catalog
  * lists the provider, else its authenticated rows, so a provider the catalog has not listed yet
- * still browses something instead of vanishing. [hiddenIds] is what the checklist has hidden, so
- * [visible] is that one list minus the hidden ids — a hidden model stays in [models] and is always
- * recoverable, and a section is never dropped for having everything hidden.
+ * still browses something instead of vanishing.
  */
 data class PickerProviderGroup(
   val provider: String,
   val providerName: String,
   val models: List<ChatModelOption>,
-  val hiddenIds: Set<String>,
-) {
-  val visible: List<ChatModelOption> get() = models.filter { it.modelId !in hiddenIds }
-}
+)
 
 /**
  * Pure catalog maths for the Model sheet: grouping, search, per-provider visibility and the
@@ -99,7 +94,6 @@ object ModelCatalogReducer {
   fun groups(
     catalog: List<ChatModelOption>,
     available: List<ChatModelOption>,
-    hiddenByProvider: Map<String, Set<String>>,
     providerNames: Map<String, String>,
   ): List<PickerProviderGroup> {
     val providers = (catalog.map { it.provider } + available.map { it.provider }).distinct()
@@ -111,7 +105,6 @@ object ModelCatalogReducer {
         provider = provider,
         providerName = providerNames[provider] ?: all.firstNotNullOfOrNull { it.providerName } ?: authed.firstNotNullOfOrNull { it.providerName } ?: provider,
         models = all.ifEmpty { authed },
-        hiddenIds = hiddenByProvider[provider].orEmpty(),
       )
     }
   }
@@ -126,33 +119,6 @@ object ModelCatalogReducer {
       option.modelId.lowercase(Locale.US).contains(needle) ||
       option.provider.lowercase(Locale.US).contains(needle)
   }
-
-  /** Hide or show one model. The id is scoped to its provider, so another provider is unaffected. */
-  fun hideModel(
-    hiddenByProvider: Map<String, Set<String>>,
-    option: ChatModelOption,
-    hidden: Boolean,
-  ): Map<String, Set<String>> {
-    val current = hiddenByProvider[option.provider].orEmpty()
-    val updated = if (hidden) current + option.modelId else current - option.modelId
-    return if (updated.isEmpty()) hiddenByProvider - option.provider
-    else hiddenByProvider + (option.provider to updated)
-  }
-
-  /** Hide every catalog model of one provider. Other providers are left alone. */
-  fun hideProvider(
-    hiddenByProvider: Map<String, Set<String>>,
-    catalog: List<ChatModelOption>,
-    provider: String,
-  ): Map<String, Set<String>> {
-    val ids = catalog.filter { it.provider == provider }.map { it.modelId }.toSet()
-    if (ids.isEmpty()) return hiddenByProvider
-    return hiddenByProvider + (provider to (hiddenByProvider[provider].orEmpty() + ids))
-  }
-
-  /** Show every model of one provider again, including ones hidden before the last hide-all. */
-  fun showProvider(hiddenByProvider: Map<String, Set<String>>, provider: String): Map<String, Set<String>> =
-    hiddenByProvider - provider
 
   // ------------------------------------------------------------------ catalog presentation
 

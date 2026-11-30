@@ -46,7 +46,6 @@ internal fun BotDialog(
   onRole: (String) -> Unit,
   onInstructions: (String) -> Unit,
   onApproval: (ApprovalMode) -> Unit,
-  onChiefOfStaff: (Boolean) -> Unit = {},
   onSave: () -> Unit,
   onDismiss: () -> Unit,
 ) {
@@ -58,50 +57,36 @@ internal fun BotDialog(
       Column(verticalArrangement = Arrangement.spacedBy(PiSpace.x2)) {
         PiTextField(label = stringResource(R.string.name), value = draft.name, onValueChange = onName)
         PiTextField(label = stringResource(R.string.what_it_does), value = draft.role, onValueChange = onRole)
-        PiTextField(label = stringResource(R.string.what_it_is_told), value = draft.instructions, singleLine = false, onValueChange = onInstructions)
-        PiRule()
-        Text(stringResource(R.string.approval_question), style = PiType.Meta, color = PiSecondary)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-          // The runtime's ladder, in the words the card uses: ask about everything that is not a read,
-          // hand over reads and edits, or let it run as it always has.
-          val selectedState = stringResource(R.string.state_selected)
-          val notSelectedState = stringResource(R.string.state_not_selected)
-          for (mode in ApprovalMode.entries) {
-            val selected = draft.approvalMode == mode
-            val modeLabel = stringResource(mode.labelRes)
-            Text(
-              if (selected) stringResource(R.string.bracketed, modeLabel) else modeLabel,
-              style = PiType.UiSmall,
-              color = if (selected) PiAccent else PiSecondary,
-              modifier = Modifier
-                .heightIn(min = PiSpace.Touch)
-                .semantics {
-                  this.selected = selected
-                  stateDescription = if (selected) selectedState else notSelectedState
-                }
-                .piPressable(onClick = { onApproval(mode) }, role = Role.RadioButton)
-                .padding(end = PiSpace.x4, top = PiSpace.x1, bottom = PiSpace.x1),
-            )
+        // A new teammate needs a name and a job. The long instructions and the approval level are
+        // depth: they live on the teammate's About page once it exists.
+        if (state.isEditing) {
+          PiTextField(label = stringResource(R.string.what_it_is_told), value = draft.instructions, singleLine = false, onValueChange = onInstructions)
+          PiRule()
+          Text(stringResource(R.string.approval_question), style = PiType.Meta, color = PiSecondary)
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            // The runtime's ladder, in the words the card uses: ask about everything that is not a read,
+            // hand over reads and edits, or let it run as it always has.
+            val selectedState = stringResource(R.string.state_selected)
+            val notSelectedState = stringResource(R.string.state_not_selected)
+            for (mode in ApprovalMode.entries) {
+              val selected = draft.approvalMode == mode
+              val modeLabel = stringResource(mode.labelRes)
+              Text(
+                if (selected) stringResource(R.string.bracketed, modeLabel) else modeLabel,
+                style = PiType.UiSmall,
+                color = if (selected) PiAccent else PiSecondary,
+                modifier = Modifier
+                  .heightIn(min = PiSpace.Touch)
+                  .semantics {
+                    this.selected = selected
+                    stateDescription = if (selected) selectedState else notSelectedState
+                  }
+                  .piPressable(onClick = { onApproval(mode) }, role = Role.RadioButton)
+                  .padding(end = PiSpace.x4, top = PiSpace.x1, bottom = PiSpace.x1),
+              )
+            }
           }
         }
-        PiRule()
-        // The orchestrator: splits goals, fans work out with delegate_parallel/broadcast, synthesizes.
-        Row(verticalAlignment = Alignment.CenterVertically) {
-          Text(
-            if (draft.isChiefOfStaff) stringResource(R.string.cos_on) else stringResource(R.string.make_cos),
-            style = PiType.UiSmall,
-            color = if (draft.isChiefOfStaff) PiAccent else PiSecondary,
-            modifier = Modifier
-              .heightIn(min = PiSpace.Touch)
-              .piPressable(onClick = { onChiefOfStaff(!draft.isChiefOfStaff) }, role = Role.Switch)
-              .padding(end = PiSpace.x4, top = PiSpace.x1, bottom = PiSpace.x1),
-          )
-        }
-        Text(
-          stringResource(R.string.cos_detail),
-          style = PiType.Meta,
-          color = PiSecondary,
-        )
       }
     },
     confirmButton = {

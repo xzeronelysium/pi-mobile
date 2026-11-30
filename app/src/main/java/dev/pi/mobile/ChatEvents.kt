@@ -13,8 +13,6 @@ import dev.pi.mobile.chat.DurableEvent
 import dev.pi.mobile.chat.DurableTranscriptReducer
 import dev.pi.mobile.chat.HumanAskReducer
 import dev.pi.mobile.chat.ModelKind
-import dev.pi.mobile.chat.SessionList
-import dev.pi.mobile.chat.SessionListReducer
 import dev.pi.mobile.chat.SettingsUiReducer
 import dev.pi.mobile.chat.TranscriptFoldReducer
 import dev.pi.mobile.chat.TranscriptGrouping
@@ -40,7 +38,7 @@ internal fun MainActivity.handle(event: DurableEvent) {
     event.conversationId?.let { recordActiveConversation(it) }
     runtime?.history()
     requestCatalogs()
-    requestSessionSurface()
+    requestRoster()
     // The app-owned commands and the MCP server list, so both surfaces have rows as soon as the
     // runtime is up rather than on first open.
     runtime?.commands()
@@ -48,41 +46,38 @@ internal fun MainActivity.handle(event: DurableEvent) {
   // A whole-history read rebuilds the transcript; a page of a longer conversation is merged, so the
   // read can never delete the rows it does not carry (the settle/load/switch reconcile).
   is DurableEvent.History -> applyTranscript(reconcileOptimistic(DurableTranscriptReducer.applyHistory(transcript, event.rows, event.complete)))
-  is DurableEvent.Snapshot -> applyTranscript(reconcileOptimistic(DurableTranscriptReducer.mergeEntries(transcript, event.rows)))
   // The frame carries the rows the UI renders, so it merges them by id instead of re-requesting
   // the whole transcript. `history()` stays the reconciliation read on settle/switch/error.
   is DurableEvent.Message -> mergeMessage(event)
   is DurableEvent.Submitted -> {
     busy = true
-    // The daemon marks the job running in the same turn; the Jobs screen shows that state now
-    // instead of waiting for a timer.
-    if (screen == HomeScreen.Jobs) refreshJobs()
+    // The daemon marks the job running in the same turn; the agent's schedule line shows that
+    // state now instead of waiting for a timer.
+    refreshJobs()
   }
   is DurableEvent.Settled -> {
     busy = false
-    // A manual job run finishes in the service, which owns the record; re-read it so the Jobs
-    // screen stops saying "Running" the moment it is not.
-    if (screen == HomeScreen.Jobs) refreshJobs()
+    // A manual job run finishes in the service, which owns the record; re-read it so the agent's
+    // schedule line stops saying "Running" the moment it is not.
+    refreshJobs()
     // The run consumed the sent chips; text is cleared only if the field still matches what went
     // out, and a chip the user added after sending is kept.
     settlePendingSend(failed = false)
     runtime?.history()
-    requestSessionSurface()
+    requestRoster()
   }
   is DurableEvent.Failure -> {
     // A turn that failed mid-stream can leave an optimistic bubble or a half-rendered row behind;
     // the whole-history read is the reconciliation path, so the transcript never drifts for good.
     val inFlight = busy
     busy = false
-    if (screen == HomeScreen.Jobs) refreshJobs()
+    refreshJobs()
     // A failed send puts the exact text and chips back, but newer input wins.
     settlePendingSend(failed = true)
     noticeDialog = event.message.ifBlank { "Backend error" }
     if (inFlight && ready) runtime?.history()
   }
-  // The conversation list the host keeps, with the one it is reading marked current.
-  is DurableEvent.Conversations -> sessions = withCurrent(event.list)
-  // The roster. Marked against the conversation that is open, which the session surface answers —
+  // The roster. Marked against the conversation that is open, which the runtime reports —
   // a bot's record does not know whether it is the one on screen.
   is DurableEvent.Bots -> bots = BotListReducer.select(event.list, activeConversationId?.toString())
   is DurableEvent.HiddenBots -> hiddenBots = event.list
@@ -92,46 +87,21 @@ internal fun MainActivity.handle(event: DurableEvent) {
   // A question card takes the screen the same way an approval does: the run is stopped on it.
   is DurableEvent.HumanAsk -> humanAsk = event.state
   is DurableEvent.HumanSettled -> humanAsk = HumanAskReducer.settled(humanAsk, event.requestId)
-  is DurableEvent.Tree -> tree = event.tree
   // The app-owned commands: the composer's skills-only autocomplete and the Resources sheet read
   // these rows. Nothing here expands a skill — the host expands it into the invoking turn's prompt.
   is DurableEvent.Commands -> commands = event.catalog.copy(loading = false)
   is DurableEvent.Mcp -> mcp = event.state
-  is DurableEvent.Usage -> usage = event.usage
-  is DurableEvent.Inbox -> inbox = event.inbox
-  is DurableEvent.Export -> writeExport(event.export)
   // Every switch — open, new, fork — is reported here, and the newest choice is what a later launch
   // resumes. Reset keeps the same conversation, so nothing changes for it.
-  is DurableEvent.Switched -> {
-    event.id.toLongOrNull()?.let { recordActiveConversation(it) }
-    runtime?.sessions()
-  }
-  // The admission, then the summarization's own outcome: the second frame is what the user reads.
-  is DurableEvent.Compacted -> {
-    noticeDialog = when {
-      event.status == "admitted" -> null
-      event.error != null -> "Could not compact: ${event.error}"
-      event.entryId != null -> "Compacted · summary placed as entry ${event.entryId}"
-      else -> "Compaction finished (${event.status})."
-    }
-    runtime?.sessions()
-    runtime?.usage()
-    runtime?.history()
-  }
-  // `queued`, `withdrawn`, `session.reset`: the queue and the list are stale, nothing else is.
-  is DurableEvent.SessionChanged -> {
-    runtime?.sessions()
-    requestInbox()
-  }
+  is DurableEvent.Switched -> event.id.toLongOrNull()?.let { recordActiveConversation(it) }
   // Every model of every provider is kept, so a hidden row can always be shown again and a
   // provider that is not signed in still reports how many models it has.
   is DurableEvent.Models -> keep(event.type) { catalog = catalog + (it to event.rows) }
   is DurableEvent.Available -> keep(event.type) { available = available + (it to event.rows) }
   is DurableEvent.Refresh -> {
-    settings = SettingsUiReducer.setOperationResult(
-      settings,
-      if (event.errors.isEmpty()) null else "refresh errors: ${event.errors.joinToString("; ")}",
-    )
+    if (event.errors.isNotEmpty()) {
+      Log.println(Log.INFO, ConsoleRedaction.TAG, ConsoleRedaction.redact("refresh errors: ${event.errors.joinToString("; ")}"))
+    }
     // A refresh (manual or the runtime's automatic discovery) may have added models the picker
     // has never seen: re-read the catalogs now that the change has landed, so a new model appears
     // without another tap. The re-read itself never triggers a refresh loop — the throttle lives
@@ -179,23 +149,6 @@ internal fun MainActivity.handle(event: DurableEvent) {
     runtime?.authState()
   }
   is DurableEvent.AuthResolved -> Unit
-  is DurableEvent.ImagesResult -> settings = SettingsUiReducer.setOperationResult(
-    settings,
-    when {
-      event.error != null -> "images: ${event.error}"
-      event.known.isNotEmpty() -> "images: known ids ${event.known.joinToString(", ")}"
-      else -> "images: ${event.imageCount} image(s), ${event.imageBytes} bytes" +
-        (event.text.takeIf { it.isNotBlank() }?.let { " · ${it.take(120)}" } ?: "")
-    },
-  )
-  is DurableEvent.ClassifyResult -> settings = SettingsUiReducer.setOperationResult(
-    settings,
-    when {
-      event.error != null -> "classify: ${event.error}"
-      event.known.isNotEmpty() -> "classify: known ids ${event.known.joinToString(", ")}"
-      else -> "classify: ${event.answers}"
-    },
-  )
   // A frame this build has no arm for is surfaced, never silently dropped: the flow frames (and any
   // future host event) reach the console with their type and raw payload, so nothing the runtime
   // emits can go invisible. It carries no product meaning here — the flow layer is typed elsewhere.
@@ -205,12 +158,6 @@ internal fun MainActivity.handle(event: DurableEvent) {
     ConsoleRedaction.redact("unknown.event type=${event.type} ${event.payload}"),
   )
   }
-}
-
-/** The host reports the current conversation as an id; until it does, the list decides. */
-internal fun MainActivity.withCurrent(list: SessionList): SessionList {
-  val id = list.currentId ?: activeConversationId?.toString() ?: return list
-  return SessionListReducer.select(list, id)
 }
 
 /** Apply a model-list event to the state for its model type. */

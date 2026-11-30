@@ -26,7 +26,7 @@ internal fun sheetBackLabel(sheet: PickerSheet): Int = when (sheet) {
   PickerSheet.Model -> R.string.model
   PickerSheet.Effort -> R.string.thinking_effort
   PickerSheet.Connect -> R.string.connect
-  PickerSheet.Operations -> R.string.operations
+  PickerSheet.Advanced -> R.string.advanced
   PickerSheet.Templates -> R.string.templates
   PickerSheet.Extensions -> R.string.extensions
   PickerSheet.Mcp -> R.string.mcp
@@ -56,15 +56,38 @@ internal fun MainActivity.SettingsSheetHost() {
       ) {
         when (sheet) {
         PickerSheet.Index -> SettingsIndexSheet(
-          workspaceLabel = workspaceLabel(workspace),
           modelName = selectedModel()?.name ?: settings.selectedModel,
           effort = settings.effort,
+          alwaysOn = alwaysOn,
+          batteryExempt = batteryExempt,
+          advanced = settings.advancedTools,
           runtimeReady = ready,
           onModel = {
             settings = SettingsUiReducer.pushSheet(settings, PickerSheet.Model)
           },
           onEffort = { settings = SettingsUiReducer.pushSheet(settings, PickerSheet.Effort) },
+          onToggleAlwaysOn = { setAlwaysOn(!alwaysOn) },
+          onBatterySettings = ::requestBatteryExemption,
+          onAdvanced = { settings = SettingsUiReducer.pushSheet(settings, PickerSheet.Advanced) },
+          onDismiss = ::dismissSheet,
+        )
+        PickerSheet.Advanced -> AdvancedSheet(
+          enabled = settings.advancedTools,
+          onToggle = {
+            if (busy) {
+              noticeDialog = getString(R.string.notice_tools_busy)
+            } else {
+              // The registry is built when the runtime opens, so the pack is applied by a restart —
+              // not by a flag the current WebView would never re-read.
+              settings = SettingsUiReducer.setAdvancedTools(settings, !settings.advancedTools)
+              dev.pi.mobile.backend.RuntimeOwner.close()
+              startRuntime()
+            }
+          },
           onWorkspace = { settings = SettingsUiReducer.pushSheet(settings, PickerSheet.Workspace) },
+          onTemplates = { commandQuery = ""; settings = SettingsUiReducer.pushSheet(settings, PickerSheet.Templates) },
+          onExtensions = { commandQuery = ""; settings = SettingsUiReducer.pushSheet(settings, PickerSheet.Extensions) },
+          onMcp = { commandQuery = ""; runtime?.mcpState(); settings = SettingsUiReducer.pushSheet(settings, PickerSheet.Mcp) },
           onDismiss = ::dismissSheet,
         )
         PickerSheet.Workspace -> WorkspaceSheet(
@@ -80,26 +103,16 @@ internal fun MainActivity.SettingsSheetHost() {
           },
           onWorkspacePickFolder = { openWorkspaceTree.launch(null) },
           onRequestAllFilesAccess = ::openAllFilesAccessSettings,
-          onOpenOperations = { settings = SettingsUiReducer.pushSheet(settings, PickerSheet.Operations) },
-          onOpenTemplates = { commandQuery = ""; settings = SettingsUiReducer.pushSheet(settings, PickerSheet.Templates) },
-          onOpenExtensions = { commandQuery = ""; settings = SettingsUiReducer.pushSheet(settings, PickerSheet.Extensions) },
-          onOpenMcp = { commandQuery = ""; runtime?.mcpState(); settings = SettingsUiReducer.pushSheet(settings, PickerSheet.Mcp) },
-          onRefresh = ::refreshModels,
           onDismiss = ::dismissSheet,
         )
         PickerSheet.Model -> ModelSheet(
           query = settings.modelQuery,
           onQuery = { settings = SettingsUiReducer.setModelQuery(settings, it) },
-          editingProvider = settings.editingProvider,
           groups = modelGroups(),
           selected = selectedModel(),
-          onEdit = { settings = SettingsUiReducer.setEditingProvider(settings, it) },
-          onToggleHidden = { option, hidden -> settings = SettingsUiReducer.toggleHidden(settings, option, hidden) },
-          onHideAll = { provider -> settings = SettingsUiReducer.hideAll(settings, provider, chatCatalog()) },
-          onShowAll = { provider -> settings = SettingsUiReducer.showAll(settings, provider) },
           onSelect = { option ->
-            val open = if (screen == HomeScreen.Chat) {
-              BotListReducer.select(bots, sessions.currentId).current
+            val open = if (screen == HomeScreen.Agent) {
+              BotListReducer.select(bots, activeConversationId?.toString()).current
             } else {
               null
             }
@@ -144,29 +157,6 @@ internal fun MainActivity.SettingsSheetHost() {
           },
           onOpenUrl = ::openInBrowser,
           onRefresh = ::refreshModels,
-        )
-        PickerSheet.Operations -> OperationsSheet(
-          kind = operationKind,
-          modelId = operationModel(operationKind) ?: "",
-          models = (available[operationKind].orEmpty() + catalog[operationKind].orEmpty())
-            .distinctBy { it.provider to it.modelId },
-          query = settings.operationQuery,
-          imagePrompt = imagePrompt,
-          classifyState = classifyState,
-          classifyQuestion = classifyQuestion,
-          result = settings.operationResult,
-          providerNote = capabilityNote(providers.firstOrNull { it.id == settings.selectedProvider }),
-          onKind = { kind ->
-            operationKind = kind
-            settings = SettingsUiReducer.setOperationQuery(settings, "")
-          },
-          onQuery = { settings = SettingsUiReducer.setOperationQuery(settings, it) },
-          onModel = { option -> operationModels = operationModels + (operationKind to option.modelId) },
-          onImagePrompt = { imagePrompt = it },
-          onClassifyState = { classifyState = it },
-          onClassifyQuestion = { classifyQuestion = it },
-          onRunImages = ::runImages,
-          onRunClassify = ::runClassify,
         )
         // The app-owned commands. Templates insert their prompt and Extensions run here, both
         // under the one query field the sheet itself owns.

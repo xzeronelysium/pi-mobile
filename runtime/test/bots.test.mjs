@@ -45,9 +45,9 @@ test('a record is built from what was typed, with the caps enforced rather than 
     // Instructions keep their own line breaks: collapsing them would rewrite the person's job description.
     instructions: 'Line one.\n\nLine two.',
     model: { provider: 'anthropic', modelId: 'claude' },
-    // Full access is the default, as it is in dusk bot: this app ran every tool before the gate
+    // Auto is the default: reads and edits free, execution and the network ask.
     // existed and a bot must not start by stopping.
-    approvalMode: 'full',
+    approvalMode: 'auto',
     alwaysAllow: [],
     // The Chief of Staff orchestrator flag: false unless the person marks it.
     isChiefOfStaff: false,

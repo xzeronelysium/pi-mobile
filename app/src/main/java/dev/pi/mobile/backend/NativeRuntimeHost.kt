@@ -46,6 +46,8 @@ class NativeRuntimeHost(
   private val context: Context,
   private val workspacePath: String? = null,
   private val resumeConversation: Long? = null,
+  /** False uninstalls the power pack before the harness opens: the core agent stays small. */
+  private val advancedTools: Boolean,
   /**
    * The durable database this workspace owns. Derived from [workspacePath] so switching workspace
    * opens a different store — its own root conversation, history and session list — rather than
@@ -245,6 +247,7 @@ class NativeRuntimeHost(
             workspace = io.defaultRoot.path,
             conversationId = resumeConversation,
             botsRoot = botsRoot.path,
+            advancedTools = advancedTools,
           ),
         )
       }
@@ -272,7 +275,6 @@ class NativeRuntimeHost(
 
   /** Values come back as `history`/`snapshot` events, so no reply correlation is needed. */
   fun requestHistory() { evaluate(DurableRuntimeScripts.history()) }
-  fun requestSnapshot() { evaluate(DurableRuntimeScripts.snapshot()) }
   fun send(config: JSONObject) { evaluate(DurableRuntimeScripts.send(config)) }
   fun abort() { evaluate(DurableRuntimeScripts.abort()) }
   fun models(provider: String?, type: String) { evaluate(DurableRuntimeScripts.models(provider, type)) }
@@ -282,9 +284,6 @@ class NativeRuntimeHost(
   fun logout(provider: String) { evaluate(DurableRuntimeScripts.logout(provider)) }
   fun cancelLogin() { evaluate(DurableRuntimeScripts.cancelLogin()) }
   fun authState() { evaluate(DurableRuntimeScripts.authState()) }
-  fun getAuth(provider: String) { evaluate(DurableRuntimeScripts.getAuth(provider)) }
-  fun images(config: JSONObject) { evaluate(DurableRuntimeScripts.images(config)) }
-  fun classify(config: JSONObject) { evaluate(DurableRuntimeScripts.classify(config)) }
 
   /**
    * Answer the sign-in prompt the flow is blocked on. [requestId] comes from the `auth.prompt`

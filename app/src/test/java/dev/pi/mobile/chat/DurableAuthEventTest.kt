@@ -133,33 +133,5 @@ class DurableAuthEventTest {
     assertTrue((DurableEvent.parse(JSONObject().put("event", "auth.state").put("value", JSONObject())) as DurableEvent.AuthState).rows.isEmpty())
   }
 
-  @Test fun imagesAndClassifyResultsKeepTheErrorPathsStructured() {
-    val images = DurableEvent.parse(
-      JSONObject().put("event", "images")
-        .put(
-          "value",
-          JSONObject().put("provider", "openrouter").put("model", "black-forest-labs/flux-3-image")
-            .put("stopReason", "stop").put("error", JSONObject.NULL)
-            .put("output", JSONArray().put(JSONObject().put("type", "text").put("text", "Rendered.")).put(JSONObject().put("type", "image").put("mimeType", "image/png").put("base64", "QUJD"))),
-        ),
-    ) as DurableEvent.ImagesResult
-    assertEquals("Rendered.", images.text)
-    assertEquals(1, images.imageCount)
-    assertEquals(3, images.imageBytes)
-    assertNull(images.error)
 
-    val unknown = DurableEvent.parse(
-      JSONObject().put("event", "images")
-        .put("value", JSONObject().put("error", "Unknown OpenRouter image model: nope").put("provider", "openrouter").put("modelId", "nope").put("known", JSONArray().put("black-forest-labs/flux-3-image"))),
-    ) as DurableEvent.ImagesResult
-    assertEquals("nope", unknown.model)
-    assertEquals(listOf("black-forest-labs/flux-3-image"), unknown.known)
-
-    val classify = DurableEvent.parse(
-      JSONObject().put("event", "classify")
-        .put("value", JSONObject().put("provider", "openai").put("model", "gpt-6-luna").put("stopReason", "stop").put("answers", JSONObject().put("answer", JSONObject().put("type", "bool").put("probability", 0.9)))),
-    ) as DurableEvent.ClassifyResult
-    assertTrue(classify.answers.contains("0.9"))
-    assertNull(classify.error)
-  }
 }

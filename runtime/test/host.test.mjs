@@ -278,8 +278,43 @@ test('the host offers the fetch_url tool, so a send carries it to the model', as
   for (const tool of ['"delegate_bot"', '"delegate_parallel"', '"broadcast"', '"team_status"', '"spawn_subagent"', '"recall_memory"', '"remember"']) {
     assert.ok(body.includes(tool), `the team tool ${tool} is offered`);
   }
+  // Federated discovery reaches the model too: the agent can find URLs, not just fetch them.
+  for (const tool of ['"web_search"', '"web_news"']) {
+    assert.ok(body.includes(tool), `the search tool ${tool} is offered`);
+  }
   // Automatic skills and autonomy ride every request as sections, not tools: the bundle carries
   // the sections even when no skill document exists yet.
+});
+
+test('advancedTools false installs the core and drops the power pack', async () => {
+  const { createPiNative } = await import('../src/host.mjs');
+  const native = fakeNative();
+  const host = createPiNative(native.bridge, { autoRefresh: false });
+  await host.init({ probeShell: false, advancedTools: false });
+  const originalFetch = globalThis.fetch;
+  let body;
+  globalThis.fetch = async (input, options) => {
+    const raw = options?.body ?? input?.body;
+    body = typeof raw === 'string' ? raw : new TextDecoder().decode(raw ?? new Uint8Array());
+    throw new Error('TEST_TRANSPORT_OFFLINE');
+  };
+  try {
+    await host.send({ apiKey: 'unit-test-key', modelId: 'gpt-4.1', prompt: 'hello', requestId: 'core-only-1' });
+  } finally { globalThis.fetch = originalFetch; await host.close(); native.db.close(); }
+
+  assert.notEqual(body, undefined);
+  const payload = JSON.parse(body);
+  const names = new Set((payload.tools ?? []).map(tool => tool.function?.name ?? tool.name));
+  for (const tool of ['read', 'write', 'edit', 'shell', 'fetch_url', 'browser_open', 'web_search', 'remember', 'recall_memory', 'ask_human', 'schedule_job']) {
+    assert.equal(names.has(tool), true, `the core tool ${tool} is offered`);
+  }
+  for (const tool of ['delegate_bot', 'delegate_parallel', 'broadcast', 'spawn_subagent', 'update_self', 'create_bot', 'js_run', 'py_run', 'run_flow', 'web_read']) {
+    assert.equal(names.has(tool), false, `the advanced tool ${tool} is absent`);
+  }
+  // The core sections do not name a tool the core registry does not hold.
+  assert.equal(body.includes('delegate_parallel'), false);
+  assert.equal(body.includes('create_skill'), false);
+  assert.equal(body.includes('list_local_skills'), false);
 });
 
 test('initialization failure emits error and does not claim readiness', async () => {

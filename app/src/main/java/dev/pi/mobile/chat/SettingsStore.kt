@@ -13,9 +13,7 @@ class SettingsStore(
       selectedProvider = values["provider"].orEmpty(),
       selectedModel = values["model"].orEmpty(),
       effort = values["effort"] ?: "Medium",
-      hiddenByProvider = values.filterKeys { it.startsWith("hidden:") }
-        .mapKeys { it.key.removePrefix("hidden:") }
-        .mapValues { (_, value) -> value.split('\u0000').filter { it.isNotEmpty() }.toSet() },
+      advancedTools = values["advancedTools"] == "true",
     )
   }
 
@@ -24,9 +22,7 @@ class SettingsStore(
       put("provider", state.selectedProvider)
       put("model", state.selectedModel)
       put("effort", state.effort)
-      state.hiddenByProvider.forEach { (provider, ids) ->
-        if (ids.isNotEmpty()) put("hidden:$provider", ids.sorted().joinToString("\u0000"))
-      }
+      if (state.advancedTools) put("advancedTools", "true")
     }
     if (values != load()) save(values)
   }

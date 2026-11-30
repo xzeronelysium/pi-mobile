@@ -11,6 +11,7 @@ import dev.pi.mobile.backend.WorkspaceIdentity
 import dev.pi.mobile.backend.workspaceBinding
 import dev.pi.mobile.chat.DurableEvent
 import dev.pi.mobile.chat.activeSessionStore
+import dev.pi.mobile.chat.settingsStore
 import dev.pi.mobile.jobs.AlwaysOn
 import dev.pi.mobile.jobs.JobAlarms
 import dev.pi.mobile.jobs.JobDaemon
@@ -123,7 +124,7 @@ class PiService : Service() {
     if (RuntimeOwner.current == null) {
       val resolved = workspaceBinding(this).resolve()
       val resume = activeSessionStore(this).recorded(WorkspaceIdentity.key(resolved.root.path))
-      RuntimeOwner.ensure(this, resolved.root, resume)
+      RuntimeOwner.ensure(this, resolved.root, resume, advancedTools = settingsStore(this).restore().advancedTools)
     }
     // The service watches the runtime; it is not a screen. Registering it as a client would make
     // `hasScreen` true forever and a scheduled job would never hand the conversation back.

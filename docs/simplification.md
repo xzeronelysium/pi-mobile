@@ -15,9 +15,9 @@ can live. Another design pass will not fix it. Subtraction will.
 - New bots default to `auto` (reads and edits free; execution and the network ask), not `full`.
 - The empty roster is onboarding: no model → choose one; model chosen → create the first teammate.
 - The bot dialog on create asks only for a name and a job; instructions and approval are on About.
-- The core registry is files, shell, fetch, one browser, search, memory, questions and the clock.
-  Sandboxes, flows, MCP, Lightpanda, delegation, self-management and skill authoring are one
-  Settings → Advanced switch, off by default; the runtime uninstalls the pack and the prompt
+- The core registry is files, shell, fetch, one browser, search, memory, questions, the clock and
+  direct bot-to-bot teamwork. Sandboxes, flows, MCP, Lightpanda, self-management and skill authoring
+  are one Settings → Advanced switch, off by default; the runtime uninstalls the pack and the prompt
   sections render a core version that never names a missing tool.
 - Removed completely, not just hidden: the session drawer/list, tree, usage and queue projections,
   export, the queue/context panels, the teammate switcher, archive/hide, image/classifier
@@ -127,9 +127,12 @@ others do not save it.
 
 ### The trivial 80% — explicitly not on the critical path
 
-- **The org chart:** CoS, `delegate_bot`, `delegate_parallel`, `broadcast`,
-  `spawn_subagent`, `team_status`.
-- **Self-modification:** `update_self`, `create_bot`.
+The team's org chart is deliberately *not* here: CoS, `delegate_bot`, `delegate_parallel`,
+`broadcast`, `spawn_subagent`, `team_status` and roster growth with `create_bot` are core, because
+teammates route work between themselves and grow the team instead of using the person as a
+middleman.
+
+- **Self-modification:** `update_self`.
 - **Skill authoring:** `create_skill`, `revise_skill`, `list_local_skills`,
   `read_local_skill`. Keep automatic use of a shipped catalog; drop authoring from the core.
 - **Flows and templates:** `list_flows`, `run_flow`, `resume_flow`, `flow_status`.
@@ -188,9 +191,9 @@ by taste.
 
 ### Second-order risks
 
-1. **Capability regression.** Remove the browser, sandboxes and team, and the app becomes a
-   generic chat client with a cron. Mitigation: an Advanced pack, not deletion; make the core
-   eight excellent.
+1. **Capability regression.** Remove the browser and sandboxes, and the app becomes a generic chat
+   client with a cron and a team. Mitigation: an Advanced pack, not deletion; make the core
+   excellent.
 2. **Onboarding bottleneck.** Hiding settings does not remove OAuth and key complexity, it
    moves the failure to first run. Mitigation: model connection is step one, with a fallback
    and an honest "no model" state.
@@ -224,9 +227,10 @@ by taste.
   first, and keep an Advanced path.
 - **Fewer tools changes model behaviour** in non-obvious ways: it may overuse the shell, or
   hallucinate a tool. Tool descriptions are behaviour. Changes need evals, not vibes.
-- **If you remove orchestration but keep the team metaphor,** the name and roster need
-  rethinking. Multiple independent specialists are still a team; they just do not talk to
-  each other. Decide that explicitly.
+- **Keep the team metaphor honest.** Orchestration is core: teammates message and delegate to each
+  other directly, and can add a teammate with `create_bot` when a job has no owner, so the roster
+  really is a team rather than a list of independent specialists the person routes by hand. That
+  was an explicit decision, not an accident of the old core prompt.
 - **The persistent notification is a retention tax.** If jobs are the moat, the notification
   must earn its place: next run, outcome, stop. Otherwise move to periodic work and accept
   lateness.
@@ -252,7 +256,7 @@ shows.
 | MORE: 9 chat actions, 4 home actions | **3 each** (done) |
 | Settings index + 9 sheets | **Model, Effort, Stay on, Advanced** (done) |
 | 3 approval modes, default `full` | **3 modes, default `edits, not shell`** (done) |
-| ~50 tools + MCP by default | **8 capabilities; Advanced pack off** (done) |
+| ~50 tools + MCP by default | **8 capabilities + bot-to-bot teamwork; Advanced pack off** (done) |
 | Bot dialog: name, role, instructions, approval, CoS | **Name + job on create** (done) |
 | 250 strings, ~20 surfaces | fewer surfaces, deeper core |
 
@@ -266,15 +270,7 @@ About page.
 
 ## 5. What not to simplify
 
-- The approval gate and the question card.
-- The transcript, stop, and honest status.
-- One runtime, one database.
-- Workspace path checks and the shell warning.
-- The credential vault.
-- Schedule arithmetic, doze handling, wake locks.
-- Data compatibility.
-
-These are the trust layer. Simplifying them is how you get a disaster, not a product.
+The trust layer is already defined in [the five truths](#the-five-truths) and [the vital 20%](#the-vital-20--eight-things). Simplifying it is how you get a disaster, not a product.
 
 ---
 

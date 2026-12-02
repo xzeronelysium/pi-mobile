@@ -149,20 +149,21 @@ answered. Ten minutes without an answer is a refusal, so a phone in a pocket can
 
 ## The team
 
-A bot is not alone: the same registry that names it gives it teammates. By default the roster is a
-set of independent specialists and the person routes work between them; the core team surface is
-`ask_human`, `remember` and `recall_memory`. The Advanced pack adds the team layer
-(`runtime/src/team.mjs` + `runtime/src/host/team.mjs`), built on one capability this engine already
-had: a tool inside one conversation's turn can submit to another conversation and await its full
-agent turn — verified against the real engine before a line of it was written.
+A bot is not alone: the same registry that names it gives it teammates, and the default team works
+as a team. The core team surface is `ask_human`, `remember`, `recall_memory`, the bot-to-bot tools
+and `create_bot` (`runtime/src/team.mjs` + `runtime/src/host/team.mjs`), built on one capability this
+engine already had: a tool inside one conversation's turn can submit to another conversation and
+await its full agent turn — verified against the real engine before a line of it was written. The
+person no longer routes work between independent specialists, and a bot can grow the roster itself;
+bots reach each other directly.
 
-The Advanced multi-agent tools, including the Chief of Staff (CoS) role:
+The multi-agent tools, including the Chief of Staff (CoS) role:
 
 - **Chief of Staff** — a bot flagged `isChiefOfStaff` (or whose role names it) orchestrates: it
-  splits a goal into self-contained pieces, fans them out, and synthesizes the answers. The
-  Advanced `team` section renders it extra orchestration guidance (`COS_GUIDANCE`) and names the
-  fan-out tools. The flag lives on the record (`bots.mjs`); it is no longer offered in the create
-  dialog and is not a roster badge, so the default UI stays a list of independent teammates.
+  splits a goal into self-contained pieces, fans them out, and synthesizes the answers. The `team`
+  section renders its orchestration guidance (`COS_GUIDANCE`) and names the fan-out tools in both
+  core and Advanced. The flag lives on the record (`bots.mjs`); it is no longer offered in the
+  create dialog and is not a roster badge, so the default UI stays a plain roster.
 - **`message_bot`** — ask a teammate a question; their own turn runs, their reply returns as-is.
 - **`delegate_bot`** — hand a piece of work over. The brief must stand on its own (at least the
   eighty characters of figures, names, links and constraints the work needs) and is refused when it
@@ -217,14 +218,13 @@ What is always on, and what is Advanced:
   skill is auto-expanded on the send path (`autoSkillPrompt`) exactly as an explicit `/skill`
   would be. The model is told to follow the matching skill without waiting to be told.
 - **Autonomous core rules always on** (`runtime/src/autonomy.mjs`): act within policy, keep
-  memory, use skills automatically, put recurring work on the clock with `schedule_job`, and ask
-  the person only when blocked. This is the core section; it names only tools the core registry
-  holds.
-- **Advanced only** (`update_self` / `create_bot`, skill authoring, delegation/fan-out/broadcast/
-  subagents, flows, sandboxes, MCP, Lightpanda): the same primitives exist, but they are installed
-  only when the person turns the power pack on. The Advanced team section adds the CoS/fan-out
-  guidance; the core section deliberately says the person routes work between independent
-  teammates, because that is the default product.
+  memory, use skills automatically, put recurring work on the clock with `schedule_job`, work
+  through the team directly, grow the roster with `create_bot`, and ask the person only when
+  blocked. This is the core section; it names only tools the core registry holds.
+- **Advanced only** (`update_self`, skill authoring, flows, sandboxes, MCP, Lightpanda): the same
+  primitives exist, but they are installed only when the person turns the power pack on. Teamwork,
+  roster growth and CoS/fan-out guidance are core in both modes; the core section never names
+  self-management or skill-authoring tools.
 
 The roster's status chips (`working` / `waiting-on-you` / `idle`) come from the harness's own live
 task list — the one source that cannot lie — with a held card (an approval or a question) winning
@@ -256,15 +256,17 @@ on a person are listed first. Creating a bot opens its conversation in the same 
 The embedded runtime is the app's **one backend** — there is no second Pi process to connect to.
 Background execution is the foreground service's job: a due job opens the bot's own conversation,
 runs the turn with the screen off, and restores the conversation the person left (see "Always on and
-jobs"). Bot-to-bot messaging and delegation are Advanced tools, not the default team.
+jobs"). Bot-to-bot messaging and delegation are core, not Advanced: teammates route work between
+themselves, and the person is asked only when a tool needs approval.
 
 ## Advanced
 
 The default registry is the product: files (`read`/`write`/`edit`), `shell`, `fetch_url`, the
-WebView browser, `web_search`/`web_news`, memory (`remember`/`recall_memory`), `ask_human`, and the
-`schedule_job`/`list_jobs`/`cancel_job` clock. The power pack — `js_*`, `py_*`, `run_script`,
-Lightpanda (`web_*`), flows, MCP, delegation/fan-out/broadcast/subagents, `update_self`,
-`create_bot` and skill authoring — is installed only when Settings → Advanced → Power tools is on.
+WebView browser, `web_search`/`web_news`, memory (`remember`/`recall_memory`), `ask_human`, the
+`schedule_job`/`list_jobs`/`cancel_job` clock, bot-to-bot teamwork (`message_bot`, `delegate_bot`,
+`delegate_parallel`, `broadcast`, `team_status`, `spawn_subagent`) and roster growth (`create_bot`).
+The power pack — `js_*`, `py_*`, `run_script`, Lightpanda (`web_*`), flows, MCP, `update_self` and
+skill authoring — is installed only when Settings → Advanced → Power tools is on.
 The app passes `advancedTools` on `init`; the runtime uninstalls the pack before the harness opens,
 and the `team`/`autonomy` sections render a core version that never names a missing tool. Off is the
 default, so a first run is small and the prompt does not pay for capabilities the person did not ask
@@ -276,16 +278,7 @@ availability and permissions therefore vary by device and app/workspace configur
 
 ## Runtime development
 
-From the repository root:
-
-```sh
-cd runtime
-npm ci
-npm test
-npm run build
-```
-
-The build updates the generated asset in `app/src/main/assets/native-runtime/`. Commit that bundle alongside source changes. `runtime/test/build.test.mjs` verifies the bundle matches a fresh build and checks expected runtime features. Android tests run with `./gradlew :app:testDebugUnitTest`; device instrumentation tests require a connected device or emulator.
+Runtime source lives in `runtime/src`; `runtime/test/build.test.mjs` is the fresh-build check for the shipped bundle. Commands, local checks and instrumentation tests are in [CONTRIBUTING.md](../CONTRIBUTING.md#local-checks).
 
 ## Security model and limitations
 

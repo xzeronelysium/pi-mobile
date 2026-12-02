@@ -136,21 +136,26 @@ export function createPiNative(bridge, options = {}) {
   const hostState = createHostState({ bridge, context });
   const { state, requireOpen, switchGuard, conversationIdOf, historyFrame, restartEvents, activate, emitConversations, resumeRequested } = hostState;
 
+  // One parent definition of the dependencies every child surface shares. Children take them
+  // by shorthand, so no nested factory can drift into its own bridge call or workspace accessor.
+  const call = bridge.call;
+  const workspaceRoot = () => state.workspaceRoot;
+
   // The agent's own way to fetch. The harness could previously only reach the network through
   // `/system/bin/curl`, which is a firmware binary (LG ships it; AOSP's base set does not), so a
   // device without it left the agent with no network at all. The tool drives the same Kotlin HTTP
   // client the provider calls use, so fetching is portable and involves no ambient fetch and no
   // CORS. `workspaceRoot` is read per call: the tool is installed before `init()` knows it.
-  registry.install(createFetchTools({ transport, call: bridge.call, workspaceRoot: () => state.workspaceRoot }));
+  registry.install(createFetchTools({ transport, call, workspaceRoot }));
   // Browser engine one: a page it can open, read, click and photograph, driven by the app's own
   // headless WebView (`backend/NativeBrowserHost.kt`). Its verbs mirror Lightpanda's, so the same
   // instructions work for the bundled engine installed just below. `workspaceRoot` is read per call
   // for the screenshot default path.
-  registry.install(createBrowserTools({ call: bridge.call, workspaceRoot: () => state.workspaceRoot }));
+  registry.install(createBrowserTools({ call, workspaceRoot }));
   // The bundled headless engine, behind the same bridge: one PandaScript per call, no MCP server.
   // On a device/ABI without the arm64 binary `web_status` says so, and the WebView tools above
   // remain the default browser.
-  registry.install(createLightpandaTools({ call: bridge.call }));
+  registry.install(createLightpandaTools({ call }));
   // Federated keyless discovery: web_search + web_news over the same Kotlin HTTP transport the
   // provider calls and fetch_url use. No API key required; optional Tavily/Serper/Brave keys
   // upgrade ranking when supplied. Results feed straight into fetch_url / browser_open.
@@ -160,8 +165,8 @@ export function createPiNative(bridge, options = {}) {
   // hand-curated catalog. `workspaceRoot` is read per call for the same reason as the fetch tool's.
   registry.install(createJsTools({
     transport,
-    call: bridge.call,
-    workspaceRoot: () => state.workspaceRoot,
+    call,
+    workspaceRoot,
   }));
   // The autonomous Python package path, the mirror image of the JS one: resolve a known PyPI name
   // to an exact pinned version, then run Python in the SAME Kotlin-side sandbox Worker (no app
@@ -169,8 +174,8 @@ export function createPiNative(bridge, options = {}) {
   // model knowledge, taught in the tool descriptions. `workspaceRoot` is read per call as above.
   registry.install(createPyTools({
     transport,
-    call: bridge.call,
-    workspaceRoot: () => state.workspaceRoot,
+    call,
+    workspaceRoot,
   }));
   // The capability report, one read-only tool: what both sandboxes support and where their limits
   // sit, assembled from the constants the tools enforce. The model reads it before choosing a
@@ -183,8 +188,8 @@ export function createPiNative(bridge, options = {}) {
   // through the same `shell.exec` op. `workspaceRoot` is read per call for the same reason as the
   // fetch tool's: the tool is installed before `init()` knows it.
   registry.install(createRunScriptTools({
-    call: bridge.call,
-    workspaceRoot: () => state.workspaceRoot,
+    call,
+    workspaceRoot,
     // The shell's limits are the host's, not this side's: `shell.capabilities` answers with the cap
     // and the timeout window `shell.exec` really applies (`backend/ShellLimits.kt`), so the tool
     // reports what the host will do instead of a second copy that can drift from it.
@@ -201,7 +206,7 @@ export function createPiNative(bridge, options = {}) {
     bridge,
     context,
     requireOpen,
-    workspaceRoot: () => state.workspaceRoot,
+    workspaceRoot,
     transport,
     flows: options.flows,
   });
@@ -210,13 +215,13 @@ export function createPiNative(bridge, options = {}) {
   const commandSurface = createCommandSurface({
     bridge,
     requireOpen,
-    workspaceRoot: () => state.workspaceRoot,
+    workspaceRoot,
   });
   const providerSurface = createProviderSurface({
     bridge, models, credentials, catalog, catalogSync, requireOpen, autoRefresh, autoRefreshIntervalMs,
   });
   const mcp = createMcpManager({
-    call: bridge.call,
+    call,
     emit: bridge.emit,
     registry,
     // Reach MCP servers from the app's own socket (`fetch.mjs`), not the WebView's. The page's
@@ -254,6 +259,10 @@ export function createPiNative(bridge, options = {}) {
     emitConversations,
   });
 
+  // Shared by the team, jobs and autonomy children: one roster reader and one live power-pack flag.
+  const readBots = async () => (await botSurface.read()).bots;
+  const advanced = () => advancedTools;
+
   // The team: a bot's teammates, its notes and its cards to the person. Installed before the
   // approval gate so the gate classifies its tools like any other (a delegation runs a turn —
   // spend; a note is a write; a question is free, because a bot must never be blocked from asking).
@@ -269,33 +278,33 @@ export function createPiNative(bridge, options = {}) {
     context,
     harnessOf,
     // The surfaces take a list of bots, not the stored registry document (`{bots: [...]}`).
-    readBots: async () => (await botSurface.read()).bots,
+    readBots,
     manageBots: {
       createBot: config => botSurface.api.createBotRecord(config),
       updateBot: config => botSurface.api.updateBot(config),
     },
     skillFiles: {
-      workspaceRoot: () => state.workspaceRoot,
-      call: bridge.call,
+      workspaceRoot,
+      call,
       refreshed: () => commandSurface.commands().catch(() => undefined),
     },
-    advanced: () => advancedTools,
+    advanced,
   });
 
   // The team extension: the tools above and one section. Selected by the default (every
   // non-skill) selection, so an ordinary session gets the tools and the `team` section renders
   // nothing for it — the roster stays the bots' own. Installed here because the extension carries
   // the surface's own tools and section, which exist once the surface does. True multi-agent
-  // teamwork lives in these tools: one-to-one (message_bot, delegate_bot), one-to-many
+  // Teamwork is core: one-to-one (message_bot, delegate_bot), one-to-many
   // (delegate_parallel, broadcast), introspection (team_status) and ephemeral workers
-  // (spawn_subagent) for the Chief of Staff to fan work out with.
+  // (spawn_subagent) let bots route work between themselves without the person relaying.
   registry.install(defineExtension({
     name: 'team',
     tools: teamSurface.coreTools,
     sections: [teamSurface.section],
   }));
-  // The power pack of the team: delegation, fan-out, self-management, roster growth and skill
-  // authoring. Uninstalled at init when the person has not turned Advanced on.
+  // The power pack of the team: self-management, roster growth and skill authoring.
+  // Uninstalled at init when the person has not turned Advanced on.
   registry.install(defineExtension({
     name: 'team-advanced',
     tools: teamSurface.advancedTools,
@@ -305,8 +314,8 @@ export function createPiNative(bridge, options = {}) {
   // service through the bot's own conversation. The tools live beside the team's because they use
   // the same roster to decide whose job it is; the jobs module owns the wording and validation.
   registry.install(createJobsExtension({
-    call: bridge.call,
-    readBots: async () => (await botSurface.read()).bots,
+    call,
+    readBots,
   }));
 
   // Automatic skill selection, always active: the app-owned skill catalog rides every request as
@@ -323,8 +332,8 @@ export function createPiNative(bridge, options = {}) {
   registry.install(defineExtension({
     name: 'autonomy',
     sections: [autonomySection({
-      readBots: async () => (await botSurface.read()).bots,
-      advanced: () => advancedTools,
+      readBots,
+      advanced,
     })],
   }));
 
@@ -388,7 +397,7 @@ export function createPiNative(bridge, options = {}) {
       updateProviderCatalog(models, catalog);
       // One environment per harness; the conversation's cwd resolves against its root.
       const env = createAndroidExecutionEnv({
-        call: bridge.call,
+        call,
         cwd: typeof options.workspace === 'string' && options.workspace ? options.workspace : '/',
         subscribe: bridge.subscribe,
       });

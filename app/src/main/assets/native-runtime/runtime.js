@@ -70160,7 +70160,6 @@ ${suggestions.join(" \xB7 ")}`), parts2.push("Open hits with fetch_url (fast, ch
       url: `${base}/pyodide.mjs`,
       indexUrl: `${base}/`,
       fallbacks: [
-        { url: `${base}/pyodide.mjs`, indexUrl: `${base}/` },
         {
           url: `https://unpkg.com/pyodide@${version}/full/pyodide.mjs`,
           indexUrl: `https://unpkg.com/pyodide@${version}/full/`
@@ -73437,29 +73436,37 @@ ${stderr}`);
     return [...ids];
   }
   function chatTemplate(baseline) {
-    let chats = Array.isArray(baseline) ? baseline.filter((model2) => (model2?.type ?? "chat") === "chat") : [];
-    if (chats.length === 0) return;
-    let counts = /* @__PURE__ */ new Map();
-    for (let model2 of chats) counts.set(model2.api, (counts.get(model2.api) ?? 0) + 1);
-    return chats.reduce((best, model2) => (counts.get(model2.api) ?? 0) > (counts.get(best.api) ?? 0) ? model2 : best, chats[0]);
+    let counts = /* @__PURE__ */ new Map(), best;
+    for (let model2 of Array.isArray(baseline) ? baseline : []) {
+      if ((model2?.type ?? "chat") !== "chat" || typeof model2?.api != "string") continue;
+      let count = (counts.get(model2.api) ?? 0) + 1;
+      counts.set(model2.api, count), (!best || count > counts.get(best.api)) && (best = model2);
+    }
+    return best;
   }
-  function buildExtras({ providerId, baseline, ids }) {
+  function completeExtra(model2, template, baseUrl) {
+    if (!model2 || typeof model2 != "object" || !template) return model2;
+    let row = { ...template, ...model2, name: model2.name ?? model2.id, api: model2.api ?? template.api }, base = stripSlash(baseUrl) || stripSlash(template.baseUrl);
+    return base && !stripSlash(model2.baseUrl) && (row.baseUrl = base), (!Array.isArray(row.input) || row.input.length === 0) && (row.input = ["text"]), row;
+  }
+  function buildExtras({ providerId, baseline, ids, baseUrl } = {}) {
     let template = chatTemplate(baseline);
-    if (!template || typeof template.api != "string") return [];
+    if (!template) return [];
     let known = new Set((Array.isArray(baseline) ? baseline : []).map((model2) => model2?.id)), extras = [];
     for (let id of Array.isArray(ids) ? ids : [])
-      typeof id != "string" || known.has(id) || (known.add(id), extras.push({ provider: providerId, id, name: id, api: template.api }));
+      typeof id != "string" || known.has(id) || (known.add(id), extras.push(completeExtra({ provider: providerId, id, name: id, api: template.api }, template, baseUrl)));
     return extras;
   }
   async function discoverProvider({ providerId, baseline, credential, baseUrl, transport: transport4, signal, overlay } = {}) {
     let result2 = await fetchLiveIds({ providerId, baseUrl, credential, transport: transport4, signal }), ids = [...result2.ids];
-    return result2.listed || ids.push(...overlayIdsFor(providerId, overlay)), buildExtras({ providerId, baseline, ids });
+    return result2.listed || ids.push(...overlayIdsFor(providerId, overlay)), buildExtras({ providerId, baseline, ids, baseUrl });
   }
   function patchProvider(provider2, baseline, { transport: transport4, getOverlay }) {
-    let baselineIds = new Set(baseline.map((model2) => model2?.id)), baselineChat = provider2.getModels.bind(provider2), baselineAll = typeof provider2.getAllModels == "function" ? provider2.getAllModels.bind(provider2) : baselineChat, extra = [];
+    let baselineIds = new Set(baseline.map((model2) => model2?.id)), template = chatTemplate(baseline), baselineChat = provider2.getModels.bind(provider2), baselineAll = typeof provider2.getAllModels == "function" ? provider2.getAllModels.bind(provider2) : baselineChat, extra = [];
     provider2.getModels = () => [...baselineChat(), ...extra], provider2.getAllModels = () => [...baselineAll(), ...extra], provider2.refreshModels = async (context2) => {
+      let baseUrl = context2.baseUrl ?? provider2.baseUrl;
       if (context2.stored && Array.isArray(context2.stored.models)) {
-        let restored = context2.stored.models.filter((model2) => model2 && model2.provider === provider2.id && typeof model2.id == "string" && !baselineIds.has(model2.id));
+        let restored = context2.stored.models.filter((model2) => model2 && model2.provider === provider2.id && typeof model2.id == "string" && !baselineIds.has(model2.id)).map((model2) => completeExtra(model2, template, baseUrl));
         if (!await context2.publish({ update: () => {
           extra = restored.slice(0, MAX_DYNAMIC_PER_PROVIDER);
         } })) return;
@@ -73469,7 +73476,7 @@ ${stderr}`);
         providerId: provider2.id,
         baseline,
         credential: context2.credential,
-        baseUrl: context2.baseUrl ?? provider2.baseUrl,
+        baseUrl,
         transport: transport4,
         signal: context2.signal,
         overlay: typeof getOverlay == "function" ? getOverlay() : void 0
@@ -78492,7 +78499,7 @@ Ask the person for permission, or choose a different approach.` };
     "You are the Chief of Staff: the orchestrator. Split the goal into self-contained pieces, hand each piece to the teammate whose job covers it, and synthesize their answers into one result.",
     "Fan independent pieces out together with delegate_parallel instead of serially; message every teammate at once with broadcast only when you need them all; run a self-contained piece on an ephemeral subagent with spawn_subagent when no roster bot covers it.",
     "Track what you handed off and to whom; when a delegation returns thin or off-brief, rewrite the brief with the missing figures, names, links and constraints and hand it off again.",
-    "Never invent a teammate. If no teammate covers a piece, do it yourself or spawn a subagent for it \u2014 do not promise work to a bot that does not exist."
+    "Never invent a teammate. If no teammate covers a piece, do it yourself, spawn a subagent, or create the teammate with create_bot \u2014 do not promise work to a bot that does not exist."
   ].join(`
 `);
   function workerGuidance(chief) {
@@ -78551,14 +78558,17 @@ Answer ${asker.name} directly; your reply is returned as-is.`;
 `) : "", lines2 = [
         `You are ${bot.name}.${bot.role ? ` ${bot.role}.` : ""} Your folder is ${bot.folder || "not set"}.`
       ];
-      power ? (mineIsChief && lines2.push(COS_GUIDANCE), teammates ? lines2.push(
-        "Your teammates are listed below. Reach them with message_bot (a question they answer in one reply) or",
-        "delegate_bot (work, with a brief that stands on its own, because they cannot see this conversation).",
+      mineIsChief && lines2.push(COS_GUIDANCE), teammates ? lines2.push(
+        "Your teammates are listed below. Reach them directly \u2014 the person does not relay between you.",
+        "Ask a quick question with message_bot (one reply) or hand work over with delegate_bot (a brief that stands on its own, because they cannot see this conversation).",
         "Fan independent pieces out together with delegate_parallel, message everyone at once with broadcast, check who does what with team_status, or run a self-contained piece on an ephemeral subagent with spawn_subagent.",
         workerGuidance(mineIsChief ? null : chief),
         teammates
-      ) : (lines2.push("You have no teammates. Do not invent any, and do not promise work to a bot that does not exist."), lines2.push("You can still run a self-contained piece on an ephemeral subagent with spawn_subagent when the work splits cleanly."), lines2.push("You can also create a teammate with create_bot when the work needs a job no bot covers \u2014 give it a name and a self-contained role and instructions."))) : others.length > 0 && lines2.push(
-        "You are one of several independent teammates. The person routes work between you; you cannot message or delegate to the others yourself."
+      ) : lines2.push(
+        "You have no teammates. Do not invent any, and do not promise work to a bot that does not exist.",
+        "Run a self-contained piece on an ephemeral subagent with spawn_subagent when the work splits cleanly."
+      ), lines2.push(
+        "Grow the roster with create_bot when the work needs a job no teammate covers \u2014 give it a name, role and self-contained instructions; creation asks the person first unless you run at full access."
       ), lines2.push(
         "When the work needs something only the person knows, ask with ask_human and wait for the card they answer.",
         "Persistent memory is always on: what you keep with remember (and MEMORY.md beside it) is read back on every turn \u2014 search it with recall_memory before asking about something you may already know.",
@@ -79104,7 +79114,18 @@ ${line}
       }),
       // Persistent-memory recall: read-only, so it is free at every approval level.
       ...createMemoryTools({ readBots, recallMemory })
-    ], CORE_TOOL_NAMES = /* @__PURE__ */ new Set(["ask_human", "remember", "recall_memory"]), coreTools = allTools.filter((tool) => CORE_TOOL_NAMES.has(tool.name)), advancedTools = allTools.filter((tool) => !CORE_TOOL_NAMES.has(tool.name)), section2 = teamSection({ readBots, readNotes, readMemory, advanced });
+    ], CORE_TOOL_NAMES = /* @__PURE__ */ new Set([
+      "ask_human",
+      "remember",
+      "recall_memory",
+      "create_bot",
+      "message_bot",
+      "delegate_bot",
+      "delegate_parallel",
+      "broadcast",
+      "team_status",
+      "spawn_subagent"
+    ]), coreTools = allTools.filter((tool) => CORE_TOOL_NAMES.has(tool.name)), advancedTools = allTools.filter((tool) => !CORE_TOOL_NAMES.has(tool.name)), section2 = teamSection({ readBots, readNotes, readMemory, advanced });
     return {
       coreTools,
       advancedTools,
@@ -81062,33 +81083,38 @@ printf ${PROBE_SCRIPT_OUTPUT}
 
   // src/autonomy.mjs
   init_buffer();
-  var AUTONOMY_RULES = [
-    "Act autonomously within your approval policy: do the work instead of narrating it, and keep going until the deliverable exists.",
-    "Persistent memory is always on. Read it (it rides every request), search it with recall_memory before asking about something you may already know, and keep durable facts with remember instead of re-discovering them.",
-    "Skills select themselves. When the work matches a skill in the catalog, follow that skill\u2019s instructions automatically \u2014 do not wait to be told to use it, and do not ask which skill applies. List the library with list_local_skills, read one with read_local_skill, and save reusable workflows with create_skill (revise_skill to update).",
-    "Put recurring work on a clock. When something will need doing again \u2014 a morning brief, a periodic check, a follow-up the person would otherwise have to remember \u2014 save it with schedule_job (daily at a time, or every N minutes), and inspect or stop it with list_jobs and cancel_job. Do one-off work now; do not schedule a job for it.",
-    "Work through the team. Hand a self-contained piece to the teammate whose job covers it (delegate_bot), fan independent pieces out together (delegate_parallel), ask every teammate at once when you need them all (broadcast), or run a self-contained piece on an ephemeral subagent (spawn_subagent) instead of doing serially what could run concurrently.",
-    "Manage yourself and grow the roster when the work needs it. Change your own name, role, instructions, model, or approval level with update_self; create a teammate with create_bot when no bot covers a job (name required, role and instructions self-contained). Creation and permissive changes ask the person first unless you run at full access.",
-    "Ask the person only when blocked: a missing fact only they know, a choice only they can make, or a permission you do not hold. Ask one question at a time with ask_human, offer choices when the honest answers are a small set, and never ask for permission to ask."
+  var ACT_RULE = "Act autonomously within your approval policy: do the work instead of narrating it, and keep going until the deliverable exists.", MEMORY_RULE = "Persistent memory is always on. Read it (it rides every request), search it with recall_memory before asking about something you may already know, and keep durable facts with remember instead of re-discovering them.", SKILLS_RULE = "Skills select themselves. When the work matches a skill in the catalog, follow that skill\u2019s instructions automatically \u2014 do not wait to be told to use it, and do not ask which skill applies.", CLOCK_RULE = "Put recurring work on a clock. When something will need doing again \u2014 a morning brief, a periodic check, a follow-up the person would otherwise have to remember \u2014 save it with schedule_job (daily at a time, or every N minutes), and inspect or stop it with list_jobs and cancel_job. Do one-off work now; do not schedule a job for it.", TEAM_RULE = "Work through the team directly \u2014 the person does not relay between you. Hand a self-contained piece to the teammate whose job covers it (delegate_bot), fan independent pieces out together (delegate_parallel), ask every teammate at once when you need them all (broadcast), or run a self-contained piece on an ephemeral subagent (spawn_subagent) instead of doing serially what could run concurrently.", ROSTER_RULE = "Grow the roster when the work needs it: create a teammate with create_bot when no bot covers a job (name required, role and instructions self-contained). Creation asks the person first unless you run at full access.", SELF_RULE = "Manage your own settings with update_self (name, role, instructions, model, approval level). A more permissive change asks the person first unless you already run at full access.", ASK_RULE = "Ask the person only when blocked: a missing fact only they know, a choice only they can make, or a permission you do not hold. Ask one question at a time with ask_human, offer choices when the honest answers are a small set, and never ask for permission to ask.", AUTONOMY_RULES = [
+    ACT_RULE,
+    MEMORY_RULE,
+    `${SKILLS_RULE} List the library with list_local_skills, read one with read_local_skill, and save reusable workflows with create_skill (revise_skill to update).`,
+    CLOCK_RULE,
+    TEAM_RULE,
+    ROSTER_RULE,
+    SELF_RULE,
+    ASK_RULE
   ].join(`
 `), CORE_AUTONOMY_RULES = [
-    "Act autonomously within your approval policy: do the work instead of narrating it, and keep going until the deliverable exists.",
-    "Persistent memory is always on. Read it (it rides every request), search it with recall_memory before asking about something you may already know, and keep durable facts with remember instead of re-discovering them.",
-    "Skills select themselves. When the work matches a skill in the catalog, follow that skill\u2019s instructions automatically \u2014 do not wait to be told to use it, and do not ask which skill applies.",
-    "Put recurring work on a clock. When something will need doing again \u2014 a morning brief, a periodic check, a follow-up the person would otherwise have to remember \u2014 save it with schedule_job (daily at a time, or every N minutes), and inspect or stop it with list_jobs and cancel_job. Do one-off work now; do not schedule a job for it.",
-    "Ask the person only when blocked: a missing fact only they know, a choice only they can make, or a permission you do not hold. Ask one question at a time with ask_human, offer choices when the honest answers are a small set, and never ask for permission to ask."
+    ACT_RULE,
+    MEMORY_RULE,
+    SKILLS_RULE,
+    CLOCK_RULE,
+    TEAM_RULE,
+    ROSTER_RULE,
+    ASK_RULE
   ].join(`
 `);
   function autonomySection({ readBots, advanced = () => !0 }) {
-    let power = typeof advanced == "function" ? advanced() : advanced !== !1;
     return section("autonomy", async (input) => {
       let bots = readBots ? readRegistry(await readBots().catch(() => [])).bots : [], bot = botForConversation(bots, input.conversationId);
-      return bot ? [`You are ${bot.name}, working autonomously.`, "", power ? AUTONOMY_RULES : CORE_AUTONOMY_RULES].join(`
-`) : [
-        "Work autonomously: do the work instead of narrating it, and keep going until the deliverable exists.",
-        "When the work matches a skill in the catalog, follow that skill\u2019s instructions automatically.",
-        "Ask the person only when blocked on something only they know."
-      ].join(`
+      if (!bot)
+        return [
+          "Work autonomously: do the work instead of narrating it, and keep going until the deliverable exists.",
+          "When the work matches a skill in the catalog, follow that skill\u2019s instructions automatically.",
+          "Ask the person only when blocked on something only they know."
+        ].join(`
+`);
+      let power = typeof advanced == "function" ? advanced() : advanced !== !1;
+      return [`You are ${bot.name}, working autonomously.`, "", power ? AUTONOMY_RULES : CORE_AUTONOMY_RULES].join(`
 `);
     }, { tag: !0 });
   }
@@ -81124,18 +81150,18 @@ printf ${PROBE_SCRIPT_OUTPUT}
     });
     let shellLimits = () => bridge3.call("shell.capabilities");
     registry2.install(createAndroidShellTools({ shellLimits }));
-    let hostState = createHostState({ bridge: bridge3, context }), { state: state2, requireOpen, switchGuard, conversationIdOf, historyFrame, restartEvents, activate, emitConversations, resumeRequested } = hostState;
-    registry2.install(createFetchTools({ transport: transport4, call: bridge3.call, workspaceRoot: () => state2.workspaceRoot })), registry2.install(createBrowserTools({ call: bridge3.call, workspaceRoot: () => state2.workspaceRoot })), registry2.install(createLightpandaTools({ call: bridge3.call })), registry2.install(createSearchTools({ transport: transport4 })), registry2.install(createJsTools({
+    let hostState = createHostState({ bridge: bridge3, context }), { state: state2, requireOpen, switchGuard, conversationIdOf, historyFrame, restartEvents, activate, emitConversations, resumeRequested } = hostState, call = bridge3.call, workspaceRoot = () => state2.workspaceRoot;
+    registry2.install(createFetchTools({ transport: transport4, call, workspaceRoot })), registry2.install(createBrowserTools({ call, workspaceRoot })), registry2.install(createLightpandaTools({ call })), registry2.install(createSearchTools({ transport: transport4 })), registry2.install(createJsTools({
       transport: transport4,
-      call: bridge3.call,
-      workspaceRoot: () => state2.workspaceRoot
+      call,
+      workspaceRoot
     })), registry2.install(createPyTools({
       transport: transport4,
-      call: bridge3.call,
-      workspaceRoot: () => state2.workspaceRoot
+      call,
+      workspaceRoot
     })), registry2.install(createSandboxInfo()), registry2.install(createRunScriptTools({
-      call: bridge3.call,
-      workspaceRoot: () => state2.workspaceRoot,
+      call,
+      workspaceRoot,
       // The shell's limits are the host's, not this side's: `shell.capabilities` answers with the cap
       // and the timeout window `shell.exec` really applies (`backend/ShellLimits.kt`), so the tool
       // reports what the host will do instead of a second copy that can drift from it.
@@ -81145,7 +81171,7 @@ printf ${PROBE_SCRIPT_OUTPUT}
       bridge: bridge3,
       context,
       requireOpen,
-      workspaceRoot: () => state2.workspaceRoot,
+      workspaceRoot,
       transport: transport4,
       flows: options.flows
     });
@@ -81153,7 +81179,7 @@ printf ${PROBE_SCRIPT_OUTPUT}
     let commandSurface = createCommandSurface({
       bridge: bridge3,
       requireOpen,
-      workspaceRoot: () => state2.workspaceRoot
+      workspaceRoot
     }), providerSurface = createProviderSurface({
       bridge: bridge3,
       models,
@@ -81164,7 +81190,7 @@ printf ${PROBE_SCRIPT_OUTPUT}
       autoRefresh,
       autoRefreshIntervalMs
     }), mcp = createMcpManager({
-      call: bridge3.call,
+      call,
       emit: bridge3.emit,
       registry: registry2,
       // Reach MCP servers from the app's own socket (`fetch.mjs`), not the WebView's. The page's
@@ -81196,23 +81222,23 @@ printf ${PROBE_SCRIPT_OUTPUT}
       activate,
       historyFrame,
       emitConversations
-    }), teamSurface = createTeamSurface({
+    }), readBots = async () => (await botSurface.read()).bots, advanced = () => advancedTools, teamSurface = createTeamSurface({
       bridge: bridge3,
       context,
       harnessOf,
       // The surfaces take a list of bots, not the stored registry document (`{bots: [...]}`).
-      readBots: async () => (await botSurface.read()).bots,
+      readBots,
       manageBots: {
         createBot: (config) => botSurface.api.createBotRecord(config),
         updateBot: (config) => botSurface.api.updateBot(config)
       },
       skillFiles: {
-        workspaceRoot: () => state2.workspaceRoot,
-        call: bridge3.call,
+        workspaceRoot,
+        call,
         refreshed: () => commandSurface.commands().catch(() => {
         })
       },
-      advanced: () => advancedTools
+      advanced
     });
     registry2.install({
       name: "team",
@@ -81222,16 +81248,16 @@ printf ${PROBE_SCRIPT_OUTPUT}
       name: "team-advanced",
       tools: teamSurface.advancedTools
     }), registry2.install(createJobsExtension({
-      call: bridge3.call,
-      readBots: async () => (await botSurface.read()).bots
+      call,
+      readBots
     })), registry2.install({
       name: "skills-auto",
       sections: [skillsSection({ listSkills: commandSurface.skills })]
     }), registry2.install({
       name: "autonomy",
       sections: [autonomySection({
-        readBots: async () => (await botSurface.read()).bots,
-        advanced: () => advancedTools
+        readBots,
+        advanced
       })]
     }), registry2.install({
       name: APPROVAL_EXTENSION_NAME,
@@ -81272,7 +81298,7 @@ printf ${PROBE_SCRIPT_OUTPUT}
           bridge3.emit({ type: "error", operation: "models.restore", provider: provider2, message: message(error) });
         updateProviderCatalog(models, catalog);
         let env2 = createAndroidExecutionEnv({
-          call: bridge3.call,
+          call,
           cwd: typeof options2.workspace == "string" && options2.workspace ? options2.workspace : "/",
           subscribe: bridge3.subscribe
         });

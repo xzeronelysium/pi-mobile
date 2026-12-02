@@ -1,5 +1,5 @@
-// The simplification contract: the power pack is installed as its own extension, and the core
-// sections never name a tool that the core registry does not hold.
+// The simplification contract: the power pack is installed as its own extension, bot-to-bot
+// teamwork is part of the core, and the core sections never name a tool the core registry lacks.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -25,14 +25,17 @@ test('the team splits into a core and a power pack', () => {
     skillFiles: {},
     advanced: () => false,
   });
-  assert.deepEqual(surface.coreTools.map(tool => tool.name).sort(), ['ask_human', 'recall_memory', 'remember']);
-  for (const name of ['message_bot', 'delegate_bot', 'delegate_parallel', 'broadcast', 'create_bot', 'update_self', 'create_skill']) {
+  assert.deepEqual(surface.coreTools.map(tool => tool.name).sort(), [
+    'ask_human', 'broadcast', 'create_bot', 'delegate_bot', 'delegate_parallel', 'message_bot',
+    'recall_memory', 'remember', 'spawn_subagent', 'team_status',
+  ]);
+  for (const name of ['update_self', 'create_skill', 'list_local_skills']) {
     assert.equal(surface.coreTools.some(tool => tool.name === name), false, name);
     assert.equal(surface.advancedTools.some(tool => tool.name === name), true, name);
   }
 });
 
-test('the core team section keeps the person as the orchestrator', async () => {
+test('the core team section routes work between bots, not through the person', async () => {
   const section = teamSection({
     readBots: async () => BOTS,
     readNotes: async () => '',
@@ -42,23 +45,26 @@ test('the core team section keeps the person as the orchestrator', async () => {
   const text = await section.render({ conversationId: 11 }, BACKGROUND_CONTEXT);
   assert.equal(typeof text, 'string');
   assert.equal(text.includes('You are Nova'), true);
-  assert.equal(text.includes('independent teammates'), true);
-  assert.equal(text.includes('delegate_bot'), false);
-  assert.equal(text.includes('delegate_parallel'), false);
-  assert.equal(text.includes('create_bot'), false);
+  assert.equal(text.includes('the person does not relay between you'), true);
+  for (const name of ['message_bot', 'delegate_bot', 'delegate_parallel', 'broadcast', 'team_status', 'spawn_subagent', 'create_bot']) {
+    assert.equal(text.includes(name), true, `the core section names ${name}`);
+  }
   assert.equal(text.includes('create_skill'), false);
-  // The core tools it does hold are still named.
+  // The other core tools it holds are still named.
   assert.equal(text.includes('ask_human'), true);
   assert.equal(text.includes('remember'), true);
   assert.equal(text.includes('recall_memory'), true);
 });
 
-test('the core autonomy rules name the clock and no advanced tool', () => {
+test('the core autonomy rules name teamwork and the clock, not advanced tools', () => {
   const section = autonomySection({ readBots: async () => BOTS, advanced: () => false });
   return section.render({ conversationId: 11 }, BACKGROUND_CONTEXT).then(text => {
     assert.equal(text.includes('schedule_job'), true);
-    assert.equal(text.includes('delegate_bot'), false);
+    assert.equal(text.includes('delegate_bot'), true);
+    assert.equal(text.includes('broadcast'), true);
+    assert.equal(text.includes('create_bot'), true);
     assert.equal(text.includes('update_self'), false);
     assert.equal(text.includes('create_skill'), false);
+    assert.equal(text.includes('list_local_skills'), false);
   });
 });

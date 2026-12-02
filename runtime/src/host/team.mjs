@@ -141,9 +141,13 @@ export function createTeamSurface({ bridge, context, harnessOf, readBots, manage
     // Persistent-memory recall: read-only, so it is free at every approval level.
     ...createMemoryTools({ readBots, recallMemory }),
   ];
-  // The core is the person's teammate: it can ask, remember, and recall. Reaching other bots,
-  // rewriting itself, growing the roster and authoring skills are the power pack.
-  const CORE_TOOL_NAMES = new Set(['ask_human', 'remember', 'recall_memory']);
+  // The core team works as a team: ask the person, keep memory, reach peers directly (message,
+  // delegate, fan out, broadcast, inspect), spawn an ephemeral worker, and grow the roster with
+  // create_bot. Rewriting itself and authoring skills are the power pack.
+  const CORE_TOOL_NAMES = new Set([
+    'ask_human', 'remember', 'recall_memory', 'create_bot',
+    'message_bot', 'delegate_bot', 'delegate_parallel', 'broadcast', 'team_status', 'spawn_subagent',
+  ]);
   const coreTools = allTools.filter(tool => CORE_TOOL_NAMES.has(tool.name));
   const advancedTools = allTools.filter(tool => !CORE_TOOL_NAMES.has(tool.name));
 

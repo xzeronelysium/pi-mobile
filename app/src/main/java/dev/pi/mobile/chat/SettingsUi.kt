@@ -109,8 +109,9 @@ data class SettingsUiState(
   val selectedModel: String = "",
   val effort: String = "Medium",
   /**
-   * The power pack: sandboxes, flows, MCP, the second browser and the team tools. Off by default,
-   * because the core product is files, shell, one browser, search, memory and a clock.
+   * The power pack: sandboxes, flows, MCP, the second browser, self-management and skill authoring.
+   * Off by default, because the core product is files, shell, one browser, search, memory, a clock
+   * and bots that reach each other directly.
    */
   val advancedTools: Boolean = false,
   val modelQuery: String = "",

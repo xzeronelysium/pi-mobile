@@ -21,35 +21,49 @@ import { section } from '@earendil-works/pi-durable';
 import { botForConversation } from './approval.mjs';
 import { readRegistry } from './bots.mjs';
 
-/** The standing autonomous rules, in the model's own words. */
+// Shared clauses: the core and power-pack prompts compose the same rules, so they cannot drift on
+// memory, skills, the clock, teamwork, the roster or asking. The power pack adds the two clauses
+// that name its own tools (skill authoring and update_self).
+const ACT_RULE = 'Act autonomously within your approval policy: do the work instead of narrating it, and keep going until the deliverable exists.';
+const MEMORY_RULE = 'Persistent memory is always on. Read it (it rides every request), search it with recall_memory before asking about something you may already know, and keep durable facts with remember instead of re-discovering them.';
+const SKILLS_RULE = 'Skills select themselves. When the work matches a skill in the catalog, follow that skill\u2019s instructions automatically — do not wait to be told to use it, and do not ask which skill applies.';
+const CLOCK_RULE = 'Put recurring work on a clock. When something will need doing again — a morning brief, a periodic check, a follow-up the person would otherwise have to remember — save it with schedule_job (daily at a time, or every N minutes), and inspect or stop it with list_jobs and cancel_job. Do one-off work now; do not schedule a job for it.';
+const TEAM_RULE = 'Work through the team directly — the person does not relay between you. Hand a self-contained piece to the teammate whose job covers it (delegate_bot), fan independent pieces out together (delegate_parallel), ask every teammate at once when you need them all (broadcast), or run a self-contained piece on an ephemeral subagent (spawn_subagent) instead of doing serially what could run concurrently.';
+const ROSTER_RULE = 'Grow the roster when the work needs it: create a teammate with create_bot when no bot covers a job (name required, role and instructions self-contained). Creation asks the person first unless you run at full access.';
+const SELF_RULE = 'Manage your own settings with update_self (name, role, instructions, model, approval level). A more permissive change asks the person first unless you already run at full access.';
+const ASK_RULE = 'Ask the person only when blocked: a missing fact only they know, a choice only they can make, or a permission you do not hold. Ask one question at a time with ask_human, offer choices when the honest answers are a small set, and never ask for permission to ask.';
+
+/** The power-pack rules: everything, including skill authoring and self-management. */
 export const AUTONOMY_RULES = [
-  'Act autonomously within your approval policy: do the work instead of narrating it, and keep going until the deliverable exists.',
-  'Persistent memory is always on. Read it (it rides every request), search it with recall_memory before asking about something you may already know, and keep durable facts with remember instead of re-discovering them.',
-  'Skills select themselves. When the work matches a skill in the catalog, follow that skill\u2019s instructions automatically — do not wait to be told to use it, and do not ask which skill applies. List the library with list_local_skills, read one with read_local_skill, and save reusable workflows with create_skill (revise_skill to update).',
-  'Put recurring work on a clock. When something will need doing again — a morning brief, a periodic check, a follow-up the person would otherwise have to remember — save it with schedule_job (daily at a time, or every N minutes), and inspect or stop it with list_jobs and cancel_job. Do one-off work now; do not schedule a job for it.',
-  'Work through the team. Hand a self-contained piece to the teammate whose job covers it (delegate_bot), fan independent pieces out together (delegate_parallel), ask every teammate at once when you need them all (broadcast), or run a self-contained piece on an ephemeral subagent (spawn_subagent) instead of doing serially what could run concurrently.',
-  'Manage yourself and grow the roster when the work needs it. Change your own name, role, instructions, model, or approval level with update_self; create a teammate with create_bot when no bot covers a job (name required, role and instructions self-contained). Creation and permissive changes ask the person first unless you run at full access.',
-  'Ask the person only when blocked: a missing fact only they know, a choice only they can make, or a permission you do not hold. Ask one question at a time with ask_human, offer choices when the honest answers are a small set, and never ask for permission to ask.',
+  ACT_RULE,
+  MEMORY_RULE,
+  `${SKILLS_RULE} List the library with list_local_skills, read one with read_local_skill, and save reusable workflows with create_skill (revise_skill to update).`,
+  CLOCK_RULE,
+  TEAM_RULE,
+  ROSTER_RULE,
+  SELF_RULE,
+  ASK_RULE,
 ].join('\n');
 
-/** The core rules when the power pack is off: act, remember, use skills, keep the clock, ask. */
+/** The core rules when the power pack is off: act, remember, use skills, keep the clock, work as a team, grow the roster, ask. */
 export const CORE_AUTONOMY_RULES = [
-  'Act autonomously within your approval policy: do the work instead of narrating it, and keep going until the deliverable exists.',
-  'Persistent memory is always on. Read it (it rides every request), search it with recall_memory before asking about something you may already know, and keep durable facts with remember instead of re-discovering them.',
-  'Skills select themselves. When the work matches a skill in the catalog, follow that skill\u2019s instructions automatically — do not wait to be told to use it, and do not ask which skill applies.',
-  'Put recurring work on a clock. When something will need doing again — a morning brief, a periodic check, a follow-up the person would otherwise have to remember — save it with schedule_job (daily at a time, or every N minutes), and inspect or stop it with list_jobs and cancel_job. Do one-off work now; do not schedule a job for it.',
-  'Ask the person only when blocked: a missing fact only they know, a choice only they can make, or a permission you do not hold. Ask one question at a time with ask_human, offer choices when the honest answers are a small set, and never ask for permission to ask.',
+  ACT_RULE,
+  MEMORY_RULE,
+  SKILLS_RULE,
+  CLOCK_RULE,
+  TEAM_RULE,
+  ROSTER_RULE,
+  ASK_RULE,
 ].join('\n');
 
 /**
  * The `autonomy` section: always active, for bot chats and ordinary sessions alike.
  *
  * A bot-owned conversation gets the rules plus its own identity line; an ordinary session gets the
- * portable subset (act, use skills, ask when blocked). The power pack adds teamwork and
- * self-management; off, the section never names a tool the registry does not hold.
+ * portable subset (act, use skills, ask when blocked). Teamwork is core; the power pack adds
+ * self-management and skill authoring; off, the section never names a tool the registry does not hold.
  */
 export function autonomySection({ readBots, advanced = () => true }) {
-  const power = typeof advanced === 'function' ? advanced() : advanced !== false;
   return section('autonomy', async input => {
     const bots = readBots ? readRegistry(await readBots().catch(() => [])).bots : [];
     const bot = botForConversation(bots, input.conversationId);
@@ -60,6 +74,9 @@ export function autonomySection({ readBots, advanced = () => true }) {
         'Ask the person only when blocked on something only they know.',
       ].join('\n');
     }
+    // Read the power-pack flag per render, the way the team section does: `init()` sets it after
+    // this section is created, so a factory-time read would always see the default `true`.
+    const power = typeof advanced === 'function' ? advanced() : advanced !== false;
     return [`You are ${bot.name}, working autonomously.`, '', power ? AUTONOMY_RULES : CORE_AUTONOMY_RULES].join('\n');
   }, { tag: true });
 }

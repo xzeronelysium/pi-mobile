@@ -7,10 +7,12 @@
 // that restores previously discovered ids from the provider's own `ModelsStore` row offline, then
 // unions in whatever the account's list endpoint serves that the baseline lacks.
 //
-// New rows reuse the provider's most common chat `api`, so they dispatch through an implementation
-// the provider already owns; context, price and effort metadata arrive through the existing
-// models.dev overlay at projection time (`providers.mjs`). Discovery is additive: the static
-// baseline is never removed, so a failed refresh cannot take away what already worked. Providers
+// New rows reuse the provider's most common chat `api` and inherit the model fields pi-ai needs to
+// actually build a request (baseUrl, input modalities, cost, limits, compat) from that template —
+// a bare `{provider, id, api}` row crashes on `model.input.includes("image")` before any provider
+// call. The models.dev overlay still improves context, price and effort in the picker. Discovery
+// is additive: the static baseline is never removed, so a failed refresh cannot take away what
+// already worked. Providers
 // with no listable endpoint (`SKIP_LIVE`) union the models.dev ids instead. `fetchLiveIds` never
 // throws — failures report as "not listed", which is what selects the overlay fallback.
 
@@ -228,29 +230,51 @@ export function overlayIdsFor(providerId, overlay) {
   return [...ids];
 }
 
+/**
+ * The provider's most common chat `api`, represented by the first model that uses it. Discovered
+ * rows borrow that model's endpoint and request fields, so they dispatch through an implementation
+ * the provider already owns.
+ */
 function chatTemplate(baseline) {
-  const chats = Array.isArray(baseline) ? baseline.filter(model => (model?.type ?? 'chat') === 'chat') : [];
-  if (chats.length === 0) return undefined;
   const counts = new Map();
-  for (const model of chats) counts.set(model.api, (counts.get(model.api) ?? 0) + 1);
-  return chats.reduce((best, model) => ((counts.get(model.api) ?? 0) > (counts.get(best.api) ?? 0) ? model : best), chats[0]);
+  let best;
+  for (const model of Array.isArray(baseline) ? baseline : []) {
+    if ((model?.type ?? 'chat') !== 'chat' || typeof model?.api !== 'string') continue;
+    const count = (counts.get(model.api) ?? 0) + 1;
+    counts.set(model.api, count);
+    if (!best || count > counts.get(best.api)) best = model;
+  }
+  return best;
 }
 
 /**
- * Build additive rows for ids the baseline lacks. The template supplies the provider's most
- * common chat `api` so the row dispatches; everything else (context, price, effort) arrives via
- * the models.dev overlay at projection time. Ids must already be validated (see the parsers and
- * `overlayIdsFor`); unknown ones simply render without metadata.
+ * Complete a discovered (or restored) row from the provider's chat template. The template supplies
+ * the fields pi-ai reads while shaping a request (`input`, `cost`, `contextWindow`, `compat`, …);
+ * a bare `{provider, id, api}` row otherwise throws on `model.input.includes(...)` before any
+ * provider call. The row's own values win, then the account endpoint, then the template's.
  */
-export function buildExtras({ providerId, baseline, ids }) {
+export function completeExtra(model, template, baseUrl) {
+  if (!model || typeof model !== 'object' || !template) return model;
+  const row = { ...template, ...model, name: model.name ?? model.id, api: model.api ?? template.api };
+  const base = stripSlash(baseUrl) || stripSlash(template.baseUrl);
+  if (base && !stripSlash(model.baseUrl)) row.baseUrl = base;
+  if (!Array.isArray(row.input) || row.input.length === 0) row.input = ['text'];
+  return row;
+}
+
+/**
+ * Build additive rows for ids the baseline lacks, each completed from the chat template. Ids must
+ * already be validated (see the parsers and `overlayIdsFor`).
+ */
+export function buildExtras({ providerId, baseline, ids, baseUrl } = {}) {
   const template = chatTemplate(baseline);
-  if (!template || typeof template.api !== 'string') return [];
+  if (!template) return [];
   const known = new Set((Array.isArray(baseline) ? baseline : []).map(model => model?.id));
   const extras = [];
   for (const id of Array.isArray(ids) ? ids : []) {
     if (typeof id !== 'string' || known.has(id)) continue;
     known.add(id);
-    extras.push({ provider: providerId, id, name: id, api: template.api });
+    extras.push(completeExtra({ provider: providerId, id, name: id, api: template.api }, template, baseUrl));
   }
   return extras;
 }
@@ -264,21 +288,24 @@ export async function discoverProvider({ providerId, baseline, credential, baseU
   const result = await fetchLiveIds({ providerId, baseUrl, credential, transport, signal });
   const ids = [...result.ids];
   if (!result.listed) ids.push(...overlayIdsFor(providerId, overlay));
-  return buildExtras({ providerId, baseline, ids });
+  return buildExtras({ providerId, baseline, ids, baseUrl });
 }
 
 /** Give one static provider the same restore-then-refresh shape `radius` uses upstream. */
 function patchProvider(provider, baseline, { transport, getOverlay }) {
   const baselineIds = new Set(baseline.map(model => model?.id));
+  const template = chatTemplate(baseline);
   const baselineChat = provider.getModels.bind(provider);
   const baselineAll = typeof provider.getAllModels === 'function' ? provider.getAllModels.bind(provider) : baselineChat;
   let extra = [];
   provider.getModels = () => [...baselineChat(), ...extra];
   provider.getAllModels = () => [...baselineAll(), ...extra];
   provider.refreshModels = async context => {
+    const baseUrl = context.baseUrl ?? provider.baseUrl;
     if (context.stored && Array.isArray(context.stored.models)) {
-      const restored = context.stored.models.filter(model =>
-        model && model.provider === provider.id && typeof model.id === 'string' && !baselineIds.has(model.id));
+      const restored = context.stored.models
+        .filter(model => model && model.provider === provider.id && typeof model.id === 'string' && !baselineIds.has(model.id))
+        .map(model => completeExtra(model, template, baseUrl));
       if (!(await context.publish({ update: () => { extra = restored.slice(0, MAX_DYNAMIC_PER_PROVIDER); } }))) return;
     }
     if (!context.allowNetwork || context.signal?.aborted) return;
@@ -286,7 +313,7 @@ function patchProvider(provider, baseline, { transport, getOverlay }) {
       providerId: provider.id,
       baseline,
       credential: context.credential,
-      baseUrl: context.baseUrl ?? provider.baseUrl,
+      baseUrl,
       transport,
       signal: context.signal,
       overlay: typeof getOverlay === 'function' ? getOverlay() : undefined,

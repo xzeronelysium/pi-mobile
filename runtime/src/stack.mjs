@@ -81,14 +81,14 @@ export function isPyPrebuilt(name) {
   return PY_PREBUILT.has(String(name ?? '').toLowerCase());
 }
 
-/** Pyodide interpreter URLs, primary + fallback (auto-update keeps the version). */
+/** Pyodide interpreter URLs. The primary lives once at the parent; `fallbacks` holds only the
+ *  alternatives, so the worker never queues the same URL twice (auto-update keeps the version). */
 export function pyodideUrls(version) {
   const base = `https://cdn.jsdelivr.net/pyodide/v${version}/full`;
   return {
     url: `${base}/pyodide.mjs`,
     indexUrl: `${base}/`,
     fallbacks: [
-      { url: `${base}/pyodide.mjs`, indexUrl: `${base}/` },
       {
         url: `https://unpkg.com/pyodide@${version}/full/pyodide.mjs`,
         indexUrl: `https://unpkg.com/pyodide@${version}/full/`,

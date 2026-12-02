@@ -11,14 +11,16 @@ Thanks for helping improve Pi Mobile. The app combines native Android code and a
 
 ## Local checks
 
-Use JDK 17 and an Android SDK with API 36. For Kotlin/Android changes:
+Requirements: JDK 17, Android SDK with API 36 platform/build tools, Node.js 22+ and npm. Set `ANDROID_HOME` or add the SDK location in a local `local.properties` file.
+
+For Kotlin/Android changes:
 
 ```sh
 ./gradlew :app:testDebugUnitTest
 ./gradlew :app:assembleDebug
 ```
 
-For runtime changes, use Node.js 22+ and npm:
+For runtime changes:
 
 ```sh
 cd runtime

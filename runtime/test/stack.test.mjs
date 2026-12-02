@@ -52,8 +52,10 @@ test('Pyodide URLs carry a jsDelivr primary plus an unpkg fallback on the same v
   const urls = pyodideUrls(PYODIDE_VERSION);
   assert.ok(urls.url.includes('cdn.jsdelivr.net'));
   assert.ok(urls.indexUrl.includes('cdn.jsdelivr.net'));
-  assert.ok(Array.isArray(urls.fallbacks) && urls.fallbacks.length >= 2);
-  assert.ok(urls.fallbacks[1].url.includes('unpkg.com'));
+  assert.ok(Array.isArray(urls.fallbacks) && urls.fallbacks.length === 1);
+  assert.ok(urls.fallbacks[0].url.includes('unpkg.com'));
+  assert.notEqual(urls.fallbacks[0].url, urls.url, 'a fallback must not repeat the primary');
+  assert.notEqual(urls.fallbacks[0].indexUrl, urls.indexUrl);
 });
 
 test('a failed manifest fetch never throws; a newer remote version wins', async () => {

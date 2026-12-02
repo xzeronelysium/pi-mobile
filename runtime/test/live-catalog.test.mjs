@@ -11,6 +11,7 @@ import { createModels } from '@earendil-works/pi-ai/models';
 import {
   buildExtras,
   cleanModelId,
+  completeExtra,
   discoverProvider,
   fetchLiveIds,
   idsFromGoogleDocument,
@@ -71,10 +72,31 @@ test('buildExtras adds only unknown ids on the most common chat api', () => {
     { provider: 'p', id: 'c', api: 'api-one' },
   ];
   assert.deepEqual(buildExtras({ providerId: 'p', baseline, ids: ['a', 'new-1', 'new-1'] }), [
-    { provider: 'p', id: 'new-1', name: 'new-1', api: 'api-one' },
+    { provider: 'p', id: 'new-1', name: 'new-1', api: 'api-one', input: ['text'] },
   ]);
   assert.deepEqual(buildExtras({ providerId: 'p', baseline: [], ids: ['x'] }), []);
   assert.deepEqual(buildExtras({ providerId: 'p', baseline, ids: [] }), []);
+});
+
+test('completeExtra gives a discovered id the model fields pi-ai needs to build a request', () => {
+  const template = {
+    id: 'hy4', name: 'Hy4', provider: 'opencode-go', api: 'openai-completions',
+    baseUrl: 'https://catalog.example/v1', input: ['text', 'image'], cost: { input: 1 },
+    contextWindow: 1000, maxTokens: 100, reasoning: true, compat: { maxTokensField: 'max_tokens' },
+  };
+  const row = completeExtra({ provider: 'opencode-go', id: 'hy4-flash', name: 'hy4-flash', api: 'openai-completions' }, template, 'https://account.example/v1');
+  // The account endpoint wins over the template, and every unguarded field pi-ai reads is present.
+  assert.equal(row.baseUrl, 'https://account.example/v1');
+  assert.deepEqual(row.input, ['text', 'image']);
+  assert.equal(row.compat.maxTokensField, 'max_tokens');
+  assert.deepEqual(row.cost, { input: 1 });
+  assert.equal(row.contextWindow, 1000);
+  assert.equal(row.maxTokens, 100);
+  assert.equal(row.reasoning, true);
+  // What the row already carries is never downgraded.
+  const kept = completeExtra({ provider: 'p', id: 'x', input: ['text'], baseUrl: 'https://own.example' }, template, 'https://other.example');
+  assert.deepEqual(kept.input, ['text']);
+  assert.equal(kept.baseUrl, 'https://own.example');
 });
 
 test('overlayIdsFor reads both provider spellings through the plausibility filter', () => {
@@ -95,7 +117,9 @@ test('discoverProvider trusts a successful listing and ignores the overlay besid
     providerId: 'xai', baseline, credential: { type: 'api_key', key: 'k' },
     baseUrl: 'https://api.x.ai/v1', transport, overlay,
   });
-  assert.deepEqual(extras, [{ provider: 'xai', id: 'grok-5', name: 'grok-5', api: 'openai-responses' }]);
+  assert.deepEqual(extras, [
+    { provider: 'xai', id: 'grok-5', name: 'grok-5', api: 'openai-responses', baseUrl: 'https://api.x.ai/v1', input: ['text'] },
+  ]);
 });
 
 test('discoverProvider falls back to the overlay when the listing fails or is skipped', async () => {
@@ -151,7 +175,10 @@ test('installLiveDiscovery patches static providers and leaves radius alone', as
   let published;
   const publish = async pub => { published = pub; pub.update?.(); return true; };
   await xai.refreshModels({ stored: { models: stored }, allowNetwork: false, publish, signal: new AbortController().signal, baseUrl: 'https://api.x.ai/v1' });
-  assert.ok(models.getModels('xai').some(m => m.id === 'grok-stored'));
+  const restoredRow = models.getModels('xai').find(m => m.id === 'grok-stored');
+  assert.ok(restoredRow, 'offline restore brings the stored id back');
+  assert.ok(Array.isArray(restoredRow.input) && restoredRow.input.length > 0, 'restored rows keep the modalities pi-ai reads');
+  assert.ok(typeof restoredRow.baseUrl === 'string' && restoredRow.baseUrl.length > 0, 'restored rows keep an endpoint');
 
   const live = async url => (String(url).includes('models.dev') ? jsonResponse({}) : jsonResponse({ data: [{ id: 'grok-live' }] }));
   liveTransport = live;
@@ -215,6 +242,7 @@ test('a provider launch appears on refresh and survives a restart offline', asyn
     const row = after.models.find(m => m.id === 'grok-9');
     assert.equal(row.provider, 'xai');
     assert.ok(typeof row.api === 'string' && row.api.length > 0, 'discovered rows dispatch through a real api');
+    assert.ok(Array.isArray(row.input) && row.input.length > 0, 'discovered rows can build a request without a modal TypeError');
     await host.close();
     // Restart with no network: the discovered row restores from the store before ready.
     host = createPiNative(native.bridge, {

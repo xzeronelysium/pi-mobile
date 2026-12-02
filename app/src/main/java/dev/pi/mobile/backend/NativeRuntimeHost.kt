@@ -46,7 +46,7 @@ class NativeRuntimeHost(
   private val context: Context,
   private val workspacePath: String? = null,
   private val resumeConversation: Long? = null,
-  /** False uninstalls the power pack before the harness opens: the core agent stays small. */
+  /** False uninstalls the power pack before the harness opens; bot-to-bot teamwork stays core. */
   private val advancedTools: Boolean,
   /**
    * The durable database this workspace owns. Derived from [workspacePath] so switching workspace

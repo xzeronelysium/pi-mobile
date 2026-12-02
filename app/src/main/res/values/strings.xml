@@ -97,7 +97,7 @@
     <string name="stay_on">Stay on with the phone</string>
     <string name="advanced">Advanced</string>
     <string name="power_tools">Power tools</string>
-    <string name="power_tools_detail">Sandboxes, flows, MCP, a second browser and delegation. Off keeps the agent small.</string>
+    <string name="power_tools_detail">Sandboxes, flows, MCP, a second browser, self-management and skill authoring. Off keeps the agent small.</string>
     <string name="notice_tools_busy">Stop the current reply before changing tools.</string>
     <string name="battery">Battery</string>
     <string name="battery_allow">Allow background work</string>

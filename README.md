@@ -16,14 +16,15 @@ Pi AI, built with Kotlin and Jetpack Compose. It runs Pi Durable in an app-owned
   "always" is remembered on the bot. A shared folder (`shared` beside the bot folders) is ensured
   on creation for handoffs.
 - **Advanced, only when asked** — the default agent is small: files, shell, one browser, search,
-  memory, questions and a clock. Sandboxes, flows, MCP, a second browser, delegation and
-  self-management are one switch in Settings → Advanced; off, they are not installed in the
-  runtime and the prompt never names them.
-- **The team** — the roster, by default, is a set of independent specialists: the person is the
-  orchestrator and routes work by opening the teammate it belongs to. `ask_human` pauses a run on a
-  question card the person answers in one tap. Delegation, fan-out, broadcast, ephemeral workers
-  and the Chief of Staff role are part of the Advanced pack; they are the power version of the same
-  roster, not the first-run product.
+  memory, questions, the clock, direct bot-to-bot teamwork and roster growth. Sandboxes, flows, MCP,
+  a second browser, self-management and skill authoring are one switch in Settings → Advanced; off,
+  they are not installed in the runtime and the prompt never names them.
+- **The team** — bots reach each other directly: `message_bot` for a quick question, `delegate_bot`
+  for a self-contained piece of work, plus `delegate_parallel`, `broadcast`, `team_status`,
+  `spawn_subagent`, `create_bot` and the Chief of Staff role. The person routes nothing between
+  teammates — they hand work over themselves, at the delegatee's own approval level, and can grow
+  the roster when no teammate covers a job. `ask_human` pauses a run on a question card the person
+  answers in one tap. Self-modification and skill authoring stay in Advanced.
 - **Always on, with jobs** — Pi runs as a foreground service, so the runtime keeps living after the
   app is closed and comes back after a reboot. A job is a bot, a message and a clock — every N
   minutes or daily at a time — and it runs even with the screen off: the bot's own conversation
@@ -41,7 +42,8 @@ Pi AI, built with Kotlin and Jetpack Compose. It runs Pi Durable in an app-owned
   `recall_memory`) and the app-owned skill catalog selects itself (listed every turn, auto-expanded
   on the send path, no `/skill` required). Skill authoring (`create/revise_skill` and the read
   tools) is part of Advanced. The core autonomous rules ride every turn: act within policy, keep
-  memory, use skills, put recurring work on the clock, and ask the person only when blocked.
+  memory, use skills, put recurring work on the clock, work through the team directly, and ask the
+  person only when blocked.
 - **Two screens** — the front door is the roster, the shape dusk bot and OpenBot use. A teammate
   opens its own timeline: chat, runs, approvals and the next scheduled turn in one place. There is
   no separate Chat tab and no separate Jobs screen.
@@ -55,9 +57,9 @@ Pi AI, built with Kotlin and Jetpack Compose. It runs Pi Durable in an app-owned
 - **Android-native runtime** — Kotlin file and SQLite adapters, bounded shell execution and streaming through Android's `/system/bin/sh` (`mksh`), and provider networking.
 - **One browser, one web path** — a headless WebView a bot can open, read, click, fill and screenshot (`browser_*`), plus keyless search and `fetch_url`. The bundled Lightpanda 1.0.6 (`web_read`/`web_run`) is part of Advanced; see [docs/browser.md](docs/browser.md).
 - **Federated web search** — keyless `web_search` (general) and `web_news` (fresh items) fan DuckDuckGo, Bing, Mojeek and Wikipedia out together and merge ranked, de-duplicated hits with instant answers and related searches. Optional Tavily/Serper/Brave keys upgrade ranking when supplied. Hits open in `fetch_url` / `browser_open` / `web_read`; see [docs/search.md](docs/search.md).
-- **Agent tools and integrations** — the core is files, shell, fetch, one browser and search. The
-  Advanced pack adds script execution, isolated browser JavaScript and Python packages, HTTP MCP
-  (see [docs/mcp.md](docs/mcp.md)), app resources and durable workflows.
+- **Agent tools and integrations** — the core is files, shell, fetch, one browser, search and
+  bot-to-bot teamwork. The Advanced pack adds script execution, isolated browser JavaScript and
+  Python packages, HTTP MCP (see [docs/mcp.md](docs/mcp.md)), app resources and durable workflows.
 
 Capabilities vary by provider and environment. Consult the app's capability report and source; upstream Pi features are not automatically available on Android. This independent project is not affiliated with or endorsed by Pi, Nous Research, or connected providers.
 
@@ -81,9 +83,8 @@ Jetpack Compose UI      │ events / requests        │ jobs.json
 
 The UI and the service attach to the same `RuntimeOwner`; there is exactly one runtime, so a job
 and a person can never open two WebViews on the same database. See
-[docs/architecture.md](docs/architecture.md) for the always-on and jobs design.
-
-Runtime source lives in `runtime/src`; esbuild generates the JavaScript asset at `app/src/main/assets/native-runtime/runtime.js`. No Node binary or separate shell is bundled. See [docs/architecture.md](docs/architecture.md) for component and security details.
+[docs/architecture.md](docs/architecture.md) for the always-on, jobs, component and security
+design, and [CONTRIBUTING.md](CONTRIBUTING.md#local-checks) for the runtime bundle workflow.
 
 ## Screenshots
 
@@ -122,41 +123,7 @@ Get the latest signed APK from [GitHub Releases](https://github.com/xzeronelysiu
 
 ## Build from source
 
-### Requirements
-
-- Android SDK with API 36 platform/build tools
-- JDK 17
-- Node.js 22+ and npm for runtime development and tests
-
-Set `ANDROID_HOME` or add the SDK location in a local `local.properties` file (not committed).
-
-```sh
-# Android unit tests and debug APK (from repository root)
-./gradlew :app:testDebugUnitTest
-./gradlew :app:assembleDebug
-
-# JavaScript runtime tests and bundle
-cd runtime
-npm ci
-npm test
-npm run build
-```
-
-The runtime build regenerates the asset under `app/src/main/assets/native-runtime/`. Commit the generated asset whenever runtime source or dependencies change. The runtime suite tests functionality and checks that the shipped bundle matches a fresh build. To test on a connected emulator or Android phone:
-
-```sh
-./gradlew :app:connectedDebugAndroidTest
-```
-
-### Signed release build
-
-Gradle reads these environment variables for release signing: `ANDROID_KEYSTORE_FILE`, `ANDROID_KEY_ALIAS`, `ANDROID_KEYSTORE_PASSWORD`, and `ANDROID_KEY_PASSWORD`. Keep the keystore and passwords out of Git; do not put secrets directly in shell history. Once they are set securely:
-
-```sh
-./gradlew :app:assembleRelease
-```
-
-The APK is created at `app/build/outputs/apk/release/app-release.apk`. Update `versionName` and increment `versionCode` for each release. Follow [the release guide](docs/releasing.md), then verify the assets on GitHub. See [CHANGELOG.md](CHANGELOG.md) for release history.
+Setup, requirements, local checks and the runtime bundle workflow live in [CONTRIBUTING.md](CONTRIBUTING.md#local-checks). Release signing, versioning and publication live in [docs/releasing.md](docs/releasing.md).
 
 ## Security and permissions
 
@@ -165,6 +132,6 @@ The APK is created at `app/build/outputs/apk/release/app-release.apk`. Update `v
 - **JavaScript packages are untrusted:** `js_run` executes package code in a separate WebView Worker without the Android bridge and exposes only declared input/output paths. Declared workspace modules (`piModules`) are served into that same Worker as code with no more trust than the run itself; the host hashes each into `.pi-js/lock.json`. This limits access; it does not make arbitrary packages trustworthy.
 - **Python runs on the same terms:** `py_run` boots Pyodide (CPython compiled to WebAssembly) in that same bridge-less Worker; `py_resolve` pins exact PyPI versions and `micropip` installs pure-Python wheels, hashed into `.pi-py/lock.json`. Native C-extension wheels do not install; prebuilt packages (numpy, pandas, pillow) ship with Pyodide.
 - **Model metadata:** provider refreshes also fetch the public models.dev catalogue (no credentials) to fill in context, price, modality and effort details for known models; the mapped result is cached in the app database, and a failed fetch keeps the previous cache. Providers also discover their own new models live: signing in, or opening the picker on a stale catalog, refreshes that provider's list in the background (config-keyed, throttled), and the picker re-reads when it lands — a newly launched model appears without a manual refresh.
-- **Credential handling:** provider credentials use Android Keystore-backed protection. Never commit credentials, signing keys, `local.properties`, or private user data.
+- **Credential handling:** provider credentials use Android Keystore-backed protection.
 
 See [NOTICE](NOTICE) for third-party notices and licensing. The project is available under the [MIT License](LICENSE). For questions, see [SUPPORT.md](SUPPORT.md); for private vulnerability reports, see [SECURITY.md](SECURITY.md).

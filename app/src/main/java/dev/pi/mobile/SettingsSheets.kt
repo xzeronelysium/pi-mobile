@@ -65,18 +65,16 @@ import androidx.compose.ui.res.stringResource
 
 /**
  * The one settings index. Every row carries its current value; every detail has a named back.
- * Model and Effort are also reachable directly from the composer, so the index is orientation,
- * not a maze.
+ * Model is MORE's front door and the composer's own chip, so it is not repeated here; the index
+ * holds effort, always-on, battery and Advanced.
  */
 @Composable
 internal fun SettingsIndexSheet(
-  modelName: String,
   effort: String,
   alwaysOn: Boolean,
   batteryExempt: Boolean,
   advanced: Boolean,
   runtimeReady: Boolean,
-  onModel: () -> Unit,
   onEffort: () -> Unit,
   onToggleAlwaysOn: () -> Unit,
   onBatterySettings: () -> Unit,
@@ -97,7 +95,6 @@ internal fun SettingsIndexSheet(
         )
       },
     )
-    SettingsIndexRow(stringResource(R.string.model), modelName.ifBlank { stringResource(R.string.no_model) }, onModel)
     SettingsIndexRow(stringResource(R.string.thinking_effort), effort, onEffort)
     SettingsIndexRow(
       stringResource(R.string.stay_on),
@@ -158,9 +155,9 @@ private fun SettingsIndexRow(title: String, value: String, onClick: () -> Unit) 
 }
 
 /**
- * The one gate for power. Off is the product: files, shell, one browser, search, memory and a
- * clock. On adds the pack — folder binding, templates, extensions and MCP — and keeps it out of
- * the first-run surface.
+ * The one gate for power. Off is the product: files, shell, one browser, search, memory, a clock
+ * and bots that route work between themselves. On adds the pack — folder binding, templates,
+ * extensions and MCP — and keeps it out of the first-run surface.
  */
 @Composable
 internal fun AdvancedSheet(

@@ -18,7 +18,7 @@ class NativePersistenceTest {
       var ready: JSONObject? = null
       lateinit var host: NativeRuntimeHost
       instrumentation.runOnMainSync {
-        host = NativeRuntimeHost(context) { if (it.optString("event") in listOf("ready", "error")) { ready = it; latch.countDown() } }
+        host = NativeRuntimeHost(context, advancedTools = true) { if (it.optString("event") in listOf("ready", "error")) { ready = it; latch.countDown() } }
         host.start()
       }
       assertTrue(latch.await(30, TimeUnit.SECONDS))

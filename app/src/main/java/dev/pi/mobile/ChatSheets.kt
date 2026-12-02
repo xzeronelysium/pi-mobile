@@ -56,15 +56,11 @@ internal fun MainActivity.SettingsSheetHost() {
       ) {
         when (sheet) {
         PickerSheet.Index -> SettingsIndexSheet(
-          modelName = selectedModel()?.name ?: settings.selectedModel,
           effort = settings.effort,
           alwaysOn = alwaysOn,
           batteryExempt = batteryExempt,
           advanced = settings.advancedTools,
           runtimeReady = ready,
-          onModel = {
-            settings = SettingsUiReducer.pushSheet(settings, PickerSheet.Model)
-          },
           onEffort = { settings = SettingsUiReducer.pushSheet(settings, PickerSheet.Effort) },
           onToggleAlwaysOn = { setAlwaysOn(!alwaysOn) },
           onBatterySettings = ::requestBatteryExemption,

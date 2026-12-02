@@ -20,7 +20,7 @@ class DurableRuntime(
   private val workspace: File?,
   /** The conversation the user was last reading, to resume when it still exists; null starts fresh. */
   private val resumeConversation: Long? = null,
-  /** False keeps the power pack — sandboxes, flows, MCP, Lightpanda, team tools — out of the registry. */
+  /** False keeps the power pack — sandboxes, flows, MCP, Lightpanda, self-management — out of the registry. */
   advancedTools: Boolean,
   onEvent: (DurableEvent) -> Unit,
 ) : Closeable {

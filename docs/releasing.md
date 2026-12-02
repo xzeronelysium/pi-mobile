@@ -6,20 +6,11 @@ Pi Mobile releases are built and published manually. Do not publish an APK from 
 
 1. Update `versionName` and increment `versionCode` in `app/build.gradle.kts`.
 2. Add release notes under the appropriate version in `CHANGELOG.md`.
-3. Regenerate the JavaScript asset if runtime source or dependencies changed:
+3. Run the local checks and regenerate the JavaScript asset if runtime source or dependencies changed: [CONTRIBUTING.md](../CONTRIBUTING.md#local-checks).
+
+4. Build the release APK:
 
    ```sh
-   cd runtime
-   npm ci
-   npm test
-   npm run build
-   cd ..
-   ```
-
-4. Run tests and build the APK:
-
-   ```sh
-   ./gradlew :app:testDebugUnitTest
    ./gradlew :app:assembleRelease
    ```
 

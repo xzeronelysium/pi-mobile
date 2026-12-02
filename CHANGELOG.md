@@ -13,12 +13,23 @@ Notable changes to pi-bot are documented here. Entries are grouped by release; d
   selected it offers the first teammate. A new bot is a name and a job; instructions and approval
   are depth on About. New bots default to `auto` (reads and edits free, execution and the network
   ask) instead of `full`.
-- The core runtime is now files, shell, fetch, the WebView browser, search, memory, `ask_human` and
-  the job clock. Script sandboxes, Lightpanda, flows, MCP, delegation/fan-out, self-management and
-  skill authoring sit behind one Settings → Advanced → Power tools switch, off by default. The app
-  passes `advancedTools` on `init`; the runtime uninstalls the pack before the harness opens and the
+- The core runtime is now files, shell, fetch, the WebView browser, search, memory, `ask_human`,
+  the job clock, direct bot-to-bot teamwork (`message_bot`, `delegate_bot`, `delegate_parallel`,
+  `broadcast`, `team_status`, `spawn_subagent`) and roster growth (`create_bot`), with Chief of
+  Staff guidance. Script sandboxes, Lightpanda, flows, MCP, `update_self` and skill authoring sit
+  behind one Settings → Advanced → Power tools switch, off by default. The app passes
+  `advancedTools` on `init`; the runtime uninstalls the pack before the harness opens and the
   team/autonomy sections render a core version that never names a missing tool. Added runtime tests
   for the core/power split and the core sections.
+- Bots no longer use the person as a middleman: teammates contact and delegate to each other
+  directly, and a bot asked to grow the team can create the new teammate itself. The core prompt
+  says both, and the autonomy rules share one set of clauses between core and Advanced so the two
+  cannot drift. Fixed the autonomy section reading the power flag at creation time, which had kept
+  the core rules from rendering in the app.
+- Fixed every turn failing with `Cannot read properties of undefined (reading 'includes')` when the
+  selected model came from live discovery. Discovered and restored catalog rows now inherit the
+  model fields pi-ai needs (endpoint, input modalities, cost, limits, compat) from the provider's
+  chat template, instead of being a bare `{provider, id, api}` row.
 - Removed the queue and context panels, the in-chat teammate switcher, archive/hide, image and
   classifier operations, the model visibility checklist (search, connect and select remain), and
   the Workspace sheet's template/extension/MCP entries from the main surface. The dead data layer

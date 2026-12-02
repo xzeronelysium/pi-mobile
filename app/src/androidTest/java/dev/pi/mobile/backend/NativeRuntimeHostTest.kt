@@ -16,7 +16,7 @@ class NativeRuntimeHostTest {
     lateinit var host: NativeRuntimeHost
     val instrumentation = InstrumentationRegistry.getInstrumentation()
     instrumentation.runOnMainSync {
-      host = NativeRuntimeHost(ApplicationProvider.getApplicationContext<Context>()) {
+      host = NativeRuntimeHost(ApplicationProvider.getApplicationContext<Context>(), advancedTools = true) {
         if (it.optString("event") == "ready" || it.optString("event") == "error") { result = it; ready.countDown() }
       }
       host.start()

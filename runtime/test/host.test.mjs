@@ -305,14 +305,23 @@ test('advancedTools false installs the core and drops the power pack', async () 
   assert.notEqual(body, undefined);
   const payload = JSON.parse(body);
   const names = new Set((payload.tools ?? []).map(tool => tool.function?.name ?? tool.name));
-  for (const tool of ['read', 'write', 'edit', 'shell', 'fetch_url', 'browser_open', 'web_search', 'remember', 'recall_memory', 'ask_human', 'schedule_job']) {
+  for (const tool of [
+    'read', 'write', 'edit', 'shell', 'fetch_url', 'browser_open', 'web_search',
+    'remember', 'recall_memory', 'ask_human', 'schedule_job',
+    // Bots reach each other directly in core mode; the person is not the router.
+    'message_bot', 'delegate_bot', 'delegate_parallel', 'broadcast', 'team_status', 'spawn_subagent',
+    'create_bot',
+  ]) {
     assert.equal(names.has(tool), true, `the core tool ${tool} is offered`);
   }
-  for (const tool of ['delegate_bot', 'delegate_parallel', 'broadcast', 'spawn_subagent', 'update_self', 'create_bot', 'js_run', 'py_run', 'run_flow', 'web_read']) {
+  for (const tool of ['update_self', 'create_skill', 'list_local_skills', 'js_run', 'py_run', 'run_flow', 'web_read']) {
     assert.equal(names.has(tool), false, `the advanced tool ${tool} is absent`);
   }
-  // The core sections do not name a tool the core registry does not hold.
-  assert.equal(body.includes('delegate_parallel'), false);
+  // The core payload names teamwork but never a tool the core registry does not hold, and the
+  // old "person routes work" line is gone. The bot-facing section text is tested directly in
+  // advanced-tools.test.mjs — an ordinary session renders no team section at all.
+  assert.equal(body.includes('delegate_parallel'), true);
+  assert.equal(body.includes('you cannot message or delegate to the others yourself'), false);
   assert.equal(body.includes('create_skill'), false);
   assert.equal(body.includes('list_local_skills'), false);
 });

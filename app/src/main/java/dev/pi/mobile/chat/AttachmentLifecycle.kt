@@ -110,19 +110,6 @@ class AttachmentLifecycle {
      */
     const val DEFAULT_MAX_TOTAL_BYTES: Long = 64L * 1024L * 1024L
 
-    fun cleanupObsolete(
-      obsolete: List<PendingAttachment>,
-      stillNeeded: List<PendingAttachment>,
-      stagingRoot: File,
-      durablePaths: Set<String> = emptySet(),
-    ) {
-      val keep = stillNeeded.map { it.absolutePath }.toSet() + durablePaths
-      for (a in obsolete) {
-        if (a.absolutePath in keep) continue
-        deleteUnderStaging(a, stagingRoot)
-      }
-    }
-
     internal fun deleteUnderStaging(attachment: PendingAttachment, stagingRoot: File?) {
       runCatching {
         val file = File(attachment.absolutePath).canonicalFile

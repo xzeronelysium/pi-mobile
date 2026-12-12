@@ -8,8 +8,10 @@ import dev.pi.mobile.chat.AttachmentKind
 import dev.pi.mobile.chat.AttachmentStaging
 import dev.pi.mobile.chat.ChatAttachmentReducer
 import dev.pi.mobile.chat.ChatEntry
+import dev.pi.mobile.chat.ChatModelOption
 import dev.pi.mobile.chat.CommandRow
 import dev.pi.mobile.chat.ComposerDraft
+import dev.pi.mobile.chat.ModelCatalogReducer
 import dev.pi.mobile.chat.PendingAttachment
 import dev.pi.mobile.chat.PickerSheet
 import dev.pi.mobile.chat.PromptAttachments
@@ -42,15 +44,18 @@ internal fun MainActivity.sendToBot() {
     return
   }
   if (text.isEmpty() && attachments.isEmpty()) return
-  if (settings.selectedProvider.isBlank() || settings.selectedModel.isBlank()) {
-    noticeDialog = "Choose a model for this bot."
+  // The model is decided once, here, and travels with the send: it is the same answer the header
+  // and the footnote give, so a turn never runs on a model the screen did not name.
+  val model = turnModel()
+  if (model == null) {
+    noticeDialog = getString(R.string.notice_choose_model)
     settings = SettingsUiReducer.openSheet(settings, PickerSheet.Model)
     return
   }
   val staged = attachments
   lifecycleScope.launch {
     val prompt = if (staged.isEmpty()) text else withContext(Dispatchers.IO) { buildPrompt(text, staged) }
-    dispatchSend(prompt = prompt, draftText = text, staged = staged)
+    dispatchSend(prompt = prompt, draftText = text, staged = staged, model = model)
   }
 }
 
@@ -66,7 +71,8 @@ internal fun MainActivity.runLocalCommand(row: CommandRow, arguments: String) {
   }
   draft = ""
   // A local command is not a send: the chips stay in the composer and nothing was submitted.
-  noticeDialog = if (handled) "ran /${row.name}" else "/${row.name} has no handler on this build"
+  // A command that ran needs no confirmation; one this build cannot run says so.
+  if (!handled) noticeDialog = getString(R.string.notice_no_handler, row.name)
 }
 
 /** The prompt the model receives: the user's own text, then one `<file …>` block per staged file. */
@@ -88,7 +94,12 @@ internal fun MainActivity.buildPrompt(text: String, staged: List<PendingAttachme
  * tag-wrapped prompt — so a failed send restores a clean draft the next send can wrap again
  * instead of double-wrapping the file blocks.
  */
-internal fun MainActivity.dispatchSend(prompt: String, draftText: String, staged: List<PendingAttachment>) {
+internal fun MainActivity.dispatchSend(
+  prompt: String,
+  draftText: String,
+  staged: List<PendingAttachment>,
+  model: ChatModelOption,
+) {
   pendingSend = ComposerDraft(text = draftText, attachments = staged)
   draft = ""
   // The bubble shows the sender's own words plus real cards for the files they picked. It is
@@ -101,11 +112,13 @@ internal fun MainActivity.dispatchSend(prompt: String, draftText: String, staged
   attachmentLifecycle.markAccepted(staged)
   runtime?.send(
     JSONObject()
-      .put("provider", settings.selectedProvider)
+      .put("provider", model.provider)
       .put("prompt", prompt)
       .put("requestId", UUID.randomUUID().toString())
-      .put("modelId", settings.selectedModel)
-      .put("thinkingLevel", settings.effort),
+      .put("modelId", model.modelId)
+      // An effort this model cannot run is sent as the nearest level it can, which is also what
+      // the footnote shows.
+      .put("thinkingLevel", ModelCatalogReducer.clampEffort(model, settings.effort)),
   )
 }
 

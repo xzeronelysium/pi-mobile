@@ -70,8 +70,11 @@ object ModelCatalogReducer {
   }
 
   /** Nearest level the model really supports when the current effort is not one of them. */
-  fun clampEffort(option: ChatModelOption?, effort: String): String {
-    val supported = option?.thinkingLevels.orEmpty()
+  fun clampEffort(option: ChatModelOption?, effort: String): String =
+    clampEffort(option?.thinkingLevels.orEmpty(), effort)
+
+  /** The same clamp against a level ladder directly, for a turn whose model is known only by id. */
+  fun clampEffort(supported: List<String>, effort: String): String {
     if (supported.isEmpty() || supported.any { it.equals(effort, ignoreCase = true) }) return effort
     val target = effortLadder.indexOfFirst { it.equals(effort, ignoreCase = true) }.let { if (it < 0) 3 else it }
     return supported.minBy { level ->

@@ -1,51 +1,50 @@
 package dev.pi.mobile.theme
 
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
 
-private val TerminalColorScheme = darkColorScheme(
-  primary = PiForeground,
-  onPrimary = PiBackground,
+private val SystemColorScheme = darkColorScheme(
+  primary = PiAccent,
+  onPrimary = PiOnAccent,
   secondary = PiSecondary,
   onSecondary = PiBackground,
-  tertiary = PiSecondary,
+  tertiary = PiSuccess,
   background = PiBackground,
   onBackground = PiForeground,
-  surface = PiBackground,
+  surface = PiSurface,
   onSurface = PiForeground,
-  surfaceVariant = PiBackground,
+  surfaceVariant = PiCodeSurface,
   onSurfaceVariant = PiSecondary,
+  error = PiError,
+  onError = PiOnAccent,
   outline = PiHairline,
   outlineVariant = PiHairline,
 )
 
-/** Zero radius so sheets, dialogs and fields stay square. */
-private val FlatCorner = RoundedCornerShape(0.dp)
-private val FlatShapes = Shapes(
-  extraSmall = FlatCorner,
-  small = FlatCorner,
-  medium = FlatCorner,
-  large = FlatCorner,
-  extraLarge = FlatCorner,
+private val SystemShapes = Shapes(
+  extraSmall = PiCardShape,
+  small = PiCardShape,
+  medium = PiDialogShape,
+  large = PiDialogShape,
+  extraLarge = PiDialogShape,
 )
 
 /**
- * The app's one theme: the terminal scheme, always dark.
+ * The app's one theme: iOS system colours in dark mode.
  *
- * Material widgets inherit the palette and the UI typography; content composables read [PiType]
- * and the colour tokens directly. There is no light or dynamic variant to select, so this takes
- * no arguments beyond its content.
+ * Material widgets inherit the palette and the typography; content composables read [PiType] and
+ * the colour tokens directly. There is no light variant or dynamic colour, so this takes no
+ * arguments beyond its content.
  */
 @Composable
 fun PiAITheme(content: @Composable () -> Unit) {
   MaterialTheme(
-    colorScheme = TerminalColorScheme,
+    colorScheme = SystemColorScheme,
     typography = Typography,
-    shapes = FlatShapes,
+    shapes = SystemShapes,
     content = content,
   )
 }

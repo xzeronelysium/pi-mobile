@@ -3,39 +3,66 @@ package dev.pi.mobile.theme
 import androidx.compose.ui.graphics.Color
 
 /**
- * Sumi Grid: one fixed dark palette, eight ink values, no elevation.
+ * The app's palette: iOS system colours in dark mode.
  *
- * Hierarchy comes from value and space, not from boxes: [PiForeground] for the thing being read,
- * [PiSecondary] for supporting text, [PiMuted] for de-emphasised but readable text, and
- * [PiHairline] only for rules. Every token here clears AA at its intended size.
- *
- * There is deliberately no light scheme and no raised-panel token, so these are the only colours
- * in the app: nothing outside this file declares one.
+ * One background, one card plane, one fill, and the system accents. Hierarchy comes from the
+ * system's own label ladder (foreground / secondary / muted) and from grouping rows into cards,
+ * not from elevation or borders around every edge.
  */
-val PiBackground = Color(0xFF0A0A0A)
+val PiBackground = Color(0xFF000000)
 
-/** A sheet or panel plane. Nearly the base colour: a change of surface, not a raised card. */
-val PiSurface = Color(0xFF0E0E0E)
+/** A grouped-list card: the one raised plane, a step above the page. */
+val PiSurface = Color(0xFF1C1C1E)
 
-/** Code planes and inline-code chips: a hair above [PiSurface] so machine output has its own voice. */
-val PiCodeSurface = Color(0xFF161616)
+/** A field, a search box and a code plane. */
+val PiCodeSurface = Color(0xFF2C2C2E)
 
-val PiForeground = Color(0xFFEDEDED)
+/** A control under the finger. */
+val PiPressed = Color(0xFF3A3A3C)
 
-/** Supporting text, metadata and unselected labels. 8.3:1 on [PiBackground]. */
-val PiSecondary = Color(0xFFA8A8A8)
+val PiForeground = Color(0xFFFFFFFF)
 
-/** De-emphasised but readable text; the absolute floor for a sentence. 5.7:1. */
-val PiMuted = Color(0xFF8A8A8A)
+/** secondaryLabel: the line under a title. */
+val PiSecondary = Color(0xFFA1A1A6)
 
-/** Rules and separators; a divider is a hairline, never a slab, and never text. */
-val PiHairline = Color(0xFF262626)
+/** tertiaryLabel: metadata that must still be readable. */
+val PiMuted = Color(0xFF8E8E93)
 
-/** The one low-saturation accent, for agent activity and the current/selected state. */
-val PiAccent = Color(0xFFC8A96A)
+/** Separators between rows, inside a card. */
+val PiHairline = Color(0xFF38383A)
 
-/** Destructive and error only. A seal red, used sparingly. */
-val PiError = Color(0xFFD0614C)
+/** systemBlue: selection, links, buttons, the send control. */
+val PiAccent = Color(0xFF0A84FF)
 
-/** The dim behind a modal sheet or dialog: the surface stays visible, but not readable under it. */
+/** systemGreen: active work and an on switch. */
+val PiSuccess = Color(0xFF30D158)
+
+/** systemOrange: something needs a person. */
+val PiWarning = Color(0xFFFF9F0A)
+
+/** systemRed: destructive and refused. */
+val PiError = Color(0xFFFF453A)
+
+/** Text and glyphs on an accent-filled surface. */
+val PiOnAccent = Color(0xFFFFFFFF)
+
+/** Supporting text on an accent-filled surface. */
+val PiOnAccentSecondary = Color(0xCCFFFFFF)
+
+/** A sheet's grabber. */
+val PiGrabber = Color(0xFF5A5A5E)
+
+/** The dim behind a sheet or alert. */
 val PiScrim = Color(0xB3000000)
+
+/** A glass bar, sheet or button: its plane is translucent over what it covers. */
+val PiGlass = Color(0xE61C1C1E)
+
+/** The hairline that catches the light on a glass edge. */
+val PiGlassBorder = Color(0x26FFFFFF)
+
+/** A light fill for a small glass control. */
+val PiGlassFill = Color(0x1FFFFFFF)
+
+/** An incoming iMessage bubble: the system's grey. */
+val PiBubbleIncoming = Color(0xFF26262A)

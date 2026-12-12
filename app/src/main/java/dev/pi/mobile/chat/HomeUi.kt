@@ -1,8 +1,6 @@
 package dev.pi.mobile.chat
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,6 +9,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,36 +30,34 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import dev.pi.mobile.AppVersion
 import dev.pi.mobile.PiIcons
+import dev.pi.mobile.R
 import dev.pi.mobile.theme.PiAccent
-import dev.pi.mobile.theme.PiError
-import dev.pi.mobile.theme.PiForeground
+import dev.pi.mobile.theme.PiCard
 import dev.pi.mobile.theme.PiEmptyState
+import dev.pi.mobile.theme.PiForeground
 import dev.pi.mobile.theme.PiGeometry
-import dev.pi.mobile.theme.PiHairline
-import dev.pi.mobile.theme.PiMuted
-import dev.pi.mobile.theme.PiRule
-import dev.pi.mobile.theme.PiScreenFrame
+import dev.pi.mobile.theme.PiInsetDivider
 import dev.pi.mobile.theme.PiLiveRule
+import dev.pi.mobile.theme.PiMuted
+import dev.pi.mobile.theme.PiScreenFrame
 import dev.pi.mobile.theme.PiSecondary
 import dev.pi.mobile.theme.PiSpace
-import dev.pi.mobile.theme.PiSurface
+import dev.pi.mobile.theme.PiSuccess
 import dev.pi.mobile.theme.PiType
+import dev.pi.mobile.theme.PiCodeSurface
+import dev.pi.mobile.theme.PiWarning
 import dev.pi.mobile.theme.piPressable
-import androidx.compose.ui.res.stringResource
-import dev.pi.mobile.R
 
 /**
- * The front of the app: the team, in the same language as the chat it opens.
+ * The front of the app: the team, as a grouped list under a large title.
  *
- * dusk bot opens on the people you text. OpenBot opens on the same list, with anyone who needs you
- * at the top. A row is a bot — name, job, and whether it is working or waiting — and the tap opens
- * that bot's chat. The old session list is not a door on this screen.
- *
- * The header, the action rows and the status footer are the chat surface's own pieces, so the home
- * and the conversation it leads to cannot drift into two different products.
+ * A row is a teammate — name, job, and whether it is working or waiting — and the tap opens that
+ * teammate's chat. Anyone who needs a person comes first. The large title names the place; the tab
+ * bar says where you are.
  */
 @Composable
 internal fun BotsHome(
@@ -79,54 +76,68 @@ internal fun BotsHome(
 ) {
   val rows = BotListReducer.attentionFirst(bots.rows)
   val summary = BotListReducer.teamSummary(rows)
-  // The masthead carries the state as one dot; the words live only in MORE's footnote.
+  // The title carries the state as one dot; the words live in MORE's footnote.
   val statusColor = when {
-    rows.any { it.isWaiting } -> PiError
-    rows.any { it.isWorking } -> PiAccent
+    rows.any { it.isWaiting } -> PiWarning
+    rows.any { it.isWorking } -> PiSuccess
     else -> null
   }
   var moreOpen by remember { mutableStateOf(false) }
-  // The chat's MORE sheet already owns Back; the home sheet must behave the same way instead of
-  // letting the system back gesture leave the app.
-  BackHandler(enabled = moreOpen) { moreOpen = false }
   PiScreenFrame {
-  Column(Modifier.fillMaxSize()) {
-    HomeMasthead(status = statusColor)
-    // One rule, one place: live while the runtime starts or any teammate is working.
-    PiLiveRule(live = !ready || rows.any { it.isWorking })
-    LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
-      if (rows.isEmpty()) {
-        item(key = "no-bots") {
-          // The front door is the first step, not an empty roster. A model is the app; without
-          // one there is nothing a teammate could do, so that is the only action offered.
-          PiEmptyState(
-            headline = stringResource(
-              if (hasModel) R.string.empty_roster_headline else R.string.empty_setup_headline,
-            ),
-            detail = stringResource(
-              if (hasModel) R.string.empty_roster_detail else R.string.empty_roster_setup_detail,
-            ),
-            actionLabel = stringResource(if (hasModel) R.string.new_bot else R.string.choose_model),
-            onAction = if (hasModel) onNewBot else onOpenModels,
-            modifier = Modifier.padding(start = PiSpace.Screen, end = PiSpace.Screen, top = PiSpace.x16),
-          )
-        }
+    Column(Modifier.fillMaxSize()) {
+      HomeMasthead(status = statusColor)
+      // A quiet screen draws no line at all; the bar appears only while something is live.
+      if (!ready || rows.any { it.isWorking }) {
+        PiLiveRule(live = true)
       } else {
-        items(rows.size, key = { rows[it].id }) { index ->
-          ContactRow(row = rows[index], onOpen = { onOpenBot(rows[index]) })
+        Spacer(Modifier.height(PiGeometry.Rule))
+      }
+      LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+        if (rows.isEmpty()) {
+          item(key = "no-bots") {
+            // The front door is the first step, not an empty roster. A model is the app; without
+            // one there is nothing a teammate could do, so that is the only action offered.
+            PiEmptyState(
+              headline = stringResource(
+                if (hasModel) R.string.empty_roster_headline else R.string.empty_setup_headline,
+              ),
+              detail = stringResource(
+                if (hasModel) R.string.empty_roster_detail else R.string.empty_roster_setup_detail,
+              ),
+              actionLabel = stringResource(if (hasModel) R.string.new_bot else R.string.choose_model),
+              onAction = if (hasModel) onNewBot else onOpenModels,
+              modifier = Modifier.padding(
+                start = PiSpace.x8,
+                end = PiSpace.x8,
+                top = PiSpace.x16,
+              ),
+            )
+          }
+        } else {
+          item(key = "roster") {
+            PiCard(Modifier.padding(horizontal = PiSpace.Screen, vertical = PiSpace.x2)) {
+              rows.forEachIndexed { index, row ->
+                if (index > 0) {
+                  // iOS aligns a list separator with the text, after the avatar.
+                  PiInsetDivider(startInset = PiSpace.Screen + PiGeometry.Avatar + PiSpace.x3)
+                }
+                ContactRow(row = row, onOpen = { onOpenBot(row) })
+              }
+            }
+          }
+          item(key = "air") { Spacer(Modifier.padding(top = PiSpace.x6)) }
         }
       }
+      PiBottomNav(
+        teamSelected = true,
+        onTeam = {},
+        onMore = { moreOpen = true },
+      )
     }
-    PiBottomNav(
-      teamSelected = true,
-      onTeam = {},
-      onMore = { moreOpen = true },
-    )
-  }
   }
   if (moreOpen) {
     PiMoreSheet(
-      title = stringResource(R.string.tab_team),
+      title = stringResource(R.string.tab_more),
       actions = listOf(
         ChatAction(stringResource(R.string.new_bot), stringResource(R.string.new_bot_detail), PiIcons.plus) {
           onNewBot()
@@ -154,72 +165,55 @@ internal fun BotsHome(
 }
 
 /**
- * The quiet masthead: one centered mark, generous air above and below, and a single dot for the
- * team's state. No title and no count — the bottom bar says where you are, MORE says how many.
+ * The masthead: the mark alone, centred, with the team's state as one dot. The tab bar already
+ * says which place this is, so the screen does not repeat it in words.
  */
 @Composable
 private fun HomeMasthead(status: Color?) {
   Box(
     Modifier
       .fillMaxWidth()
-      .heightIn(min = PiSpace.Masthead)
       .padding(
         top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + PiSpace.x6,
         bottom = PiSpace.x4,
       ),
     contentAlignment = Alignment.Center,
   ) {
-    PiMark(size = PiGeometry.Mark, status = status)
+    PiMark(size = PiGeometry.MarkLarge, status = status)
   }
 }
 
 /**
- * One contact. The avatar is the name's initials — never a fetched image — and the live state is a
- * dot before the name, the same sentence the chat's switcher speaks. The job stays the quiet line.
+ * One teammate: avatar, name, job, and the live state before the chevron. The avatar is the
+ * name's initials — never a fetched image.
  */
 @Composable
 private fun ContactRow(row: BotRow, onOpen: () -> Unit) {
-  val outline = when {
-    row.isWaiting -> PiError
-    row.isWorking -> PiAccent
-    else -> PiHairline
-  }
   Row(
     Modifier
       .fillMaxWidth()
       .heightIn(min = PiSpace.RowTall)
       .piPressable(onClick = onOpen)
-      .padding(horizontal = PiSpace.Screen),
+      .padding(horizontal = PiSpace.Screen, vertical = PiSpace.x2),
     verticalAlignment = Alignment.CenterVertically,
   ) {
     Box(
-      Modifier.size(PiGeometry.Avatar).background(PiSurface, CircleShape).border(PiSpace.Hairline, outline, CircleShape),
+      Modifier.size(PiGeometry.Avatar).background(PiCodeSurface, CircleShape),
       contentAlignment = Alignment.Center,
     ) {
-      Text(row.initials, style = PiType.BodySmall, color = if (row.isWaiting) PiError else PiSecondary)
+      Text(row.initials, style = PiType.Ui, color = PiForeground)
     }
     Spacer(Modifier.width(PiSpace.x3))
     Column(Modifier.weight(1f)) {
-      Row(verticalAlignment = Alignment.CenterVertically) {
-        if (row.isWorking) Box(Modifier.size(PiGeometry.Dot).background(PiAccent, CircleShape))
-        if (row.isWaiting) Box(Modifier.size(PiGeometry.Dot).background(PiError, CircleShape))
-        if (row.isWorking || row.isWaiting) Spacer(Modifier.width(PiSpace.x2))
-        Text(row.name, style = PiType.Ui, color = PiForeground, maxLines = 1, overflow = TextOverflow.Ellipsis)
-      }
+      Text(row.name, style = PiType.Ui, color = PiForeground, maxLines = 1, overflow = TextOverflow.Ellipsis)
       val job = BotListReducer.subtitle(row)
       if (job.isNotEmpty()) {
-        Text(
-          job,
-          style = PiType.Meta,
-          color = PiSecondary,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-        )
+        Text(job, style = PiType.UiSmall, color = PiSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
       }
     }
     when {
-      row.isWaiting -> StatusTag(stringResource(R.string.status_needs_you), PiError, Modifier.padding(start = PiSpace.x2))
-      row.isWorking -> StatusTag(stringResource(R.string.status_working), PiAccent, Modifier.padding(start = PiSpace.x2))
+      row.isWaiting -> StatusTag(stringResource(R.string.status_needs_you), PiWarning, Modifier.padding(start = PiSpace.x2))
+      row.isWorking -> StatusTag(stringResource(R.string.status_working), PiSuccess, Modifier.padding(start = PiSpace.x2))
     }
     Icon(
       painter = painterResource(PiIcons.chevron),
@@ -231,5 +225,4 @@ private fun ContactRow(row: BotRow, onOpen: () -> Unit) {
         .rotate(90f),
     )
   }
-  PiRule()
 }

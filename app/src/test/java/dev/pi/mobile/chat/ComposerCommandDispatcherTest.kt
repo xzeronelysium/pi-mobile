@@ -70,7 +70,6 @@ class ComposerCommandDispatcherTest {
     val bare = ComposerCommandDispatcher.classify("/nope", catalog)
     assertTrue(bare is ComposerDispatch.Unknown)
     assertEquals("nope", (bare as ComposerDispatch.Unknown).token)
-    assertEquals("/nope is not a known command", ComposerCommandDispatcher.rejectionNotice(bare.token))
 
     // An explicit `/skill:` form that names nothing is an invocation in any case.
     assertTrue(ComposerCommandDispatcher.classify("/skill:nope do it", catalog) is ComposerDispatch.Unknown)

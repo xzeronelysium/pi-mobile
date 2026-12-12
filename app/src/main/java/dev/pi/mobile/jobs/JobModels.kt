@@ -209,18 +209,6 @@ object JobSchedule {
     if (at <= 0) return "—"
     return SimpleDateFormat("HH:mm", Locale.US).apply { timeZone = zone }.format(Date(at))
   }
-
-  /** `12s`, `4m`, `1h`, `1h 10m`: how long the last attempt took. */
-  fun duration(ms: Long): String = when {
-    ms <= 0 -> ""
-    ms < 60_000 -> "${(ms / 1000).coerceAtLeast(1)}s"
-    ms < 3_600_000 -> "${ms / 60_000}m"
-    else -> {
-      val hours = ms / 3_600_000
-      val minutes = (ms % 3_600_000) / 60_000
-      if (minutes == 0L) "${hours}h" else "${hours}h ${minutes}m"
-    }
-  }
 }
 
 // ---------------------------------------------------------------------------

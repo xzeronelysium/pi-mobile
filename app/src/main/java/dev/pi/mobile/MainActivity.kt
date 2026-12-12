@@ -286,7 +286,7 @@ class MainActivity : ComponentActivity() {
               hidden = hiddenBots,
               ready = ready,
               workspaceLabel = workspaceLabel(workspace),
-              hasModel = selectedModel() != null || settings.selectedModel.isNotBlank(),
+              hasModel = turnModel() != null,
               onOpenBot = { if (openBot(it)) screen = HomeScreen.Agent },
               onNewBot = { newBot() },
               onOpenModels = { settings = SettingsUiReducer.openSheet(settings, PickerSheet.Model) },
@@ -313,12 +313,10 @@ class MainActivity : ComponentActivity() {
               humanAsk = humanAsk,
               notice = noticeDialog,
               dock = ComposerDockState(
-                // The bot's own model, so the dock and the record cannot disagree; a bot with no
-                // model falls back to the composer's selection, exactly as its first turn would.
-                model = openBot?.modelLine?.takeIf { it.isNotBlank() }
-                  ?: selectedModel()?.name
-                  ?: settings.selectedModel,
-                effort = settings.effort,
+                // The model and effort the next turn will really use, so the dock, the footnote
+                // and the wire are three readings of one answer.
+                model = turnModel()?.name.orEmpty(),
+                effort = turnEffort(),
               ),
               scheduleLine = openBot?.let { nextRunLine(it.id) },
               schedules = openBot?.let { bot -> jobs.filter { it.botId == bot.id } }.orEmpty(),
@@ -344,6 +342,7 @@ class MainActivity : ComponentActivity() {
               onChevron = { settings = SettingsUiReducer.openSheet(settings, PickerSheet.Index) },
               onNewSchedule = { openBot?.let { newSchedule(it) } },
               onEditSchedule = ::editJob,
+              onArchive = ::archiveBot,
             )
           }
         }

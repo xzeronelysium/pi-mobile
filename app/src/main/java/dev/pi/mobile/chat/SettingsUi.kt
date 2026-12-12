@@ -116,8 +116,6 @@ data class SettingsUiState(
   val advancedTools: Boolean = false,
   val modelQuery: String = "",
   val connectQuery: String = "",
-  /** Typed into the Connect sheet; cleared whenever that sheet closes. */
-  val apiKeyDraft: String = "",
   val signIn: SignInSessionState? = null,
   /** Bumped by every start and every abandonment; late callbacks carry the old value. */
   val loginGeneration: Long = 0,
@@ -167,7 +165,6 @@ object SettingsUiReducer {
     sheet = null,
     sheetUnder = emptyList(),
     connectQuery = "",
-    apiKeyDraft = "",
     signIn = null,
     loginGeneration = if (state.signIn != null) state.loginGeneration + 1 else state.loginGeneration,
   )
@@ -182,8 +179,6 @@ object SettingsUiReducer {
   fun setModelQuery(state: SettingsUiState, query: String): SettingsUiState = state.copy(modelQuery = query)
 
   fun setConnectQuery(state: SettingsUiState, query: String): SettingsUiState = state.copy(connectQuery = query)
-
-  fun setApiKeyDraft(state: SettingsUiState, draft: String): SettingsUiState = state.copy(apiKeyDraft = draft)
 
   // ------------------------------------------------------------------ model + effort
 

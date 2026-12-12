@@ -7,13 +7,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
 /**
- * Two families with two jobs.
+ * One family and one exception.
  *
- * Sans is the chrome: titles, rows, buttons, sheet labels — and now prose, via [PiType.Prose].
- * Mono is the machine's voice: composer text, code, model ids, counts, metadata. A long sentence
- * in a monospace face measures ~22 characters on a phone; prose earns a proportional face so the
- * transcript can be read, not just decoded. System families only — no downloaded fonts, so the APK
- * and the offline story stay intact.
+ * The chrome, prose and labels are all the system sans face, at the weights and sizes iOS uses:
+ * a 34 pt large title, a 17 pt body, 13 pt footnotes and 12 pt section labels. Monospace survives
+ * only where it carries meaning — source code and machine output — because there it is content,
+ * not styling.
  */
 val Sans = FontFamily.SansSerif
 val Mono = FontFamily.Monospace
@@ -21,7 +20,7 @@ val Mono = FontFamily.Monospace
 private fun sans(
   size: Int,
   weight: FontWeight = FontWeight.Normal,
-  line: Int = (size * 1.4f).toInt(),
+  line: Int = (size * 1.3f).toInt(),
   tracking: Float = 0f,
 ) = TextStyle(
   fontFamily = Sans,
@@ -44,47 +43,59 @@ private fun mono(
   letterSpacing = tracking.sp,
 )
 
-/** Material widgets inherit the UI voice; content composables use [PiType] explicitly. */
+/** Material widgets inherit the same scale; content composables use [PiType] explicitly. */
 val Typography = Typography(
-  displayLarge = sans(28, FontWeight.SemiBold, 36, -0.6f),
-  displayMedium = sans(24, FontWeight.SemiBold, 32, -0.4f),
-  displaySmall = sans(20, FontWeight.SemiBold, 28, -0.3f),
-  headlineLarge = sans(20, FontWeight.SemiBold, 28, -0.3f),
-  headlineMedium = sans(18, FontWeight.SemiBold, 26, -0.2f),
-  headlineSmall = sans(16, FontWeight.Medium, 24),
-  titleLarge = sans(20, FontWeight.SemiBold, 28, -0.3f),
-  titleMedium = sans(16, FontWeight.Medium, 22),
-  titleSmall = sans(14, FontWeight.Medium, 20),
-  bodyLarge = sans(16, FontWeight.Normal, 24),
-  bodyMedium = sans(14, FontWeight.Normal, 20),
+  displayLarge = sans(34, FontWeight.Bold, 41, -0.4f),
+  displayMedium = sans(28, FontWeight.Bold, 34, -0.3f),
+  displaySmall = sans(22, FontWeight.Bold, 28, -0.2f),
+  headlineLarge = sans(22, FontWeight.SemiBold, 28, -0.2f),
+  headlineMedium = sans(20, FontWeight.SemiBold, 25),
+  headlineSmall = sans(17, FontWeight.SemiBold, 22),
+  titleLarge = sans(22, FontWeight.SemiBold, 28, -0.2f),
+  titleMedium = sans(17, FontWeight.SemiBold, 22),
+  titleSmall = sans(15, FontWeight.SemiBold, 20),
+  bodyLarge = sans(17, FontWeight.Normal, 22),
+  bodyMedium = sans(15, FontWeight.Normal, 20),
   bodySmall = sans(13, FontWeight.Normal, 18),
-  labelLarge = sans(15, FontWeight.Medium, 20),
+  labelLarge = sans(17, FontWeight.Medium, 22),
   labelMedium = sans(13, FontWeight.Medium, 18),
-  labelSmall = sans(12, FontWeight.Medium, 16, 1.2f),
+  labelSmall = sans(11, FontWeight.Medium, 13, 0.3f),
 )
 
 /**
- * The roles the screens actually use. Sizes are a small fixed set; a new size is a design change,
- * not a local decision. [Label] is the uppercase micro-label and the smallest size in the app.
+ * The roles the screens actually use. [LargeTitle] opens the team; [Header] is a navigation-bar
+ * title; [Prose] is a paragraph a person reads; [Meta] is the line under a title; [Label] is a
+ * grouped section header; [Nano] is a tab label.
  */
 object PiType {
-  /** The quiet voice of an empty screen: large, light, unhurried. */
-  val QuietDisplay = sans(28, FontWeight.Light, 38, -0.2f)
-  val Header = sans(18, FontWeight.Medium, 24, -0.1f)
-  val Ui = sans(15, FontWeight.Medium, 21)
-  val UiSmall = sans(14, FontWeight.Normal, 20)
-  val Body = mono(16, FontWeight.Normal, 26)
-  val BodySmall = mono(15, FontWeight.Normal, 24)
-  /** Mono emphasis for a short machine value that must stand out (a device code, an id). */
-  val BodyStrong = mono(15, FontWeight.SemiBold, 24)
-  /** Proportional prose: transcript sentences, user turns, assistant paragraphs. */
-  val Prose = sans(16, FontWeight.Normal, 23)
-  val Meta = mono(13, FontWeight.Normal, 19)
-  val Micro = mono(12, FontWeight.Normal, 17)
-  /** A micro-label that must outrank its neighbours, without an ad-hoc weight override. */
-  val MicroStrong = mono(12, FontWeight.SemiBold, 17)
-  val Label = mono(12, FontWeight.Medium, 17, 1.4f)
+  /** A navigation screen's large title. */
+  val LargeTitle = sans(34, FontWeight.Bold, 41, -0.4f)
+  /** The quiet voice of an empty screen. */
+  val QuietDisplay = sans(20, FontWeight.SemiBold, 25, -0.2f)
+  /** A navigation-bar title. */
+  val Header = sans(17, FontWeight.SemiBold, 22, -0.1f)
+  /** An alert's title. */
+  val AlertTitle = sans(17, FontWeight.SemiBold, 22)
+  /** An alert's message. */
+  val AlertMessage = sans(13, FontWeight.Normal, 18)
+  /** A row's main line. */
+  val Ui = sans(17, FontWeight.Normal, 22)
+  /** A row's supporting action. */
+  val UiSmall = sans(15, FontWeight.Normal, 20)
+  val Body = sans(17, FontWeight.Normal, 24)
+  val BodySmall = sans(15, FontWeight.Normal, 20)
+  /** A short machine value that must stand out (a device code, an id). */
+  val BodyStrong = sans(15, FontWeight.SemiBold, 20)
+  /** A paragraph a person reads: transcript prose, user turns, assistant answers. */
+  val Prose = sans(17, FontWeight.Normal, 24)
+  /** A footnote: the line under a title, a caption, a count. */
+  val Meta = sans(13, FontWeight.Normal, 18)
+  val Micro = sans(12, FontWeight.Normal, 16)
+  val MicroStrong = sans(12, FontWeight.SemiBold, 16)
+  /** A grouped section header. */
+  val Label = sans(12, FontWeight.SemiBold, 16, 0.4f)
+  /** Source and machine output, the one monospace role. */
   val Code = mono(13, FontWeight.Normal, 19)
-  /** The line under a header/nav glyph; never used for a sentence. */
-  val Nano = mono(11, FontWeight.Medium, 14, 0.4f)
+  /** A tab-bar label. */
+  val Nano = sans(10, FontWeight.Medium, 12, 0.1f)
 }

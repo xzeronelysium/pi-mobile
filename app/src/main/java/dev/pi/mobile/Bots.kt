@@ -37,14 +37,13 @@ internal fun MainActivity.closeBotDialog() {
   botDialog = BotDialogReducer.close()
 }
 
-/** The model a new bot records: whatever the composer is set to, so its first turn runs on it. */
-private fun MainActivity.selectedModelJson(): JSONObject? {
-  val option = selectedModel() ?: return null
-  return JSONObject().put("provider", option.provider).put("modelId", option.modelId)
+/** The model a new bot records: the one the app is on, so its first turn runs on what the screen names. */
+private fun MainActivity.selectedModelJson(): JSONObject? = turnModel()?.let {
+  JSONObject().put("provider", it.provider).put("modelId", it.modelId)
 }
 
 /** The catalog entry a bot's own model names, or null when the catalog cannot offer it any more. */
-private fun MainActivity.botModelOption(row: BotRow): ChatModelOption? {
+internal fun MainActivity.botModelOption(row: BotRow): ChatModelOption? {
   val provider = row.provider?.takeIf { it.isNotBlank() } ?: return null
   val modelId = row.modelId?.takeIf { it.isNotBlank() } ?: return null
   return catalog[ModelKind.Chat].orEmpty().firstOrNull { it.provider == provider && it.modelId == modelId }
@@ -78,6 +77,21 @@ internal fun MainActivity.saveBot(): Boolean {
   }
   botDialog = BotDialogReducer.close()
   return true
+}
+
+/**
+ * Take a bot off the roster. Its conversation and folder are kept, and MORE lists it with a
+ * one-tap restore, so this is a reversible move rather than a deletion. The runtime emits both
+ * rosters; the screen returns to the team, because the bot it was showing is no longer on it.
+ */
+internal fun MainActivity.archiveBot(row: BotRow) {
+  if (busy) {
+    noticeDialog = getString(R.string.notice_turn_in_flight)
+    return
+  }
+  if (!requireRuntime()) return
+  runtime?.archiveBot(row.id)
+  screen = HomeScreen.Home
 }
 
 /** Bring a hidden bot back. The runtime emits both rosters; no local patch needed. */
@@ -114,7 +128,14 @@ internal fun MainActivity.setBotApprovalMode(row: BotRow, mode: ApprovalMode) {
  * it is given. A bot with no model, or one its provider no longer lists, leaves the selection alone.
  */
 internal fun MainActivity.openBot(row: BotRow): Boolean {
-  if (busy) return false
+  // The conversation the runtime is already reading needs no switch: stepping back into a chat
+  // that is working is a navigation, not a second turn.
+  if (row.threadId != null && row.threadId == activeConversationId?.toString()) return true
+  if (busy) {
+    // One turn at a time is the runtime's rule. Saying so beats a row that does nothing.
+    noticeDialog = getString(R.string.notice_turn_in_flight)
+    return false
+  }
   if (!requireRuntime()) return false
   resetForSessionChange()
   runtime?.openBot(row.id)

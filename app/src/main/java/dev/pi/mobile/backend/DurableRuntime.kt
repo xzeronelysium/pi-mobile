@@ -53,10 +53,6 @@ class DurableRuntime(
 
   fun refresh(provider: String? = null, allowNetwork: Boolean = true) = host.refresh(provider, allowNetwork)
 
-  /** Store an API key through the same path the runtime uses (Keystore-sealed). */
-  fun setKey(provider: String, key: String) =
-    host.evaluate(DurableRuntimeScripts.setKey(JSONObject().put("provider", provider).put("apiKey", key)))
-
   /**
    * Run the provider's own sign-in flow. The stable installation id travels with the request
    * because OpenAI's ChatGPT sign-in requires it and must see the same value every time.
@@ -107,6 +103,9 @@ class DurableRuntime(
 
   /** The hidden roster, emitted as its own frame. */
   fun hiddenBots() = host.evaluate(DurableRuntimeScripts.hiddenBots())
+
+  /** Take a bot off the roster, keeping its conversation and folder. */
+  fun archiveBot(id: String) = host.evaluate(DurableRuntimeScripts.archiveBot(id))
 
   /** Bring a hidden bot back to the team. */
   fun restoreBot(id: String) = host.evaluate(DurableRuntimeScripts.restoreBot(id))

@@ -66,15 +66,6 @@ class ComposerSkillUiPolicyTest {
   }
 
   @Test
-  fun selectingASkillPutsItsInvocationInTheDraftAndRunsNothing() {
-    assertEquals("/commit ", ComposerSkillUiPolicy.applyInsertion("/comm", commit))
-    assertEquals("/commit ", ComposerSkillUiPolicy.applyInsertion("/", commit))
-    // With no invocation under the caret the insertion still lands in front of what was typed.
-    assertEquals("/commit hello", ComposerSkillUiPolicy.applyInsertion("hello", commit))
-    // And the draft is then an invocation with no arguments: inserting is not sending.
-  }
-
-  @Test
   fun aStoredEntryBadgesTheInvocationAndKeepsTheUsersOwnWords() {
     val badge = ComposerSkillUiPolicy.skillBadge("/commit fix the parser", skills)
     assertEquals("commit", badge?.name)

@@ -1,8 +1,6 @@
 package dev.pi.mobile.chat
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -15,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -22,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -31,9 +31,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -44,30 +44,33 @@ import dev.pi.mobile.jobs.JobSchedule
 import dev.pi.mobile.jobs.PiJob
 import dev.pi.mobile.theme.PiAccent
 import dev.pi.mobile.theme.PiBackground
+import dev.pi.mobile.theme.PiCard
 import dev.pi.mobile.theme.PiEmptyState
 import dev.pi.mobile.theme.PiError
 import dev.pi.mobile.theme.PiForeground
 import dev.pi.mobile.theme.PiGeometry
-import dev.pi.mobile.theme.PiHairline
+import dev.pi.mobile.theme.PiIconTile
+import dev.pi.mobile.theme.PiInsetDivider
 import dev.pi.mobile.theme.PiLabel
 import dev.pi.mobile.theme.PiLiveRule
 import dev.pi.mobile.theme.PiMuted
 import dev.pi.mobile.theme.PiRule
 import dev.pi.mobile.theme.PiScreenFrame
+import dev.pi.mobile.theme.PiSectionHeader
 import dev.pi.mobile.theme.PiSecondary
 import dev.pi.mobile.theme.PiSpace
+import dev.pi.mobile.theme.PiSuccess
 import dev.pi.mobile.theme.PiSurface
 import dev.pi.mobile.theme.PiType
+import dev.pi.mobile.theme.PiWarning
 import dev.pi.mobile.theme.piPressable
 
 /**
- * One teammate's timeline.
+ * One teammate's timeline: a navigation bar, its schedule, the transcript and one input.
  *
- * A contact onto its own thread. The chrome is shared with the team home ([ChatChrome.kt]): a
- * quiet header, the schedule line, a transcript, one input row and the bottom bar. The bot's
- * identity — initials, name, job and live status — lives in the header; its settings live behind
- * MORE. Scheduled runs are not a second screen: they are this same conversation, with the next
- * run named above it.
+ * The bar carries the way back, the name and the one action that is not on the surface (About,
+ * model, settings). Scheduled runs are not a second screen: they are this same conversation, with
+ * the next run named above it.
  */
 @Composable
 internal fun BotChatScreen(
@@ -111,54 +114,47 @@ internal fun BotChatScreen(
   onChevron: () -> Unit,
   onNewSchedule: () -> Unit,
   onEditSchedule: (PiJob) -> Unit,
+  onArchive: (BotRow) -> Unit,
 ) {
   var panel by remember(bot?.id) { mutableStateOf(false) }
   var moreOpen by remember { mutableStateOf(false) }
   var scheduleOpen by remember { mutableStateOf(false) }
-  BackHandler(enabled = panel || moreOpen || scheduleOpen) {
-    when {
-      scheduleOpen -> scheduleOpen = false
-      moreOpen -> moreOpen = false
-      else -> panel = false
-    }
-  }
-  // The measured height of the dock: the transcript's bottom reserve tracks it instead of guessing.
+  // The measured heights of the two glass bars: the transcript scrolls beneath both.
   var bottomOverlayHeightPx by remember { mutableIntStateOf(0) }
+  var topOverlayHeightPx by remember { mutableIntStateOf(0) }
+  // The first token of a reply has not landed yet: the bot is "typing".
+  val typing = busy && transcript.lastOrNull() is ChatEntry.User
   val name = bot?.name ?: stringResource(R.string.new_bot)
   val status = bot?.let { BotListReducer.statusLine(it) }.orEmpty()
   val job = bot?.let { BotListReducer.subtitle(it) }.orEmpty()
   val subtitle = listOf(job, status).filter { it.isNotBlank() }.joinToString(" · ")
+  val onNewScheduleOrEdit: () -> Unit = {
+    if (schedules.isEmpty()) onNewSchedule() else scheduleOpen = true
+  }
+  val subtitleColor = when {
+    bot?.isWaiting == true -> PiWarning
+    bot?.isWorking == true -> PiSuccess
+    else -> PiSecondary
+  }
   PiScreenFrame {
-  Box(
-    Modifier
-      .fillMaxSize()
-      .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
-  ) {
-    Column(Modifier.fillMaxSize()) {
-      ChatHeader(
-        title = name,
-        subtitle = subtitle.takeIf { it.isNotBlank() },
-        subtitleColor = when {
-          bot?.isWaiting == true -> PiError
-          bot?.isWorking == true -> PiAccent
-          else -> PiSecondary
-        },
-        avatar = {
-          BotAvatar(bot?.initials ?: "•", working = bot?.isWorking == true, waiting = bot?.isWaiting == true)
-        },
-      )
-      PiLiveRule(live = busy)
-      if (scheduleLine != null) {
-        ScheduleBand(line = scheduleLine, onClick = { scheduleOpen = true })
-      }
+    Box(
+      Modifier
+        .fillMaxSize()
+        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
+    ) {
       if (transcript.isEmpty()) {
-        val hello = stringResource(R.string.hello_name, name)
+        val top = with(androidx.compose.ui.platform.LocalDensity.current) { topOverlayHeightPx.toDp() }
+        val bottom = with(androidx.compose.ui.platform.LocalDensity.current) { bottomOverlayHeightPx.toDp() }
         QuietEmptyState(
           name = name,
           job = job,
-          onHello = { onDraft(hello) },
-          bottomReservePx = bottomOverlayHeightPx,
-          modifier = Modifier.weight(1f).fillMaxWidth(),
+          onHello = {
+            val hello = "Hello, $name."
+            onDraft(hello)
+          },
+          modifier = Modifier
+            .fillMaxSize()
+            .padding(top = top, bottom = bottom),
         )
       } else {
         Transcript(
@@ -169,59 +165,73 @@ internal fun BotChatScreen(
           onToggleWork = onToggleWork,
           onToggleTool = onToggleTool,
           onOpenAttachment = onOpenAttachment,
-          modifier = Modifier.weight(1f).fillMaxWidth(),
+          modifier = Modifier.fillMaxSize(),
           bottomOverlayHeightPx = bottomOverlayHeightPx,
+          topOverlayHeightPx = topOverlayHeightPx,
+          typing = typing,
+        )
+      }
+      if (!panel) {
+        ChatHeader(
+          title = name,
+          subtitle = subtitle.takeIf { it.isNotBlank() },
+          subtitleColor = subtitleColor,
+          backLabel = stringResource(R.string.tab_team),
+          onBack = onBack,
+          actionLabel = stringResource(R.string.tab_more),
+          actionGlyph = PiIcons.more,
+          onAction = { moreOpen = true },
+          live = busy,
+          modifier = Modifier
+            .align(Alignment.TopCenter)
+            .onSizeChanged { topOverlayHeightPx = it.height },
+        )
+        ComposerDock(
+          draft = draft,
+          busy = busy,
+          ready = ready,
+          placeholder = stringResource(R.string.composer_placeholder, name),
+          onDraft = onDraft,
+          onSend = onSend,
+          onStop = onStop,
+          attachments = attachments,
+          onAttach = onAttach,
+          onRemoveAttachment = onRemoveAttachment,
+          modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .onSizeChanged { bottomOverlayHeightPx = it.height },
+          status = {
+            if (!ready) {
+              WorkingLine(text = stringResource(R.string.starting_runtime), onStop = null)
+            } else if (dock.model.isBlank()) {
+              SetupLine(text = stringResource(R.string.choose_model), onOpen = onModel)
+            } else if (busy) {
+              WorkingLine(text = stringResource(R.string.working_queue), onStop = onStop)
+            }
+          },
+          footer = {},
+        )
+      }
+      if (panel && bot != null) {
+        BotPanel(
+          bot = bot,
+          scheduleLine = scheduleLine,
+          scheduleCount = schedules.size,
+          onClose = { panel = false },
+          onEdit = { onEdit(bot) },
+          onModel = onModel,
+          onApproval = { mode -> onApproval(bot, mode) },
+          onSchedule = {
+            panel = false
+            scheduleOpen = true
+          },
+          onArchive = {
+            panel = false
+            onArchive(bot)
+          },
         )
       }
     }
-    // The one dock: nothing permanent above the input. A line appears only when something needs a
-    // person or an answer; model, effort and the schedule all live in MORE.
-    if (!panel) {
-      ComposerDock(
-        draft = draft,
-        busy = busy,
-        ready = ready,
-        placeholder = stringResource(R.string.composer_placeholder, name),
-        onDraft = onDraft,
-        onSend = onSend,
-        onStop = onStop,
-        attachments = attachments,
-        onAttach = onAttach,
-        onRemoveAttachment = onRemoveAttachment,
-        modifier = Modifier.align(Alignment.BottomCenter),
-        onSizeChanged = { bottomOverlayHeightPx = it },
-        status = {
-          when {
-            !ready -> MinimalLine(stringResource(R.string.starting_runtime), PiAccent)
-            dock.model.isBlank() -> MinimalAction(stringResource(R.string.choose_model), onModel)
-            busy -> MinimalLine(stringResource(R.string.working_queue), PiAccent)
-          }
-        },
-        footer = {
-          PiBottomNav(
-            teamSelected = false,
-            onTeam = onBack,
-            onMore = { moreOpen = true },
-          )
-        },
-      )
-    }
-    if (panel && bot != null) {
-      BotPanel(
-        bot = bot,
-        scheduleLine = scheduleLine,
-        scheduleCount = schedules.size,
-        onClose = { panel = false },
-        onEdit = { onEdit(bot) },
-        onModel = onModel,
-        onApproval = { mode -> onApproval(bot, mode) },
-        onSchedule = {
-          panel = false
-          scheduleOpen = true
-        },
-      )
-    }
-  }
   }
   humanAsk.card?.let {
     HumanAskDialog(
@@ -250,6 +260,14 @@ internal fun BotChatScreen(
             moreOpen = false
           })
         }
+        add(ChatAction(
+          title = stringResource(R.string.jobs),
+          detail = scheduleLine ?: stringResource(R.string.schedule_this_bot),
+          icon = PiIcons.history,
+        ) {
+          onNewScheduleOrEdit()
+          moreOpen = false
+        })
         add(ChatAction(stringResource(R.string.model), stringResource(R.string.model_bot_detail), PiIcons.model) {
           onModel()
           moreOpen = false
@@ -275,7 +293,7 @@ internal fun BotChatScreen(
   }
   if (scheduleOpen) {
     PiMoreSheet(
-      title = stringResource(R.string.jobs).uppercase(),
+      title = stringResource(R.string.jobs),
       actions = buildList {
         for (job in schedules) {
           add(ChatAction(
@@ -305,95 +323,59 @@ internal fun BotChatScreen(
   }
 }
 
-/** The next run on this teammate's clock: one line, tappable, and never a separate screen. */
+/**
+ * A reply is running: what that means for the next message, and a stop that stays reachable even
+ * with text already typed.
+ */
 @Composable
-private fun ScheduleBand(line: String, onClick: () -> Unit) {
-  Column {
-    Row(
-      Modifier
-        .fillMaxWidth()
-        .heightIn(min = PiSpace.Touch)
-        .piPressable(onClick = onClick)
-        .padding(horizontal = PiSpace.Screen),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      PiLabel(stringResource(R.string.jobs_label), color = PiMuted)
-      Spacer(Modifier.width(PiSpace.x2))
-      Text(line, style = PiType.Meta, color = PiSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-      Spacer(Modifier.weight(1f))
-      androidx.compose.material3.Icon(
-        painter = painterResource(PiIcons.chevron),
-        contentDescription = null,
-        tint = PiMuted,
-        modifier = Modifier.size(PiGeometry.IconSm),
-      )
-    }
-    PiRule()
-  }
-}
-
-/** A contextual line above the input: only shown when something actually needs attention. */
-@Composable
-private fun MinimalLine(text: String, color: Color) {
+private fun WorkingLine(text: String, onStop: (() -> Unit)?) {
   Row(
-    Modifier.fillMaxWidth().padding(horizontal = PiSpace.Screen, vertical = PiSpace.x1),
+    Modifier.fillMaxWidth().padding(horizontal = PiSpace.x4, vertical = PiSpace.x1),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    PiLabel(stringResource(R.string.status_label), color = color)
-    Text(
-      text,
-      style = PiType.Meta,
-      color = color,
-      maxLines = 1,
-      overflow = TextOverflow.Ellipsis,
-      modifier = Modifier.padding(start = PiSpace.x2).weight(1f),
-    )
+    Text(text, style = PiType.Meta, color = PiSecondary, modifier = Modifier.weight(1f))
+    if (onStop != null) {
+      Text(
+        stringResource(R.string.stop),
+        style = PiType.UiSmall,
+        color = PiError,
+        modifier = Modifier
+          .heightIn(min = PiSpace.Touch)
+          .piPressable(onClick = onStop)
+          .padding(horizontal = PiSpace.x3, vertical = PiSpace.x2),
+      )
+    }
   }
 }
 
 /** The one dead end worth surfacing: no model means no send, so offer the fix right there. */
 @Composable
-private fun MinimalAction(text: String, onClick: () -> Unit) {
+private fun SetupLine(text: String, onOpen: () -> Unit) {
   Row(
     Modifier
       .fillMaxWidth()
-      .heightIn(min = PiSpace.Row)
-      .piPressable(onClick = onClick)
-      .padding(horizontal = PiSpace.Screen),
+      .heightIn(min = PiSpace.Touch)
+      .piPressable(onClick = onOpen)
+      .padding(horizontal = PiSpace.x4),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    PiLabel(stringResource(R.string.setup_label), color = PiError)
-    Text(
-      text,
-      style = PiType.Meta,
-      color = PiError,
-      maxLines = 1,
-      overflow = TextOverflow.Ellipsis,
-      modifier = Modifier.padding(start = PiSpace.x2).weight(1f),
-    )
+    Text(text, style = PiType.Meta, color = PiWarning, modifier = Modifier.weight(1f))
     Text(stringResource(R.string.open), style = PiType.UiSmall, color = PiAccent)
   }
 }
 
 /**
- * An empty conversation is a quiet room, not a menu. One mark, one light sentence, one invitation;
- * the input is already right there. Attach and About remain one tap away in MORE.
+ * An empty conversation is a quiet room, not a menu. One mark, one light sentence, one invitation.
  */
 @Composable
 private fun QuietEmptyState(
   name: String,
   job: String,
   onHello: () -> Unit,
-  bottomReservePx: Int,
   modifier: Modifier = Modifier,
 ) {
-  val bottomReserve = with(LocalDensity.current) { bottomReservePx.toDp() }
   Column(
-    modifier.padding(
-      start = PiSpace.Screen,
-      end = PiSpace.Screen,
-      bottom = bottomReserve + PiSpace.x8,
-    ),
+    modifier.padding(start = PiSpace.x8, end = PiSpace.x8),
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.Center,
   ) {
@@ -408,29 +390,9 @@ private fun QuietEmptyState(
   }
 }
 
-/** The back row both full-screen panels share: the word "chat" returns to the conversation. */
-@Composable
-private fun PanelHeader(title: String, onClose: () -> Unit) {
-  Row(
-    Modifier.fillMaxWidth().heightIn(min = PiSpace.Header).padding(horizontal = PiSpace.Screen),
-    verticalAlignment = Alignment.CenterVertically,
-  ) {
-    Text(
-      stringResource(R.string.panel_back),
-      style = PiType.UiSmall,
-      color = PiAccent,
-      modifier = Modifier
-        .piPressable(onClick = onClose)
-        .padding(top = PiSpace.x2, bottom = PiSpace.x2, end = PiSpace.x3),
-    )
-    Text(title, style = PiType.Ui, color = PiForeground, maxLines = 1, overflow = TextOverflow.Ellipsis)
-  }
-  PiRule()
-}
-
 /**
- * The teammate's own page: job, model, how much it may do alone, and its clock. Editing the job
- * opens the same dialog the agent's schedule uses.
+ * The teammate's own page: a navigation bar, then grouped cards for identity, model, permissions,
+ * the clock and the one reversible removal.
  */
 @Composable
 private fun BotPanel(
@@ -442,6 +404,7 @@ private fun BotPanel(
   onModel: () -> Unit,
   onApproval: (ApprovalMode) -> Unit,
   onSchedule: () -> Unit,
+  onArchive: () -> Unit,
 ) {
   Column(
     Modifier
@@ -452,43 +415,73 @@ private fun BotPanel(
       .navigationBarsPadding()
       .verticalScroll(rememberScrollState()),
   ) {
-    PanelHeader(title = bot.name, onClose = onClose)
-    Column(Modifier.padding(horizontal = PiSpace.Screen, vertical = PiSpace.x4)) {
-      Text(bot.role.ifBlank { stringResource(R.string.no_job_yet) }, style = PiType.BodySmall, color = PiForeground)
-      if (bot.instructions.isNotBlank()) {
-        Spacer(Modifier.height(PiSpace.x3))
-        Text(bot.instructions, style = PiType.Meta, color = PiSecondary)
+    ChatHeader(
+      title = bot.name,
+      subtitle = stringResource(R.string.about_bot),
+      backLabel = stringResource(R.string.tab_team),
+      onBack = onClose,
+    )
+    PiSectionHeader(stringResource(R.string.about_bot))
+    PiCard(Modifier.padding(horizontal = PiSpace.Screen)) {
+      Column(Modifier.padding(horizontal = PiSpace.x4, vertical = PiSpace.x3)) {
+        Text(
+          bot.role.ifBlank { stringResource(R.string.no_job_yet) },
+          style = PiType.BodySmall,
+          color = PiForeground,
+        )
+        if (bot.instructions.isNotBlank()) {
+          Spacer(Modifier.height(PiSpace.x2))
+          Text(bot.instructions, style = PiType.Meta, color = PiSecondary, maxLines = 4, overflow = TextOverflow.Ellipsis)
+        }
       }
+      PiInsetDivider()
+      PanelRow(title = stringResource(R.string.edit), trailing = "", onClick = onEdit)
     }
-    PiRule()
-    PanelRow(title = stringResource(R.string.about_bot), trailing = stringResource(R.string.edit), onClick = onEdit)
-    PanelRow(
-      title = stringResource(R.string.jobs),
-      trailing = scheduleLine
-        ?: if (scheduleCount > 0) stringResource(R.string.paused) else stringResource(R.string.new_job),
-      onClick = onSchedule,
-    )
-    PiRule()
-    PiLabel(stringResource(R.string.model_label), color = PiSecondary, modifier = Modifier.padding(start = PiSpace.Screen, top = PiSpace.x4, bottom = PiSpace.x1))
-    PanelRow(
-      title = bot.modelLine.ifBlank { stringResource(R.string.app_default) },
-      trailing = stringResource(R.string.change),
-      onClick = onModel,
-    )
-    PiLabel(
-      stringResource(R.string.approval_label),
-      color = PiSecondary,
-      modifier = Modifier.padding(start = PiSpace.Screen, top = PiSpace.x4, bottom = PiSpace.x1),
-    )
-    for (mode in ApprovalMode.entries) {
-      val selected = bot.approvalMode == mode
+    PiSectionHeader(stringResource(R.string.model_label))
+    PiCard(Modifier.padding(horizontal = PiSpace.Screen)) {
       PanelRow(
-        title = stringResource(mode.labelRes),
-        trailing = if (selected) stringResource(R.string.on) else "",
-        accent = selected,
-        onClick = { onApproval(mode) },
+        title = bot.modelLine.ifBlank { stringResource(R.string.app_default) },
+        trailing = stringResource(R.string.change),
+        onClick = onModel,
       )
     }
+    PiSectionHeader(stringResource(R.string.approval_label))
+    PiCard(Modifier.padding(horizontal = PiSpace.Screen)) {
+      ApprovalMode.entries.forEachIndexed { index, mode ->
+        if (index > 0) PiInsetDivider()
+        val selected = bot.approvalMode == mode
+        PanelRow(
+          title = stringResource(mode.labelRes),
+          trailing = "",
+          selected = selected,
+          onClick = { onApproval(mode) },
+        )
+      }
+    }
+    PiSectionHeader(stringResource(R.string.jobs_label))
+    PiCard(Modifier.padding(horizontal = PiSpace.Screen)) {
+      PanelRow(
+        title = scheduleLine
+          ?: if (scheduleCount > 0) stringResource(R.string.paused) else stringResource(R.string.new_job),
+        trailing = "",
+        onClick = onSchedule,
+      )
+    }
+    Spacer(Modifier.height(PiSpace.x6))
+    // Taking a bot off the roster is reversible: MORE lists it with a one-tap restore, and its
+    // conversation and folder are kept.
+    PiCard(Modifier.padding(horizontal = PiSpace.Screen)) {
+      Box(
+        Modifier
+          .fillMaxWidth()
+          .heightIn(min = PiSpace.Touch)
+          .piPressable(onClick = onArchive),
+        contentAlignment = Alignment.Center,
+      ) {
+        Text(stringResource(R.string.archive_bot), style = PiType.Ui, color = PiError)
+      }
+    }
+    Spacer(Modifier.height(PiSpace.x8))
   }
 }
 
@@ -496,21 +489,21 @@ private fun BotPanel(
 private fun PanelRow(
   title: String,
   trailing: String,
-  accent: Boolean = false,
+  selected: Boolean = false,
   onClick: () -> Unit,
 ) {
   Row(
     Modifier
       .fillMaxWidth()
-      .heightIn(min = PiSpace.Row)
+      .heightIn(min = PiSpace.Touch)
       .piPressable(onClick = onClick)
-      .padding(horizontal = PiSpace.Screen),
+      .padding(horizontal = PiSpace.x4, vertical = PiSpace.x2),
     verticalAlignment = Alignment.CenterVertically,
   ) {
     Text(
       title,
       style = PiType.Ui,
-      color = if (accent) PiAccent else PiForeground,
+      color = PiForeground,
       modifier = Modifier.weight(1f),
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,
@@ -519,39 +512,18 @@ private fun PanelRow(
       Text(
         trailing,
         style = PiType.UiSmall,
-        color = if (accent) PiAccent else PiSecondary,
+        color = PiSecondary,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
       )
     }
-  }
-}
-
-@Composable
-private fun BotAvatar(initials: String, working: Boolean, waiting: Boolean) {
-  val outline = when {
-    waiting -> PiError
-    working -> PiAccent
-    else -> PiHairline
-  }
-  Box(contentAlignment = Alignment.TopEnd) {
-    Box(
-      Modifier.size(PiGeometry.Avatar).background(PiSurface, CircleShape).border(PiSpace.Hairline, outline, CircleShape),
-      contentAlignment = Alignment.Center,
-    ) {
-      Text(
-        initials,
-        style = PiType.BodySmall,
-        color = if (waiting) PiError else if (working) PiAccent else PiSecondary,
+    if (selected) {
+      Icon(
+        painter = painterResource(PiIcons.check),
+        contentDescription = null,
+        tint = PiAccent,
+        modifier = Modifier.padding(start = PiSpace.x2).size(PiGeometry.Icon),
       )
-    }
-    val dot = when {
-      waiting -> PiError
-      working -> PiAccent
-      else -> null
-    }
-    if (dot != null) {
-      Box(Modifier.size(PiGeometry.Dot).background(dot, CircleShape))
     }
   }
 }

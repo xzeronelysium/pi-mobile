@@ -1,5 +1,13 @@
 package dev.pi.mobile.chat
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -25,13 +33,16 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -40,31 +51,41 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.pi.mobile.PiIcons
 import dev.pi.mobile.PiLogo
+import dev.pi.mobile.R
 import dev.pi.mobile.theme.PiAccent
 import dev.pi.mobile.theme.PiBackground
+import dev.pi.mobile.theme.PiCard
 import dev.pi.mobile.theme.PiForeground
+import dev.pi.mobile.theme.PiGlass
+import dev.pi.mobile.theme.PiGlassBorder
+import dev.pi.mobile.theme.PiGlassButton
 import dev.pi.mobile.theme.PiGeometry
+import dev.pi.mobile.theme.PiIconButton
+import dev.pi.mobile.theme.PiIconTile
+import dev.pi.mobile.theme.PiInsetDivider
 import dev.pi.mobile.theme.PiLabel
+import dev.pi.mobile.theme.PiLiveRule
+import dev.pi.mobile.theme.PiMotion
 import dev.pi.mobile.theme.PiMuted
 import dev.pi.mobile.theme.PiRule
 import dev.pi.mobile.theme.PiScrim
 import dev.pi.mobile.theme.PiSecondary
 import dev.pi.mobile.theme.PiSheetHandle
+import dev.pi.mobile.theme.PiSheetShape
 import dev.pi.mobile.theme.PiSpace
 import dev.pi.mobile.theme.PiType
 import dev.pi.mobile.theme.piPressable
-import androidx.compose.ui.res.stringResource
-import dev.pi.mobile.R
+import kotlinx.coroutines.flow.first
 
 // ---------------------------------------------------------------------------
 // The chat surface's shared chrome
 // ---------------------------------------------------------------------------
 
 /**
- * The chat header: the conversation's identity, and the surface's own glyphs opposite it.
+ * A glass navigation bar: one circular back control, the conversation centred, one circular action.
  *
- * An avatar is optional: a bot chat puts its initials beside the name. The bottom bar owns
- * navigation, so the header is identity only — it never draws a way out.
+ * The bar is translucent and the transcript scrolls beneath it, which is what makes it read as a
+ * layer rather than a block. There is no word beside the back control; the chevron is the way out.
  */
 @Composable
 internal fun ChatHeader(
@@ -72,50 +93,78 @@ internal fun ChatHeader(
   modifier: Modifier = Modifier,
   subtitle: String? = null,
   subtitleColor: Color = PiSecondary,
-  avatar: (@Composable () -> Unit)? = null,
+  onBack: (() -> Unit)? = null,
+  backLabel: String? = null,
+  actionLabel: String? = null,
+  actionGlyph: Int? = null,
+  onAction: (() -> Unit)? = null,
+  /** A blue progress line under the bar while a turn runs. */
+  live: Boolean = false,
 ) {
-  Row(
-    modifier
-      .fillMaxWidth()
-      .heightIn(min = PiSpace.Header)
-      .padding(
-        top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + PiSpace.x1,
-        start = PiSpace.Screen,
-        end = PiSpace.Screen,
-        bottom = PiSpace.x1,
-      ),
-    verticalAlignment = Alignment.CenterVertically,
-  ) {
-    if (avatar != null) {
-      avatar()
-      // One title column: the leading avatar plus this gap always lands on HeaderTitleInset.
-      Spacer(Modifier.width(PiSpace.HeaderTitleInset - PiSpace.Screen - PiGeometry.Avatar))
-    }
-    Column(Modifier.weight(1f)) {
-      Text(
-        title,
-        style = PiType.Header,
-        color = PiForeground,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-      )
-      if (!subtitle.isNullOrBlank()) {
+  Column(modifier.fillMaxWidth().background(PiGlass)) {
+    Box(
+      Modifier
+        .fillMaxWidth()
+        .heightIn(min = PiSpace.Header)
+        .padding(
+          top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding(),
+          start = PiSpace.x2,
+          end = PiSpace.x2,
+        ),
+    ) {
+      if (onBack != null) {
+        PiGlassButton(
+          onClick = onBack,
+          contentDescription = backLabel ?: stringResource(R.string.back),
+          glyph = painterResource(PiIcons.back),
+          modifier = Modifier.align(Alignment.CenterStart),
+        )
+      }
+      Column(
+        Modifier
+          .align(Alignment.Center)
+          .padding(horizontal = PiSpace.x16),
+        horizontalAlignment = Alignment.CenterHorizontally,
+      ) {
         Text(
-          subtitle,
-          style = PiType.Meta,
-          color = subtitleColor,
+          title,
+          style = PiType.Header,
+          color = PiForeground,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
         )
+        if (!subtitle.isNullOrBlank()) {
+          Text(
+            subtitle,
+            style = PiType.Meta,
+            color = subtitleColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
+      }
+      if (onAction != null && actionGlyph != null) {
+        PiGlassButton(
+          onClick = onAction,
+          contentDescription = actionLabel.orEmpty(),
+          glyph = painterResource(actionGlyph),
+          modifier = Modifier.align(Alignment.CenterEnd),
+        )
       }
     }
+    GlassHairline()
+    if (live) PiLiveRule(live = true)
   }
 }
 
+/** The hairline a glass edge catches: lighter than a page separator, and never a slab. */
+@Composable
+internal fun GlassHairline(modifier: Modifier = Modifier) {
+  Box(modifier.fillMaxWidth().height(PiSpace.Hairline).background(PiGlassBorder))
+}
+
 /**
- * The mark as a masthead: one quiet Pi glyph at the size the screen asks for, with an optional
- * status dot at its corner. No wordmark, no count, no sentence — the dot is the whole state of the
- * team, and the bottom bar already says where you are.
+ * The mark as a masthead: one quiet Pi glyph, with an optional status dot at its corner.
  */
 @Composable
 internal fun PiMark(size: Dp, modifier: Modifier = Modifier, status: Color? = null) {
@@ -133,16 +182,16 @@ internal fun PiMark(size: Dp, modifier: Modifier = Modifier, status: Color? = nu
 }
 
 /**
- * A state, not a badge: one square of accent or seal red and an uppercase mono label. It reads as a
- * status LED, which is the terminal's own way of saying "this is live" without a coloured bubble.
+ * A state, not a badge: a coloured dot and a small semibold label, the way a list row shows
+ * whether something is live.
  */
 @Composable
 internal fun StatusTag(label: String, color: Color, modifier: Modifier = Modifier) {
   Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-    Box(Modifier.size(PiGeometry.DotSm).background(color))
+    Box(Modifier.size(PiGeometry.DotSm).background(color, CircleShape))
     Spacer(Modifier.width(PiSpace.x1))
     Text(
-      label,
+      label.uppercase(),
       style = PiType.Label,
       color = color,
       maxLines = 1,
@@ -152,8 +201,8 @@ internal fun StatusTag(label: String, color: Color, modifier: Modifier = Modifie
 }
 
 /**
- * Two targets: the team and the one door to everything the surface is not showing. There is no
- * Chat tab — a conversation is what a teammate opens, not a second place to stand.
+ * The bottom tab bar: two places, a tinted glyph over a small label, and the one accent for the
+ * place you are.
  */
 @Composable
 internal fun PiBottomNav(
@@ -162,12 +211,12 @@ internal fun PiBottomNav(
   onMore: () -> Unit,
 ) {
   Column(Modifier.navigationBarsPadding()) {
-    PiRule()
+    GlassHairline()
     Row(
       Modifier
         .fillMaxWidth()
         .height(PiSpace.Nav)
-        .background(PiBackground),
+        .background(PiGlass),
       verticalAlignment = Alignment.CenterVertically,
     ) {
       NavTab(stringResource(R.string.tab_team), PiIcons.team, teamSelected, onTeam, Modifier.weight(1f))
@@ -178,7 +227,7 @@ internal fun PiBottomNav(
 
 @Composable
 private fun NavTab(label: String, icon: Int, selected: Boolean, onClick: () -> Unit, modifier: Modifier) {
-  val tint = if (selected) PiAccent else PiSecondary
+  val tint = if (selected) PiAccent else PiMuted
   val currentTab = stringResource(R.string.current_tab)
   val otherTab = stringResource(R.string.other_tab)
   Column(
@@ -189,36 +238,22 @@ private fun NavTab(label: String, icon: Int, selected: Boolean, onClick: () -> U
         stateDescription = if (selected) currentTab else otherTab
       }
       .piPressable(onClick = onClick, role = Role.Tab),
+    horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.Center,
   ) {
-    // One 2 dp accent line marks the current place; the other two tabs keep a clean edge.
-    Box(
-      Modifier
-        .fillMaxWidth()
-        .height(PiGeometry.Rule)
-        .background(if (selected) PiAccent else Color.Transparent),
+    Icon(
+      painter = painterResource(icon),
+      contentDescription = label,
+      tint = tint,
+      modifier = Modifier.size(PiGeometry.IconLg),
     )
-    Column(
-      Modifier.weight(1f).fillMaxWidth(),
-      horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = Arrangement.Center,
-    ) {
-      Icon(
-        painter = painterResource(icon),
-        contentDescription = label,
-        tint = tint,
-        modifier = Modifier.size(PiGeometry.IconLg),
-      )
-      Text(label, style = PiType.Nano, color = tint, maxLines = 1, softWrap = false)
-    }
+    Text(label, style = PiType.Nano, color = tint, maxLines = 1, softWrap = false)
   }
 }
 
 /**
- * The one footnote both MORE sheets carry.
- *
- * Home and chat used to build this string differently, so one wrapped to two lines and the other
- * stayed on one — the same text role looked like two different sizes. One builder fixes the content
- * order (headline · detail · state · workspace · version) and one renderer fixes the geometry.
+ * The one footnote both sheets carry: a quiet line of state, one builder and one renderer so the
+ * team's sheet and a chat's sheet cannot end at different heights.
  */
 internal fun piFootnote(
   headline: String,
@@ -230,30 +265,19 @@ internal fun piFootnote(
   .filter { it.isNotBlank() }
   .joinToString(" · ")
 
-/**
- * The footnote is a fixed two-line slot, not a line that grows with its text.
- *
- * Home's four fields fit on one line and chat's model/effort/usage need two. Without [minLines] the
- * same style and padding still produced two different heights. Reserving the two lines makes both
- * MORE sheets end at exactly the same place; [maxLines] caps anything longer with an ellipsis so
- * the height can never grow back.
- */
 @Composable
 internal fun PiFootnoteLine(text: String, modifier: Modifier = Modifier) {
   Text(
     text,
     style = PiType.Meta,
     color = PiMuted,
-    minLines = 2,
-    maxLines = 2,
-    overflow = TextOverflow.Ellipsis,
-    modifier = modifier.padding(horizontal = PiSpace.Screen, vertical = PiSpace.x2),
+    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+    modifier = modifier.fillMaxWidth().padding(horizontal = PiSpace.x4, vertical = PiSpace.x2),
   )
 }
 
 /**
- * The restore rows both MORE sheets show. One shape, one label, one tap: keeping this here stops the
- * home and chat sheets from drifting into two different wordings for the same action.
+ * The restore rows both sheets show. One shape, one label, one tap.
  */
 @Composable
 internal fun hiddenBotActions(
@@ -271,11 +295,9 @@ internal fun hiddenBotActions(
 }
 
 /**
- * The one sheet behind MORE: every feature that is not on the surface right now, in big rows.
- *
- * It is deliberately contextual — the team home offers its own commands, a chat offers that bot's —
- * so a person never sees a control that cannot apply. A tap on the dim closes it; nothing is lost,
- * everything is one tap away. The footnote carries the state that used to clutter the composer.
+ * The one sheet behind MORE: the sheet rises from the bottom edge, groups its routes in a card,
+ * and keeps a Cancel row apart from them, as the platform does. The sheet owns its own exit; only
+ * when the slide has finished does it report [onDismiss].
  */
 @Composable
 internal fun PiMoreSheet(
@@ -283,44 +305,88 @@ internal fun PiMoreSheet(
   actions: List<ChatAction>,
   footnote: String,
   onDismiss: () -> Unit,
-  /** Archived bots, each with a one-tap restore. Empty when nothing is hidden, so the sheet stays clean. */
+  /** Archived bots, each with a one-tap restore. Empty when nothing is hidden. */
   hiddenActions: List<ChatAction> = emptyList(),
 ) {
-  Box(Modifier.fillMaxSize()) {
-    Box(
-      Modifier
-        .fillMaxSize()
-        .background(PiScrim)
-        .clickable(onClick = onDismiss),
-    )
-    Column(
-      Modifier
-        .align(Alignment.BottomCenter)
-        .fillMaxWidth()
-        .widthIn(max = PiSpace.ContentMax)
-        .background(PiBackground)
-        .navigationBarsPadding()
-        .verticalScroll(rememberScrollState())
-        .padding(top = PiSpace.x2, bottom = PiSpace.x4),
-    ) {
-      PiSheetHandle()
-      Spacer(Modifier.height(PiSpace.x2))
-      PiLabel(title, color = PiSecondary, modifier = Modifier.padding(start = PiSpace.Screen))
-      for (action in actions) {
-        ChatActionRow(action, horizontalPadding = PiSpace.Screen)
-      }
-      if (hiddenActions.isNotEmpty()) {
-        PiLabel(
-          stringResource(R.string.hidden_label),
-          color = PiMuted,
-          modifier = Modifier.padding(start = PiSpace.Screen, top = PiSpace.x2, bottom = PiSpace.x1),
-        )
-        for (action in hiddenActions) {
-          ChatActionRow(action, horizontalPadding = PiSpace.Screen)
+  val motion = PiMotion.rememberEnabled()
+  val visibility = remember { MutableTransitionState(true) }
+  val close = { visibility.targetState = false }
+  // The innermost Back handler wins, so Back closes this sheet before anything behind it.
+  BackHandler { close() }
+  LaunchedEffect(visibility) {
+    snapshotFlow { visibility.isIdle && !visibility.currentState }.first { it }
+    onDismiss()
+  }
+  AnimatedVisibility(
+    visibleState = visibility,
+    enter = EnterTransition.None,
+    exit = ExitTransition.None,
+    modifier = Modifier.fillMaxSize(),
+  ) {
+    Box(Modifier.fillMaxSize()) {
+      Box(
+        Modifier
+          .fillMaxSize()
+          .background(PiScrim)
+          .animateEnterExit(
+            enter = fadeIn(if (motion) tween(PiMotion.LayerMillis) else tween(0)),
+            exit = fadeOut(if (motion) tween(PiMotion.LayerMillis) else tween(0)),
+          )
+          .clickable { close() },
+      )
+      Column(
+        Modifier
+          .align(Alignment.BottomCenter)
+          .fillMaxWidth()
+          .widthIn(max = PiSpace.ContentMax)
+          .background(PiGlass, PiSheetShape)
+          .animateEnterExit(enter = PiMotion.enter(motion), exit = PiMotion.exit(motion))
+          .navigationBarsPadding()
+          .verticalScroll(rememberScrollState())
+          .padding(top = PiSpace.x2, bottom = PiSpace.x2),
+      ) {
+        PiSheetHandle()
+        if (title.isNotBlank()) {
+          PiLabel(
+            title,
+            color = PiSecondary,
+            modifier = Modifier.padding(start = PiSpace.x4, top = PiSpace.x4, bottom = PiSpace.x2),
+          )
         }
-      }
-      if (footnote.isNotBlank()) {
-        PiFootnoteLine(footnote)
+        PiCard(Modifier.padding(horizontal = PiSpace.x2)) {
+          actions.forEachIndexed { index, action ->
+            if (index > 0) PiInsetDivider()
+            ChatActionRow(action, horizontalPadding = PiSpace.x4)
+          }
+          if (hiddenActions.isNotEmpty()) {
+            PiInsetDivider()
+            PiLabel(
+              stringResource(R.string.hidden_label),
+              color = PiSecondary,
+              modifier = Modifier.padding(start = PiSpace.x4, top = PiSpace.x3, bottom = PiSpace.x1),
+            )
+            hiddenActions.forEachIndexed { index, action ->
+              if (index > 0) PiInsetDivider()
+              ChatActionRow(action, horizontalPadding = PiSpace.x4)
+            }
+          }
+        }
+        Spacer(Modifier.height(PiSpace.x2))
+        PiCard(Modifier.padding(horizontal = PiSpace.x2)) {
+          Box(
+            Modifier
+              .fillMaxWidth()
+              .heightIn(min = PiSpace.Row)
+              .piPressable(onClick = close),
+            contentAlignment = Alignment.Center,
+          ) {
+            Text(stringResource(R.string.cancel), style = PiType.Ui, color = PiAccent)
+          }
+        }
+        if (footnote.isNotBlank()) {
+          Spacer(Modifier.height(PiSpace.x1))
+          PiFootnoteLine(footnote)
+        }
       }
     }
   }
@@ -335,10 +401,7 @@ internal class ChatAction(
 )
 
 /**
- * One action row: glyph, title, one line of detail, and the chevron into the route.
- *
- * [horizontalPadding] is the caller's own inset: an empty state already pads its column, while a
- * list row stands on the screen's edge and must pad itself to meet the rows around it.
+ * One action row: a tinted glyph tile, the title, one line of detail, and a chevron.
  */
 @Composable
 internal fun ChatActionRow(action: ChatAction, horizontalPadding: Dp = 0.dp) {
@@ -350,12 +413,7 @@ internal fun ChatActionRow(action: ChatAction, horizontalPadding: Dp = 0.dp) {
       .padding(horizontal = horizontalPadding, vertical = PiSpace.x2),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    Icon(
-      painter = painterResource(action.icon),
-      contentDescription = null,
-      tint = PiAccent,
-      modifier = Modifier.size(PiGeometry.Icon),
-    )
+    PiIconTile(painterResource(action.icon), PiAccent)
     Spacer(Modifier.width(PiSpace.x3))
     Column(Modifier.weight(1f)) {
       Text(action.title, style = PiType.Ui, color = PiForeground)
@@ -365,9 +423,7 @@ internal fun ChatActionRow(action: ChatAction, horizontalPadding: Dp = 0.dp) {
       painter = painterResource(PiIcons.chevron),
       contentDescription = null,
       tint = PiMuted,
-      // The base glyph points up; +90° makes it point into the route, matching the index rows.
       modifier = Modifier.size(PiGeometry.IconSm).rotate(90f),
     )
   }
-  PiRule()
 }

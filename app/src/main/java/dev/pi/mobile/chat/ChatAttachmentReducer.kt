@@ -18,7 +18,4 @@ object ChatAttachmentReducer {
 
   fun remove(current: List<PendingAttachment>, id: String): List<PendingAttachment> =
     current.filterNot { it.id == id }
-
-  fun canSend(text: String, attachments: List<PendingAttachment>): Boolean =
-    text.trim().isNotEmpty() || attachments.isNotEmpty()
 }

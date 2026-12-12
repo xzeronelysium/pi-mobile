@@ -37,7 +37,7 @@ data class BotDialogState(val draft: BotDraft? = null) {
  * keeps the one already on its record — so the roster and the composer never disagree.
  */
 object BotDialogReducer {
-  /** Create mode: empty fields, and the app's own default level — full access, as before the gate. */
+  /** Create mode: empty fields, at the ladder's default — reads and edits free, the shell asks. */
   fun create(): BotDialogState = BotDialogState(BotDraft())
 
   /** Edit mode: the record's own values, with the id that makes the save an update. */

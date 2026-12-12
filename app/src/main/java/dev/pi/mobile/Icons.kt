@@ -8,11 +8,15 @@ package dev.pi.mobile
  * and rendered in accent gold on the launcher.
  */
 internal object PiIcons {
-  val logo = R.drawable.pi_bot_mark
+  val logo = R.drawable.pi_mark_editorial
   val history = R.drawable.history_icon
   val chevron = R.drawable.chevron_up
   val send = R.drawable.send_arrow_circle
+  /** The arrow alone, for the filled send circle. */
+  val sendArrow = R.drawable.send_arrow
   val stop = R.drawable.stop_circle
+  /** The square alone, for the filled stop circle. */
+  val stopSquare = R.drawable.stop_square
   val plus = R.drawable.plus_icon
   val settings = R.drawable.settings_icon
   val close = R.drawable.close_icon

@@ -78,7 +78,4 @@ object ComposerCommandDispatcher {
     if (invocation.explicitSkill || bare == "/${invocation.token}") return ComposerDispatch.Unknown(invocation.token)
     return ComposerDispatch.Plain
   }
-
-  /** What the user is told when a slash command names nothing. */
-  fun rejectionNotice(token: String): String = "/$token is not a known command"
 }

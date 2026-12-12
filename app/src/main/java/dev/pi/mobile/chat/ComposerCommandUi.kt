@@ -327,7 +327,7 @@ private fun SheetSection(
 @Composable
 private fun SectionTitle(text: String) {
   Box(Modifier.fillMaxWidth().padding(top = PiSpace.x1, bottom = PiSpace.x1)) {
-    Text(text, color = PiForeground, style = PiType.Body)
+    Text(text, color = PiForeground, style = PiType.Header)
   }
   PiRule()
 }
@@ -348,10 +348,10 @@ private fun SectionNote(text: String, error: Boolean = false) {
 
 /** The transcript's skill badge line: the invocation, never the expansion. */
 @Composable
-internal fun SkillBadgeLine(invocation: String) {
+internal fun SkillBadgeLine(invocation: String, color: androidx.compose.ui.graphics.Color = PiSecondary) {
   Text(
     stringResource(R.string.skill_badge, invocation),
-    color = PiSecondary,
+    color = color,
     style = PiType.Micro,
     fontWeight = FontWeight.Normal,
     maxLines = 1,

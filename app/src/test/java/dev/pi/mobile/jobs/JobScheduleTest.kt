@@ -121,13 +121,4 @@ class JobScheduleTest {
     assertEquals("17 Mar 10:00", JobSchedule.nextLabel(at(2026, 3, 17, 10, 0), created, zone))
     assertEquals("no next run", JobSchedule.nextLabel(null, created, zone))
   }
-
-  @Test
-  fun aDurationIsWholeUnitsOnlyWhenTheyAreExact() {
-    assertEquals("12s", JobSchedule.duration(12_000L))
-    assertEquals("", JobSchedule.duration(0L))
-    assertEquals("4m", JobSchedule.duration(4 * 60_000L))
-    assertEquals("1h", JobSchedule.duration(60 * 60_000L))
-    assertEquals("1h 30m", JobSchedule.duration(90 * 60_000L))
-  }
 }

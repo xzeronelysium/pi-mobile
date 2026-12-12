@@ -26,10 +26,9 @@ sealed class DurableEvent {
   /** Answer to an explicit `history` request. */
   data class History(val rows: List<ChatEntry>, val complete: Boolean = true) : DurableEvent()
 
-  /** Full conversation view pushed by the host. */
   /**
-   * The conversation changed (a durable commit landed). [changed] is how many engine events the
-   * batch carried and [rows] are the transcript rows that changed in it, already projected by
+   * The conversation changed (a durable commit landed) and [rows] are the transcript rows that
+   * changed in it, already projected by
    * `runtime/src/transcript.mjs` and upserted by id; [removed] names the transient streaming rows
    * the frame retires, and [full] marks a snapshot frame whose [rows] are the whole projection
    * rather than a delta. The caller merges these instead of re-requesting the whole transcript.

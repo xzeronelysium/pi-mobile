@@ -63,8 +63,6 @@ object DurableRuntimeScripts {
     return guard("window.PiNative.refresh($query)")
   }
 
-  fun setKey(config: JSONObject): String = guard("window.PiNative.setKey($config)")
-
   /** Runs the provider's own sign-in flow; `type` is `api_key` or `oauth`. */
   fun login(config: JSONObject): String = guard("window.PiNative.login($config)")
 
@@ -211,6 +209,9 @@ object DurableRuntimeScripts {
 
   /** The hidden roster: archived bots the person can bring back with one tap. */
   fun hiddenBots(): String = guard("window.PiNative.hiddenBots()")
+
+  /** Archive one bot: off the roster, with its record, conversation and folder kept. */
+  fun archiveBot(id: String): String = guard("window.PiNative.archiveBot(${JSONObject().put("id", id)})")
 
   /** Un-archive one bot. The same record, conversation and folder come back. */
   fun restoreBot(id: String): String = guard("window.PiNative.restoreBot(${JSONObject().put("id", id)})")

@@ -55,12 +55,10 @@ class SettingsUiReducerTest {
   @Test fun dismissingASheetClearsTheTransientSheetState() {
     var state = SettingsUiReducer.openSheet(SettingsUiState(), PickerSheet.Connect)
     state = SettingsUiReducer.setConnectQuery(state, "open")
-    state = SettingsUiReducer.setApiKeyDraft(state, "sk-secret")
     val dismissed = SettingsUiReducer.dismissSheet(state)
     assertNull(dismissed.sheet)
+    // A search never survives the sheet it was typed into.
     assertEquals("", dismissed.connectQuery)
-    // A typed key never survives the sheet it was typed into.
-    assertEquals("", dismissed.apiKeyDraft)
   }
 
   // ------------------------------------------------------------------ model + effort selection
@@ -112,8 +110,8 @@ class SettingsUiReducerTest {
     assertEquals(groups, SettingsUiReducer.modelGroups(groups, "  "))
   }
 
-  @Test fun everyExitFromConnectInvalidatesTheLoginAndClearsItsDraft() {
-    val running = SettingsUiReducer.setApiKeyDraft(started(), "secret")
+  @Test fun everyExitFromConnectInvalidatesTheLogin() {
+    val running = started()
     val exits = listOf(
       SettingsUiReducer.dismissSheet(running),
       SettingsUiReducer.openSheet(running, PickerSheet.Index),
@@ -121,7 +119,6 @@ class SettingsUiReducerTest {
     )
     for (exit in exits) {
       assertNull(exit.signIn)
-      assertEquals("", exit.apiKeyDraft)
       assertTrue(exit.loginGeneration > running.loginGeneration)
       assertTrue(SettingsUiReducer.shouldCancelLogin(running, exit))
     }

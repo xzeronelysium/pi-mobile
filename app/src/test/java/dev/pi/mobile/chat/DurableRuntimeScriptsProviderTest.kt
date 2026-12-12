@@ -39,7 +39,6 @@ class DurableRuntimeScriptsProviderTest {
     assertTrue(DurableRuntimeScripts.logout("anthropic").startsWith("window.PiNative.logout({\"provider\":\"anthropic\"})"))
     assertTrue(DurableRuntimeScripts.cancelLogin().startsWith("window.PiNative.cancelLogin()"))
     assertTrue(DurableRuntimeScripts.authState().startsWith("window.PiNative.authState()"))
-    assertTrue(DurableRuntimeScripts.setKey(JSONObject().put("provider", "openai").put("apiKey", "sk-1")).contains("\"apiKey\":\"sk-1\""))
   }
 
 

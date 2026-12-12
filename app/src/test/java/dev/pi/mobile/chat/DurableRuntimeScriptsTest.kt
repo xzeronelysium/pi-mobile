@@ -42,4 +42,18 @@ class DurableRuntimeScriptsTest {
     // close is fire-and-forget; it needs no error guard.
     assertEquals("window.PiNative.close()", DurableRuntimeScripts.close())
   }
+
+  @Test fun theRosterCallsTargetTheRuntimeAndEscapeTheId() {
+    assertTrue(DurableRuntimeScripts.bots().startsWith("window.PiNative.bots()"))
+    assertTrue(DurableRuntimeScripts.hiddenBots().startsWith("window.PiNative.hiddenBots()"))
+    assertTrue(DurableRuntimeScripts.openBot("bot_1").contains("\"id\":\"bot_1\""))
+    assertTrue(DurableRuntimeScripts.restoreBot("bot_1").contains("\"id\":\"bot_1\""))
+    // Archiving is the same shape as restoring: one id, and the runtime keeps the rest.
+    val archive = DurableRuntimeScripts.archiveBot("bot_1")
+    assertTrue(archive.startsWith("window.PiNative.archiveBot("))
+    assertTrue(archive.contains("\"id\":\"bot_1\""))
+    val hostile = "bot_1\") ; AndroidNative.postMessage('pwned') //"
+    assertTrue(DurableRuntimeScripts.archiveBot(hostile).contains("\\\""))
+    assertFalse(DurableRuntimeScripts.archiveBot(hostile).contains("); AndroidNative.postMessage('pwned') //"))
+  }
 }

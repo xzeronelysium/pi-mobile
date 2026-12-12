@@ -1,6 +1,11 @@
 package dev.pi.mobile.chat
 
-import android.provider.Settings
+import androidx.compose.animation.core.InfiniteTransition
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,12 +25,15 @@ import androidx.compose.foundation.layout.imeAnimationSource
 import androidx.compose.foundation.layout.imeAnimationTarget
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,34 +46,44 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.pi.mobile.FoldChevron
 import dev.pi.mobile.PiIcons
+import dev.pi.mobile.R
 import dev.pi.mobile.theme.PiAccent
+import dev.pi.mobile.theme.PiBubbleIncoming
+import dev.pi.mobile.theme.PiCodeSurface
+import dev.pi.mobile.theme.PiDialogShape
 import dev.pi.mobile.theme.PiError
 import dev.pi.mobile.theme.PiForeground
 import dev.pi.mobile.theme.PiGeometry
-import dev.pi.mobile.theme.PiHairline
+import dev.pi.mobile.theme.PiGlassButton
 import dev.pi.mobile.theme.PiIconButton
 import dev.pi.mobile.theme.PiLabel
+import dev.pi.mobile.theme.PiMotion
 import dev.pi.mobile.theme.PiMuted
-import dev.pi.mobile.theme.PiRule
+import dev.pi.mobile.theme.PiOnAccent
+import dev.pi.mobile.theme.PiOnAccentSecondary
 import dev.pi.mobile.theme.PiSecondary
 import dev.pi.mobile.theme.PiSpace
-import dev.pi.mobile.theme.PiSurface
 import dev.pi.mobile.theme.PiType
+import dev.pi.mobile.theme.PiTypingDot
+import dev.pi.mobile.theme.piPressable
+import dev.pi.mobile.theme.rememberPiBubbleShape
 import kotlinx.coroutines.flow.distinctUntilChanged
-import androidx.compose.ui.res.stringResource
-import dev.pi.mobile.R
 
 /**
- * The transcript canvas: consecutive agent work folds into one dim line that opens on tap, the
- * prose stays open, and a user turn renders as a prompt line with real file cards instead of the
- * raw machine-facing `<file …>` blocks.
+ * The transcript canvas: an iMessage-style conversation. A person's turn is a blue bubble on the
+ * right; the bot answers in the system grey on the left; consecutive turns from one speaker group
+ * into a run, and only the run's last bubble carries a tail. Agent work folds into one quiet row,
+ * and a typing bubble holds the place of a reply that has not produced its first token yet.
  *
  * Every decision here comes from a pure reducer — [TranscriptGrouping] for the fold, [ToolSummary]
  * for a row's one-line form, [UserMessagePresenter] for the user bubble, [TranscriptFoldReducer] for
@@ -93,6 +111,10 @@ internal fun Transcript(
   skills: List<CommandRow> = emptyList(),
   /** The measured height of the composer/chrome overlay the list's bottom reserve tracks. */
   bottomOverlayHeightPx: Int = 0,
+  /** The measured height of the navigation bar the list scrolls beneath. */
+  topOverlayHeightPx: Int = 0,
+  /** True once the person has sent and the first token of a reply has not arrived yet. */
+  typing: Boolean = false,
 ) {
   val rows = remember(entries) { TranscriptGrouping.group(entries) }
   val listState = rememberLazyListState()
@@ -108,13 +130,14 @@ internal fun Transcript(
   val listBottomPadDp = with(density) {
     ComposerSendMotionPolicy.lazyListBottomPaddingPx(bottomOverlayHeightPx).toDp()
   }
+  val listTopPadDp = with(density) { topOverlayHeightPx.toDp() }
   val imeVisible = WindowInsets.isImeVisible
   val imeSourceBottomPx = WindowInsets.imeAnimationSource.getBottom(density)
   val imeTargetBottomPx = WindowInsets.imeAnimationTarget.getBottom(density)
   val imeAnimating = ComposerSendMotionPolicy.isImeAnimating(imeSourceBottomPx, imeTargetBottomPx)
   // Reduced motion: a zero system animation scale means every follow is an instant jump, never a
-  // glide. Captured here because the setting cannot change from inside the app on this device.
-  val animationsEnabled = systemAnimationsEnabled()
+  // glide.
+  val animationsEnabled = PiMotion.rememberEnabled()
   LaunchedEffect(listState) {
     snapshotFlow {
       val info = listState.layoutInfo
@@ -216,33 +239,57 @@ internal fun Transcript(
     contentPadding = PaddingValues(
       start = PiSpace.Screen,
       end = PiSpace.Screen,
-      top = PiSpace.x2,
+      top = listTopPadDp + PiSpace.x3,
       bottom = if (listBottomPadDp > 0.dp) listBottomPadDp else BOTTOM_PAD_FALLBACK,
     ),
-    verticalArrangement = Arrangement.spacedBy(PiSpace.x6),
   ) {
-    items(rows, key = { it.key }) { row ->
-      when (row) {
-        is TranscriptRow.Message -> TranscriptEntry(
-          entry = row.entry,
-          onToggleTool = onToggleTool,
-          onOpenAttachment = onOpenAttachment,
-          skills = skills,
-        )
-        is TranscriptRow.Work -> WorkGroup(
-          entries = row.entries,
-          expanded = fold.isWorkExpanded(row.key),
-          onToggle = { onToggleWork(row.key) },
-          onToggleTool = onToggleTool,
-        )
+    itemsIndexed(rows, key = { _, row -> row.key }) { index, row ->
+      // A run of turns from one speaker is one visual group: tight gaps inside it, air between
+      // groups, and a bubble tail only on the group's last bubble.
+      val sameAbove = sameSpeaker(rows.getOrNull(index - 1), row)
+      val sameBelow = sameSpeaker(rows.getOrNull(index + 1), row)
+      val gap = when {
+        index == 0 -> 0.dp
+        sameAbove -> PiSpace.x1
+        else -> PiSpace.x3
       }
+      Box(Modifier.padding(top = gap)) {
+        when (row) {
+          is TranscriptRow.Message -> TranscriptEntry(
+            entry = row.entry,
+            onToggleTool = onToggleTool,
+            onOpenAttachment = onOpenAttachment,
+            skills = skills,
+            tail = !sameBelow,
+          )
+          is TranscriptRow.Work -> WorkGroup(
+            entries = row.entries,
+            expanded = fold.isWorkExpanded(row.key),
+            onToggle = { onToggleWork(row.key) },
+            onToggleTool = onToggleTool,
+          )
+        }
+      }
+    }
+    if (typing) {
+      item(key = "typing") { TypingBubble(Modifier.padding(top = PiSpace.x1)) }
     }
   }
 }
 
+/** Two adjacent rows are one speaker's run when both are the same kind of open message. */
+private fun sameSpeaker(a: TranscriptRow?, b: TranscriptRow): Boolean {
+  if (a !is TranscriptRow.Message || b !is TranscriptRow.Message) return false
+  return when {
+    a.entry is ChatEntry.User && b.entry is ChatEntry.User -> true
+    a.entry is ChatEntry.Assistant && b.entry is ChatEntry.Assistant -> true
+    else -> false
+  }
+}
+
 /**
- * One message row. A user turn renders its parsed projection (skill badge, file cards, body) while
- * the raw text stays the source of truth for reconciliation and for the model.
+ * One message row: the person's turn is a blue bubble on the right; the bot's answer is the grey
+ * bubble on the left; machine work is a quiet row that opens on tap.
  */
 @Composable
 internal fun TranscriptEntry(
@@ -250,30 +297,81 @@ internal fun TranscriptEntry(
   onToggleTool: (String) -> Unit,
   onOpenAttachment: (AttachedFileRef) -> Unit,
   skills: List<CommandRow> = emptyList(),
-  showRole: Boolean = true,
+  /** True for the last row of a speaker's run: its bubble carries the tail. */
+  tail: Boolean = false,
 ) = when (entry) {
-  is ChatEntry.User -> UserMessageBubble(entry, onOpenAttachment, skills, showRole)
-  is ChatEntry.Assistant -> Column(Modifier.fillMaxWidth()) {
-    if (entry.markdown.isNotBlank()) {
-      if (showRole) {
-        PiLabel(stringResource(R.string.role_pi), color = PiAccent)
-        Spacer(Modifier.height(PiSpace.x1))
-      }
-      MarkdownContent(entry.markdown)
-    }
-  }
+  is ChatEntry.User -> UserMessageBubble(entry, onOpenAttachment, skills, tail)
+  is ChatEntry.Assistant -> AssistantBubble(entry, tail)
   is ChatEntry.Thinking -> ThinkingBlock(entry.text)
   is ChatEntry.Tool -> ToolCard(entry, onToggle = { onToggleTool(entry.toolCallId) })
   is ChatEntry.SystemNotice -> Text(
     entry.text,
     style = PiType.Meta,
-    color = PiSecondary,
+    color = PiMuted,
+    textAlign = TextAlign.Center,
+    modifier = Modifier.fillMaxWidth().padding(vertical = PiSpace.x1),
   )
 }
 
+/** The bot's answer: the system's grey bubble, on the leading edge, tailed when it ends a run. */
+@Composable
+internal fun AssistantBubble(entry: ChatEntry.Assistant, tail: Boolean) {
+  if (entry.markdown.isBlank()) return
+  val shape = rememberPiBubbleShape(tail = tail, outgoing = false)
+  Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
+    Column(
+      Modifier
+        .widthIn(max = PiSpace.BubbleMax)
+        .clip(shape)
+        .background(PiBubbleIncoming)
+        .padding(horizontal = PiSpace.x3, vertical = PiSpace.x2),
+    ) {
+      MarkdownContent(entry.markdown)
+    }
+  }
+}
+
+/** Three dots in a grey bubble while the first token of a reply is still on its way. */
+@Composable
+internal fun TypingBubble(modifier: Modifier = Modifier) {
+  val motion = PiMotion.rememberEnabled()
+  val shape = rememberPiBubbleShape(tail = true, outgoing = false)
+  val transition = if (motion) rememberInfiniteTransition(label = "typing") else null
+  Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
+    Row(
+      Modifier
+        .clip(shape)
+        .background(PiBubbleIncoming)
+        .padding(horizontal = PiSpace.x3, vertical = PiSpace.x3),
+      horizontalArrangement = Arrangement.spacedBy(PiSpace.x1),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      PiTypingDot(typingAlpha(transition, 0))
+      PiTypingDot(typingAlpha(transition, 1))
+      PiTypingDot(typingAlpha(transition, 2))
+    }
+  }
+}
+
+/** One dot's pulse, offset per dot; a still dot when the system asks for reduced motion. */
+@Composable
+private fun typingAlpha(transition: InfiniteTransition?, index: Int): Float {
+  if (transition == null) return 1f
+  val alpha by transition.animateFloat(
+    initialValue = 0.25f,
+    targetValue = 1f,
+    animationSpec = infiniteRepeatable(
+      animation = tween(durationMillis = 600, delayMillis = index * 180),
+      repeatMode = RepeatMode.Reverse,
+    ),
+    label = "typing dot $index",
+  )
+  return alpha
+}
+
 /**
- * One folded run of thinking/tool rows. Collapsed, it is a single dim line; expanded, it is the full
- * machinery. This is what keeps the transcript readable on a phone.
+ * One folded run of thinking/tool rows. Collapsed, it is a single quiet row; expanded, it is the
+ * full machinery. This is what keeps the transcript readable on a phone.
  */
 @Composable
 internal fun WorkGroup(
@@ -291,27 +389,23 @@ internal fun WorkGroup(
       Modifier
         .fillMaxWidth()
         .heightIn(min = PiSpace.Touch)
-        .clickable(onClick = onToggle)
-        .padding(end = PiSpace.x1),
+        .piPressable(onClick = onToggle),
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      FoldChevron(expanded, PiAccent)
-      PiLabel(stringResource(R.string.activity), color = PiMuted)
-      Spacer(Modifier.width(PiSpace.x2))
+      FoldChevron(expanded, PiMuted)
       Text(
         label,
-        style = PiType.Meta,
-        color = if (failed) PiError else PiAccent,
+        style = PiType.UiSmall,
+        color = if (failed) PiError else if (running) PiAccent else PiSecondary,
       )
       if (failed) {
-        Text(stringResource(R.string.work_error), style = PiType.Meta, color = PiError)
+        Text(stringResource(R.string.work_error), style = PiType.UiSmall, color = PiError)
       } else if (running) {
-        Text(stringResource(R.string.work_running), style = PiType.Meta, color = PiAccent)
-      }
-      if (preview.isNotBlank()) {
+        Text(stringResource(R.string.work_running), style = PiType.UiSmall, color = PiAccent)
+      } else if (preview.isNotBlank()) {
         Text(
           " $preview",
-          style = PiType.Meta,
+          style = PiType.UiSmall,
           color = PiMuted,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
@@ -321,14 +415,13 @@ internal fun WorkGroup(
         Spacer(Modifier.weight(1f))
       }
     }
-    PiRule()
     if (expanded) {
       Column(
-        Modifier.fillMaxWidth().padding(start = PiSpace.x4, top = PiSpace.x2, bottom = PiSpace.x1),
+        Modifier.fillMaxWidth().padding(start = PiSpace.x4, top = PiSpace.x1, bottom = PiSpace.x2),
         verticalArrangement = Arrangement.spacedBy(PiSpace.x1),
       ) {
         entries.forEach { entry ->
-          TranscriptEntry(entry = entry, onToggleTool = onToggleTool, onOpenAttachment = {}, showRole = false)
+          TranscriptEntry(entry = entry, onToggleTool = onToggleTool, onOpenAttachment = {})
         }
       }
     }
@@ -336,68 +429,51 @@ internal fun WorkGroup(
 }
 
 /**
- * A user turn as a prompt line inside a translucent greyscale band, not a themed bubble. Skills and
- * files appear as a compact badge and real file cards. The raw prompt stays in [ChatEntry.User.text]
- * and is what the model receives.
+ * A user turn: a blue bubble on the right, carrying the person's own words, the skill it invoked
+ * and a card per file. The raw prompt stays in [ChatEntry.User.text] and is what the model receives.
  */
 @Composable
 internal fun UserMessageBubble(
   entry: ChatEntry.User,
   onOpenAttachment: (AttachedFileRef) -> Unit,
   skills: List<CommandRow> = emptyList(),
-  showRole: Boolean = true,
+  tail: Boolean = false,
 ) {
   val presentation = remember(entry.text) { UserMessagePresenter.present(entry.text) }
-  // A turn that invoked a skill stored the `<skill>` block the host expanded into the prompt, and
-  // the presenter splits it out. Entries stored before the host expanded skills carry the raw
-  // invocation instead, so the badge falls back to matching that — the user's own words in both
-  // cases, never the expansion and never the raw slash command printed twice.
   val badge = remember(entry.text, skills) {
     if (presentation.skills.isEmpty()) ComposerSkillUiPolicy.skillBadge(entry.text, skills) else null
   }
-  Column(Modifier.fillMaxWidth()) {
-    if (showRole) PiLabel(stringResource(R.string.role_you), color = PiSecondary)
-    Spacer(Modifier.height(if (showRole) PiSpace.x1 else 0.dp))
-    Row(
+  val shape = rememberPiBubbleShape(tail = tail, outgoing = true)
+  Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+    Column(
       Modifier
-        .fillMaxWidth()
-        .height(IntrinsicSize.Min)
-        .background(PiSurface),
+        .widthIn(max = PiSpace.BubbleMax)
+        .clip(shape)
+        .background(PiAccent)
+        .padding(horizontal = PiSpace.x3, vertical = PiSpace.x2),
+      verticalArrangement = Arrangement.spacedBy(PiSpace.x1),
     ) {
-      Box(Modifier.width(PiSpace.RailWidth).fillMaxHeight().background(PiHairline))
-      Column(
-        Modifier
-          .weight(1f)
-          .padding(
-            start = PiSpace.x3,
-            end = PiSpace.x2,
-            top = PiSpace.x2,
-            bottom = PiSpace.x2,
-          ),
-        verticalArrangement = Arrangement.spacedBy(PiSpace.x1),
-      ) {
-        badge?.let { SkillBadgeLine(it.invocation) }
-        presentation.skills.forEach { skill ->
-          Text(
-            stringResource(R.string.skill_badge, skill.name),
-            style = PiType.Meta,
-            color = PiSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-        }
-        presentation.files.forEach { file ->
-          TranscriptFileCard(file, onOpen = { onOpenAttachment(file) })
-        }
-        val body = if (badge != null) badge.arguments else presentation.body
-        if (body.isNotBlank()) {
-          Text(
-            body,
-            style = PiType.Prose,
-            color = PiForeground,
-            modifier = Modifier.fillMaxWidth(),
-          )
-        }
+      badge?.let { SkillBadgeLine(it.invocation, color = PiOnAccentSecondary) }
+      presentation.skills.forEach { skill ->
+        Text(
+          stringResource(R.string.skill_badge, skill.name),
+          style = PiType.Meta,
+          color = PiOnAccentSecondary,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
+      presentation.files.forEach { file ->
+        TranscriptFileCard(file, onOpen = { onOpenAttachment(file) }, onAccent = true)
+      }
+      val body = if (badge != null) badge.arguments else presentation.body
+      if (body.isNotBlank()) {
+        Text(
+          body,
+          style = PiType.Prose,
+          color = PiOnAccent,
+          modifier = Modifier.fillMaxWidth(),
+        )
       }
     }
   }
@@ -408,19 +484,18 @@ internal fun UserMessageBubble(
  * disk) its size. A path-only reference says so rather than pretending the content was inlined.
  */
 @Composable
-internal fun TranscriptFileCard(file: AttachedFileRef, onOpen: () -> Unit) {
+internal fun TranscriptFileCard(file: AttachedFileRef, onOpen: () -> Unit, onAccent: Boolean = false) {
   Row(
     Modifier
       .fillMaxWidth()
       .heightIn(min = PiSpace.Touch)
-      .then(if (file.path != null) Modifier.clickable(onClick = onOpen) else Modifier)
-      .padding(vertical = PiSpace.x1),
+      .then(if (file.path != null) Modifier.clickable(onClick = onOpen) else Modifier),
     verticalAlignment = Alignment.CenterVertically,
   ) {
     Text(
       stringResource(R.string.file_card, file.name),
       style = PiType.BodySmall,
-      color = PiForeground,
+      color = if (onAccent) PiOnAccent else PiForeground,
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,
       modifier = Modifier.weight(1f),
@@ -428,7 +503,7 @@ internal fun TranscriptFileCard(file: AttachedFileRef, onOpen: () -> Unit) {
     Text(
       fileMetaLine(file, stringResource(R.string.path_only)),
       style = PiType.Meta,
-      color = PiSecondary,
+      color = if (onAccent) PiOnAccentSecondary else PiSecondary,
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,
       modifier = Modifier.padding(start = PiSpace.x2),
@@ -458,15 +533,14 @@ internal fun ToolCard(tool: ChatEntry.Tool, onToggle: () -> Unit) {
       Modifier
         .fillMaxWidth()
         .heightIn(min = PiSpace.Touch)
-        .clickable(onClick = onToggle)
-        .padding(end = PiSpace.x1),
+        .piPressable(onClick = onToggle),
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      FoldChevron(tool.expanded, PiAccent)
+      FoldChevron(tool.expanded, PiMuted)
       Text(
         summary,
         style = PiType.Meta,
-        color = PiAccent,
+        color = PiSecondary,
         maxLines = if (tool.expanded) Int.MAX_VALUE else 2,
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier.weight(1f),
@@ -498,7 +572,7 @@ internal fun ToolCard(tool: ChatEntry.Tool, onToggle: () -> Unit) {
   }
 }
 
-/** A staged attachment above the composer: its type, its name, and a tap to drop it. */
+/** A staged attachment above the composer: a small glass pill and a tap to drop it. */
 @Composable
 internal fun AttachmentChip(att: PendingAttachment, onRemove: () -> Unit) {
   val kindLabel = when (att.kind) {
@@ -506,14 +580,20 @@ internal fun AttachmentChip(att: PendingAttachment, onRemove: () -> Unit) {
     AttachmentKind.TEXT -> "txt"
     AttachmentKind.BINARY -> "bin"
   }
-  Row(verticalAlignment = Alignment.CenterVertically) {
+  Row(
+    Modifier
+      .heightIn(min = PiSpace.Touch)
+      .clip(PiDialogShape)
+      .background(PiCodeSurface),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
     Text(
       stringResource(R.string.attachment_chip, kindLabel, att.displayName),
       style = PiType.Meta,
       color = PiForeground,
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,
-      modifier = Modifier.widthIn(max = PiSpace.ChipMax),
+      modifier = Modifier.widthIn(max = PiSpace.ChipMax).padding(start = PiSpace.x3),
     )
     PiIconButton(
       onClick = onRemove,
@@ -526,29 +606,23 @@ internal fun AttachmentChip(att: PendingAttachment, onRemove: () -> Unit) {
   }
 }
 
-/** The composer's attach control: a plain `+` that opens the system file picker. */
+/** The composer's attach control: a circular glass plus. */
 @Composable
 internal fun AttachControl(enabled: Boolean, onAttach: () -> Unit) {
-  PiIconButton(
-    onClick = onAttach,
-    contentDescription = stringResource(R.string.attach_file),
-    glyph = painterResource(PiIcons.attach),
-    enabled = enabled,
-    tint = PiSecondary,
-    target = PiSpace.Touch,
-    glyphSize = PiGeometry.Icon,
-  )
-}
-
-/** The system animation scale; zero means the user asked for reduced motion. */
-@Composable
-private fun systemAnimationsEnabled(): Boolean {
-  val context = LocalContext.current
-  return remember(context) {
-    Settings.Global.getFloat(
-      context.contentResolver,
-      Settings.Global.ANIMATOR_DURATION_SCALE,
-      1f,
-    ) > 0f
+  Box(Modifier.size(PiSpace.Touch), contentAlignment = Alignment.Center) {
+    if (enabled) {
+      PiGlassButton(
+        onClick = onAttach,
+        contentDescription = stringResource(R.string.attach_file),
+        glyph = painterResource(PiIcons.plus),
+      )
+    } else {
+      Icon(
+        painterResource(PiIcons.plus),
+        contentDescription = stringResource(R.string.attach_file),
+        tint = PiMuted,
+        modifier = Modifier.size(PiGeometry.Icon),
+      )
+    }
   }
 }

@@ -133,9 +133,9 @@ recipe for a Lightpanda browser server, and its limits, are in [mcp.md](mcp.md).
 
 ## Approvals
 
-`approvalMode` is one of `full` (the default: every tool live, which is what this app did before the
-gate existed), `auto` (reads and file writes free; execution and the network ask) and `ask` (only
-reads are free). It is enforced by `runtime/src/approval.mjs` through one `beforeTool` hook installed
+`approvalMode` is one of `ask` (only reads are free), `auto` (the default: reads and file writes
+free; execution and the network ask) and `full` (every tool live). It is enforced by
+`runtime/src/approval.mjs` through one `beforeTool` hook installed
 on Pi Durable's tool task — the only seam every tool passes through, the app's own and an MCP
 server's alike. A tool the classification does not know is `unknown`, which the two safer levels ask
 about; it is never assumed to be a read.

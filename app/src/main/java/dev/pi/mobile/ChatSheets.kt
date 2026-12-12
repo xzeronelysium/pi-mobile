@@ -3,7 +3,6 @@ package dev.pi.mobile
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
-import dev.pi.mobile.chat.BotListReducer
 import dev.pi.mobile.chat.CommandDiscoveryReducer
 import dev.pi.mobile.chat.ExtensionsSheet
 import dev.pi.mobile.chat.McpSheet
@@ -105,24 +104,22 @@ internal fun MainActivity.SettingsSheetHost() {
           query = settings.modelQuery,
           onQuery = { settings = SettingsUiReducer.setModelQuery(settings, it) },
           groups = modelGroups(),
-          selected = selectedModel(),
+          // The mark sits on the model in use, which is the open bot's own while a bot is open.
+          selected = turnModel(),
           onSelect = { option ->
-            val open = if (screen == HomeScreen.Agent) {
-              BotListReducer.select(bots, activeConversationId?.toString()).current
-            } else {
-              null
-            }
+            val open = if (screen == HomeScreen.Agent) currentBot() else null
             if (open != null) assignBotModel(open, option) else settings = SettingsUiReducer.selectModel(settings, option)
           },
           onConnect = {
             settings = SettingsUiReducer.pushSheet(settings, PickerSheet.Connect)
           },
         )
+        // The levels offered are the ones the model the next turn will really run on can use.
         PickerSheet.Effort -> EffortSheet(
-          selected = selectedModel(),
-          effort = settings.effort,
+          selected = turnModel(),
+          effort = turnEffort(),
           onEffort = { level ->
-            settings = SettingsUiReducer.selectEffort(settings, level, ModelCatalogReducer.effortsFor(selectedModel()))
+            settings = SettingsUiReducer.selectEffort(settings, level, ModelCatalogReducer.effortsFor(turnModel()))
           },
         )
         PickerSheet.Connect -> ConnectSheet(

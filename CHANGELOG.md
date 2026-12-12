@@ -4,6 +4,36 @@ Notable changes to pi-bot are documented here. Entries are grouped by release; d
 
 ## Unreleased
 
+- The chat is iMessage to the edge: blue outgoing bubbles and grey incoming bubbles with tails,
+  grouped runs with tight spacing, a typing bubble while a reply's first token is on its way, a
+  glass navigation bar with one round chevron and no wordmark beside it, a glass composer with a
+  circular plus and send, and a glass More sheet. The team screen opens on the centred mark — a
+  Didone pi in warm ivory, hairline crossbar and tapered stems, with no container — instead of the
+  word "Team".
+- The whole interface is now in the platform's own idiom: a 34 pt large title over a grouped,
+  inset card list; a navigation bar with a blue back label, a centred title and one action; blue
+  outgoing chat bubbles against plain assistant prose; a filled composer with a circular send and
+  a stop while a reply runs; iOS alerts in place of Material dialogs; grouped settings sheets that
+  hug their content; green switches; and system blue, green, orange and red for selection, work,
+  attention and destruction. Type is the system sans face throughout — monospace remains only for
+  code and machine output. The terminal look is gone.
+- Ease-of-use pass on the two screens. A chat has a back control in its header instead of only an
+  unselected bottom tab; the schedule band is always present, so a bot with no jobs offers its first
+  schedule in one tap rather than three through About; a running reply can be stopped even with text
+  already typed; a bot can be archived from About (its chat and folder are kept, and MORE already
+  restores it); and a settings row that flips a switch shows its state instead of a chevron.
+- The screen and the wire now agree on the model. The model, effort and footnote the chat shows come
+  from one answer — the open bot's own model while the catalog offers it, otherwise the app's
+  selection — and that same answer is what a turn is sent with. Before, a bot whose model the catalog
+  no longer listed showed one model and ran another, and the effort picker offered levels for a model
+  that was not the one about to run.
+- A roster row always answers a tap. Stepping back into the chat that is currently working is now a
+  plain navigation, and opening a different bot while a reply is running says so instead of doing
+  nothing.
+- Floating layers take a soft corner and the MORE sheet rises and settles instead of appearing at
+  once; the page grid stays square, and both follow the system's reduced-motion setting.
+- Removed state and helpers nothing on screen used: the typed API-key draft and `setKey`, and five
+  helpers only their tests called. A local command that ran no longer raises a notice.
 - Simplified the product to two screens. **Team** is the roster; **Agent** is one teammate's
   timeline, with the next scheduled run in a band above it and every schedule reachable from About.
   The Chat tab and the global Jobs screen are gone; jobs are the teammate's clock. The agent's MORE

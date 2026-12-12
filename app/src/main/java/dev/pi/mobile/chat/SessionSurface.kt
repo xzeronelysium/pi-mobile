@@ -1,38 +1,42 @@
 package dev.pi.mobile.chat
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import dev.pi.mobile.ComposerAction
+import dev.pi.mobile.R
 import dev.pi.mobile.theme.PiAccent
+import dev.pi.mobile.theme.PiAlertAction
 import dev.pi.mobile.theme.PiBackground
-import dev.pi.mobile.theme.PiForeground
+import dev.pi.mobile.theme.PiGlassBorder
+import dev.pi.mobile.theme.PiGlassFill
+import dev.pi.mobile.theme.PiComposerShape
 import dev.pi.mobile.theme.PiDialog
+import dev.pi.mobile.theme.PiForeground
 import dev.pi.mobile.theme.PiMuted
-import dev.pi.mobile.theme.PiRule
+import dev.pi.mobile.theme.PiSecondary
 import dev.pi.mobile.theme.PiSpace
 import dev.pi.mobile.theme.PiType
-import androidx.compose.ui.res.stringResource
-import dev.pi.mobile.R
 
 /**
  * The bottom composer dock and the dialogs MORE reaches: pending queue, context/compact and notices.
@@ -82,6 +86,7 @@ internal fun ComposerDock(
       .background(PiBackground)
       .onSizeChanged { onSizeChanged(it.height) }
       .imePadding()
+      .navigationBarsPadding()
       .padding(bottom = PiSpace.x2),
   ) {
     status()
@@ -99,39 +104,48 @@ internal fun ComposerDock(
         }
       }
     }
-    Column(Modifier.fillMaxWidth()) {
-      PiRule()
+    Row(
+      Modifier.fillMaxWidth().heightIn(min = PiSpace.Row).padding(horizontal = PiSpace.x2, vertical = PiSpace.x1),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      AttachControl(enabled = !busy, onAttach = onAttach)
       Row(
-        Modifier.fillMaxWidth().heightIn(min = PiSpace.Row).padding(horizontal = PiSpace.x2),
+        Modifier
+          .weight(1f)
+          .clip(PiComposerShape)
+          .background(PiGlassFill)
+          .border(PiSpace.Hairline, PiGlassBorder, PiComposerShape)
+          .padding(horizontal = PiSpace.x3, vertical = PiSpace.x2),
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        AttachControl(enabled = !busy, onAttach = onAttach)
-        Box(Modifier.weight(1f).padding(vertical = PiSpace.x2)) {
+        Box(Modifier.weight(1f)) {
           if (draft.isBlank()) {
             Text(
               if (attachments.isEmpty()) placeholder else stringResource(R.string.message_or_files),
-              style = PiType.BodySmall,
+              style = PiType.Ui,
               color = PiMuted,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
             )
           }
           BasicTextField(
             value = draft,
             onValueChange = onDraft,
-            textStyle = PiType.BodySmall.copy(color = PiForeground),
+            textStyle = PiType.Ui.copy(color = PiForeground),
             cursorBrush = SolidColor(PiAccent),
             maxLines = 6,
             modifier = Modifier.fillMaxWidth(),
           )
         }
-        ComposerAction(
-          showStop = showStop,
-          enabled = sendEnabled,
-          label = sendLabel,
-          onClick = { if (showStop) onStop() else onSend() },
-        )
       }
-      footer()
+      ComposerAction(
+        showStop = showStop,
+        enabled = sendEnabled,
+        label = sendLabel,
+        onClick = { if (showStop) onStop() else onSend() },
+      )
     }
+    footer()
   }
 }
 
@@ -139,23 +153,14 @@ internal fun ComposerDock(
 // Dialogs
 // ---------------------------------------------------------------------------
 
-/**
- * The queued inputs, read-only: what is waiting and how to withdraw one. Sending happens in the
- * composer; this dialog only shows the queue.
- */
+/** A notice the person should read: one line, one button, no stakes. */
 @Composable
 internal fun NoticeDialog(title: String, message: String, onClose: () -> Unit) {
   PiDialog(
     onDismissRequest = onClose,
     title = title,
-    text = {
-      Column(verticalArrangement = Arrangement.spacedBy(PiSpace.x2)) {
-        StatusTag(stringResource(R.string.notice_label), PiAccent)
-        Text(message, color = PiForeground, style = PiType.BodySmall)
-      }
-    },
-    confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.done), color = PiForeground) } },
-  )
+    actions = listOf(PiAlertAction(stringResource(R.string.done), onClose)),
+  ) {
+    Text(message, color = PiSecondary, style = PiType.AlertMessage)
+  }
 }
-
-/** The transcript export the app offers: the runtime's own markdown writer. */

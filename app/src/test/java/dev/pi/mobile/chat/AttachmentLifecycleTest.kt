@@ -72,26 +72,6 @@ class AttachmentLifecycleTest {
   }
 
   @Test
-  fun cleanupObsoletePreservesDurablePaths() {
-    val workspace = tmp.newFolder("ws")
-    val staging = File(workspace, AttachmentStaging.STAGING_DIR_NAME).apply { mkdirs() }
-    val keep = att(staging, "keep")
-    val gone = att(staging, "gone")
-    val durable = att(staging, "hist")
-    val outside = File(workspace, "important.txt").apply { writeText("do-not-delete") }
-    AttachmentLifecycle.cleanupObsolete(
-      obsolete = listOf(gone, durable),
-      stillNeeded = listOf(keep),
-      stagingRoot = staging,
-      durablePaths = setOf(durable.absolutePath),
-    )
-    assertTrue(File(keep.absolutePath).isFile)
-    assertFalse(File(gone.absolutePath).isFile)
-    assertTrue(File(durable.absolutePath).isFile)
-    assertTrue(outside.isFile)
-  }
-
-  @Test
   fun pruneStagingRemovesOnlyAgedUnownedChildren() {
     val workspace = tmp.newFolder("ws")
     val staging = File(workspace, AttachmentStaging.STAGING_DIR_NAME).apply { mkdirs() }

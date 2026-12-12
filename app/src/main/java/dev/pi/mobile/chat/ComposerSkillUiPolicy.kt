@@ -63,14 +63,6 @@ object ComposerSkillUiPolicy {
   fun oneLineDescription(row: CommandRow): String =
     row.description.replace(Regex("\\s+"), " ").trim()
 
-  /** The composer text after inserting [row] at the end of [draft]'s invocation token. */
-  fun applyInsertion(draft: String, row: CommandRow): String {
-    val text = draft.trimStart()
-    val query = slashQuery(text)
-    if (query == null) return if (text.isEmpty()) insertFor(row) else "${insertFor(row)}$text"
-    return insertFor(row)
-  }
-
   /**
    * The badge a stored user entry projects to.
    *

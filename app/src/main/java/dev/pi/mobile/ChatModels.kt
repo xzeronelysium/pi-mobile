@@ -1,6 +1,7 @@
 package dev.pi.mobile
 
 import dev.pi.mobile.chat.ChatModelOption
+import dev.pi.mobile.chat.BotListReducer
 import dev.pi.mobile.chat.ModelCatalogReducer
 import dev.pi.mobile.chat.ModelKind
 import dev.pi.mobile.chat.SettingsUiReducer
@@ -13,6 +14,31 @@ internal fun MainActivity.chatCatalog(): List<ChatModelOption> = catalog[ModelKi
 
 internal fun MainActivity.selectedModel(): ChatModelOption? = chatCatalog()
   .firstOrNull { it.provider == settings.selectedProvider && it.modelId == settings.selectedModel }
+
+/** The bot whose conversation the runtime is reading right now, when a bot owns it. */
+internal fun MainActivity.currentBot() =
+  BotListReducer.select(bots, activeConversationId?.toString()).current
+
+/**
+ * The model the open bot's next turn runs on: one answer for the wire, the composer's status
+ * line and MORE's footnote.
+ *
+ * A bot with its own model runs on it while the catalog still offers it; otherwise it follows the
+ * app's selection, which is what `send` would be told either way. Because every surface reads this
+ * function, the screen cannot name one model while the wire carries another.
+ */
+internal fun MainActivity.turnModel(): ChatModelOption? {
+  currentBot()?.let { bot -> botModelOption(bot)?.let { return it } }
+  selectedModel()?.let { return it }
+  val provider = settings.selectedProvider
+  val modelId = settings.selectedModel
+  // A selection the catalog has not listed (yet) is still the selection; it is named by its id.
+  return if (provider.isBlank() || modelId.isBlank()) null else ChatModelOption(provider = provider, modelId = modelId, name = modelId)
+}
+
+/** The thinking level the next turn carries: the stored effort, brought to a level its model can run. */
+internal fun MainActivity.turnEffort(): String =
+  turnModel()?.let { ModelCatalogReducer.clampEffort(it, settings.effort) } ?: settings.effort
 
 /** The picker's sections: the reachable catalog grouped per provider, names from the catalog. */
 internal fun MainActivity.modelGroups() = ModelCatalogReducer.groups(

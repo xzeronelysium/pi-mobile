@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -30,12 +31,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -45,24 +48,29 @@ import androidx.compose.ui.unit.dp
 import dev.pi.mobile.backend.WorkspaceBinding
 import dev.pi.mobile.theme.PiAccent
 import dev.pi.mobile.theme.PiBackground
+import dev.pi.mobile.theme.PiCodeSurface
+import dev.pi.mobile.theme.PiDialogShape
 import dev.pi.mobile.theme.PiError
 import dev.pi.mobile.theme.PiForeground
+import dev.pi.mobile.theme.PiGlass
 import dev.pi.mobile.theme.PiGeometry
 import dev.pi.mobile.theme.PiHairline
 import dev.pi.mobile.theme.PiLabel
 import dev.pi.mobile.theme.PiMuted
+import dev.pi.mobile.theme.PiOnAccent
+import dev.pi.mobile.theme.PiPressed
 import dev.pi.mobile.theme.PiRule
 import dev.pi.mobile.theme.PiScrim
 import dev.pi.mobile.theme.PiSecondary
 import dev.pi.mobile.theme.PiSheetHandle
+import dev.pi.mobile.theme.PiSheetShape
 import dev.pi.mobile.theme.PiSpace
 import dev.pi.mobile.theme.PiType
 import dev.pi.mobile.theme.piPressable
-import androidx.compose.ui.res.stringResource
 
 // The chrome's colours are the tokens in `theme/Color.kt`, imported above; nothing here declares
-// one. There is no raised panel token: the sheets and the dialogs are all [PiBackground] with a
-// 1 dp [PiHairline] border, square corners and no elevation.
+// one. Sheets are [PiBackground] with a grabber; cards and fields are [PiCodeSurface] and
+// [dev.pi.mobile.theme.PiSurface]; selection is the system blue.
 
 // ---------------------------------------------------------------------------
 // Settings chrome: the sheet container, its rows and its fields
@@ -76,10 +84,8 @@ internal fun workspaceLabel(workspace: WorkspaceBinding.Resolved?): String =
   workspace?.label ?: PRIVATE_WORKSPACE_LABEL
 
 /**
- * The one swipe-up sheet container.
- *
- * The height is bounded first and only the inner column scrolls: `ModalBottomSheet` measures its
- * content unbounded, so chaining `verticalScroll` onto the sheet content itself crashes on open.
+ * The one swipe-up sheet container: a rounded top edge, a grabber, and a named back where the
+ * sheet was opened from another one.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -93,9 +99,9 @@ internal fun FlatSheet(
   ModalBottomSheet(
     onDismissRequest = onDismissRequest,
     sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-    containerColor = PiBackground,
+    containerColor = PiGlass,
     contentColor = PiForeground,
-    shape = RectangleShape,
+    shape = PiSheetShape,
     tonalElevation = 0.dp,
     scrimColor = PiScrim,
     dragHandle = { PiSheetHandle(Modifier.padding(vertical = PiSpace.x2)) },
@@ -105,7 +111,8 @@ internal fun FlatSheet(
         Modifier
           .fillMaxWidth()
           .widthIn(max = PiSpace.ContentMax)
-          .height(LocalConfiguration.current.screenHeightDp.dp * heightFraction),
+          // A sheet hugs its content, up to the height its surface is allowed to take.
+          .heightIn(max = LocalConfiguration.current.screenHeightDp.dp * heightFraction),
       ) {
         if (onBack != null) {
           SheetBackRow(onBack, label = if (backLabel != null) stringResource(backLabel) else stringResource(R.string.back))
@@ -116,7 +123,7 @@ internal fun FlatSheet(
   }
 }
 
-/** The named back a sheet owes the one it was opened from. */
+/** The named back a sheet owes the one it was opened from: a chevron and a blue label. */
 @Composable
 internal fun SheetBackRow(onBack: () -> Unit, label: String = stringResource(R.string.back)) {
   Row(
@@ -130,11 +137,11 @@ internal fun SheetBackRow(onBack: () -> Unit, label: String = stringResource(R.s
     Icon(
       painter = painterResource(PiIcons.back),
       contentDescription = null,
-      tint = PiSecondary,
+      tint = PiAccent,
       modifier = Modifier.size(PiGeometry.IconMd),
     )
-    Spacer(Modifier.width(PiSpace.x2))
-    Text(label, style = PiType.Ui, color = PiSecondary)
+    Spacer(Modifier.width(PiSpace.x1))
+    Text(label, style = PiType.Ui, color = PiAccent)
   }
   PiRule()
 }
@@ -145,94 +152,111 @@ internal fun SheetBody(modifier: Modifier = Modifier, scrollResetKey: Any? = Uni
   val scroll = rememberScrollState()
   LaunchedEffect(scrollResetKey) { scroll.scrollTo(0) }
   Column(
-    modifier = modifier.fillMaxSize().imePadding().verticalScroll(scroll).padding(horizontal = PiSpace.Screen),
+    modifier = modifier.fillMaxWidth().imePadding().verticalScroll(scroll).padding(horizontal = PiSpace.Screen),
   ) {
     content()
     Spacer(Modifier.height(PiSpace.x4))
   }
 }
 
-/** Centered monospace sheet title with a hairline rule. Tight and flat. */
+/** A sheet's title row: a 17 pt semibold line and the one control that closes it. */
 @Composable
 internal fun SheetTitle(text: String, trailing: (@Composable () -> Unit)? = null) {
   Row(
-    Modifier.fillMaxWidth().padding(top = PiSpace.x2, bottom = PiSpace.x2),
+    Modifier.fillMaxWidth().heightIn(min = PiSpace.Header).padding(vertical = PiSpace.x1),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    PiLabel(text, color = PiSecondary, modifier = Modifier.weight(1f))
+    Text(text, style = PiType.Header, color = PiForeground, modifier = Modifier.weight(1f))
     trailing?.invoke()
   }
   PiRule()
 }
 
-/** A section heading inside a sheet, spaced with the same rhythm as everything else. */
+/** A section heading inside a sheet. */
 @Composable
-internal fun SectionLabel(text: String, top: Dp = PiSpace.x2) {
+internal fun SectionLabel(text: String, top: Dp = PiSpace.x4) {
   PiLabel(
     text = text,
     color = PiSecondary,
-    modifier = Modifier.padding(top = top, bottom = PiSpace.x1),
+    modifier = Modifier.padding(top = top, bottom = PiSpace.x2),
   )
 }
 
-/** Underline field. No outline box, no radius. */
+/** A filled, rounded field: the search box and every one-line entry in a sheet. */
 @Composable
-internal fun FlatField(value: String, onValueChange: (String) -> Unit, modifier: Modifier = Modifier, placeholder: String = "", secret: Boolean = false) {
+internal fun FlatField(
+  value: String,
+  onValueChange: (String) -> Unit,
+  modifier: Modifier = Modifier,
+  placeholder: String = "",
+  secret: Boolean = false,
+) {
   BasicTextField(
     value = value,
     onValueChange = onValueChange,
-    modifier = modifier.fillMaxWidth(),
+    modifier = modifier
+      .fillMaxWidth()
+      .heightIn(min = PiSpace.Touch)
+      .clip(PiDialogShape)
+      .background(PiCodeSurface),
     singleLine = true,
     visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
-    textStyle = PiType.BodySmall.copy(color = PiForeground),
+    textStyle = PiType.Ui.copy(color = PiForeground),
     cursorBrush = SolidColor(PiAccent),
     decorationBox = { inner ->
-      Column(Modifier.fillMaxWidth()) {
-        Box(Modifier.fillMaxWidth().padding(vertical = PiSpace.x1)) {
-          if (value.isEmpty() && placeholder.isNotEmpty()) {
-            Text(placeholder, style = PiType.Meta, color = PiMuted)
-          }
-          inner()
+      Box(Modifier.fillMaxWidth().padding(horizontal = PiSpace.x3, vertical = PiSpace.x3)) {
+        if (value.isEmpty() && placeholder.isNotEmpty()) {
+          Text(placeholder, style = PiType.Ui, color = PiMuted)
         }
-        PiRule()
+        inner()
       }
     },
   )
 }
 
-/** A full-row choice; the whole band is the touch target. An unselected label is [PiMuted]. */
+/**
+ * A full-row choice inside a card: the platform's row with a checkmark on the chosen one. The whole
+ * band is the touch target.
+ */
 @Composable
-internal fun PopupChoice(label: String, selected: Boolean, color: Color = PiMuted, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun PopupChoice(
+  label: String,
+  selected: Boolean,
+  color: Color = PiForeground,
+  enabled: Boolean = true,
+  onClick: () -> Unit,
+) {
   Row(
     Modifier
       .fillMaxWidth()
       .heightIn(min = PiSpace.Touch)
       .piPressable(onClick = onClick, role = Role.RadioButton, enabled = enabled)
-      .padding(end = PiSpace.Screen),
+      .padding(horizontal = PiSpace.x4, vertical = PiSpace.x2),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    Box(
-      Modifier
-        .width(PiSpace.RailWidth)
-        .height(PiGeometry.Rail)
-        .background(if (selected) PiAccent else Color.Transparent),
-    )
-    Spacer(Modifier.width(PiSpace.x3))
     Text(
       label,
       style = PiType.Ui,
-      color = if (!enabled) PiMuted else if (selected) PiForeground else color,
+      color = if (!enabled) PiMuted else color,
       modifier = Modifier.weight(1f),
     )
+    if (selected) {
+      Icon(
+        painter = painterResource(PiIcons.check),
+        contentDescription = null,
+        tint = PiAccent,
+        modifier = Modifier.size(PiGeometry.Icon),
+      )
+    }
   }
 }
 
-/** One tappable line of monospace action text. A disabled row is muted and not a target. */
+/** One tappable line of action text: blue by default, red when it destroys. */
 @Composable
 internal fun ActionRow(
   label: String,
   modifier: Modifier = Modifier,
-  color: Color = PiForeground,
+  color: Color = PiAccent,
   enabled: Boolean = true,
   onClick: () -> Unit,
 ) {
@@ -257,20 +281,18 @@ internal fun ActionRow(
  */
 @Composable
 internal fun PiLogo(modifier: Modifier = Modifier) {
-  // The pi-bot mark is monochrome by construction; the masthead tints it with the UI's own ink so
-  // it cannot introduce colours outside theme/Color.kt. The launcher renders it in accent gold.
+  // The mark carries its own gradient, so it is drawn untinted.
   Icon(
     painter = painterResource(PiIcons.logo),
     contentDescription = "pi-bot",
-    tint = PiForeground,
+    tint = Color.Unspecified,
     modifier = modifier,
   )
 }
 
 /**
- * The composer action: the send glyph while idle, the stop glyph only while a reply streams on a
- * blank draft. [label] is the mode the tap will run — `send`, `queue` or `stop` — so the control
- * announces what it will actually do.
+ * The composer's send control: a filled blue circle with a white arrow; while a reply streams on a
+ * blank draft the same circle is the stop. [label] is the mode the tap will run.
  */
 @Composable
 internal fun ComposerAction(
@@ -280,23 +302,25 @@ internal fun ComposerAction(
   onClick: () -> Unit,
 ) {
   val fill = when {
-    !enabled -> Color.Transparent
+    !enabled -> PiPressed
     showStop -> PiError
-    else -> PiForeground
+    else -> PiAccent
   }
   Box(
-    Modifier
-      .size(PiSpace.Touch)
-      .background(fill)
-      .clickable(enabled = enabled, onClick = onClick),
+    Modifier.size(PiSpace.Touch).clickable(enabled = enabled, onClick = onClick),
     contentAlignment = Alignment.Center,
   ) {
-    Icon(
-      painter = painterResource(if (showStop) PiIcons.stop else PiIcons.send),
-      contentDescription = label,
-      tint = if (enabled) PiBackground else PiSecondary,
-      modifier = Modifier.size(PiGeometry.Icon),
-    )
+    Box(
+      Modifier.size(PiGeometry.SendCircle).clip(CircleShape).background(fill),
+      contentAlignment = Alignment.Center,
+    ) {
+      Icon(
+        painter = painterResource(if (showStop) PiIcons.stopSquare else PiIcons.sendArrow),
+        contentDescription = label,
+        tint = if (enabled) PiOnAccent else PiMuted,
+        modifier = Modifier.size(PiGeometry.IconMd),
+      )
+    }
   }
 }
 

@@ -50,12 +50,4 @@ class ChatAttachmentReducerTest {
     val list = listOf(att("a"), att("b"), att("c"))
     assertEquals(listOf("a", "c"), ChatAttachmentReducer.remove(list, "b").map { it.id })
   }
-
-  @Test
-  fun canSendWithTextOrAttachmentsOnly() {
-    assertFalse(ChatAttachmentReducer.canSend("   ", emptyList()))
-    assertTrue(ChatAttachmentReducer.canSend("hi", emptyList()))
-    assertTrue(ChatAttachmentReducer.canSend("  ", listOf(att("1"))))
-    assertTrue(ChatAttachmentReducer.canSend("", listOf(att("1"))))
-  }
 }

@@ -59,18 +59,18 @@
 `) {
     return typeof content == "string" ? content : content.filter((block) => block.type === "text").map((block) => block.text).join(separator);
   }
-  function getSystemMessageText(message3) {
-    let parts2 = [contentText(message3.content)];
-    for (let text5 of Object.values(message3.sections ?? {}))
+  function getSystemMessageText(message4) {
+    let parts2 = [contentText(message4.content)];
+    for (let text5 of Object.values(message4.sections ?? {}))
       text5 !== null && parts2.push(text5);
     return parts2.filter((part) => part.length > 0).join(`
 
 `);
   }
-  function renderSystemMessageUpdate(message3) {
-    let parts2 = [], text5 = contentText(message3.content);
+  function renderSystemMessageUpdate(message4) {
+    let parts2 = [], text5 = contentText(message4.content);
     text5.length > 0 && parts2.push(text5);
-    for (let [name, value] of Object.entries(message3.sections ?? {}))
+    for (let [name, value] of Object.entries(message4.sections ?? {}))
       parts2.push(value === null ? `Removed system prompt section "${name}".` : `Updated system prompt section "${name}":
 
 ${value}`);
@@ -112,25 +112,25 @@ ${value}`);
   function estimateTextAndImageContentTokens(content) {
     return Math.ceil(estimateTextAndImageContentChars(content) / CHARS_PER_TOKEN);
   }
-  function estimateMessageTokens(message3) {
+  function estimateMessageTokens(message4) {
     let chars = 0;
-    if (message3.role === "system")
-      return estimateTextTokens(getSystemMessageText(message3)) + estimateToolsTokens(message3.toolsAdded) + estimateToolsTokens(message3.toolsRemoved);
-    if (message3.role === "user" || message3.role === "toolResult")
-      return estimateTextAndImageContentTokens(message3.content);
-    for (let block of message3.content)
+    if (message4.role === "system")
+      return estimateTextTokens(getSystemMessageText(message4)) + estimateToolsTokens(message4.toolsAdded) + estimateToolsTokens(message4.toolsRemoved);
+    if (message4.role === "user" || message4.role === "toolResult")
+      return estimateTextAndImageContentTokens(message4.content);
+    for (let block of message4.content)
       block.type === "text" ? chars += block.text.length : block.type === "thinking" ? chars += block.thinking.length : chars += block.name.length + safeJsonStringify(block.arguments).length;
     return Math.ceil(chars / CHARS_PER_TOKEN);
   }
   function getLastAssistantUsageInfo(messages) {
     let latestPrefixTimestamp = Number.NEGATIVE_INFINITY, usageInfo;
     for (let i = 0; i < messages.length; i++) {
-      let message3 = messages[i];
-      if (message3.role === "assistant") {
-        let assistant = message3;
+      let message4 = messages[i];
+      if (message4.role === "assistant") {
+        let assistant = message4;
         assistant.timestamp >= latestPrefixTimestamp && assistant.stopReason !== "aborted" && assistant.stopReason !== "error" && calculateContextTokens(assistant.usage) > 0 && (usageInfo = { usage: assistant.usage, index: i });
       }
-      latestPrefixTimestamp = Math.max(latestPrefixTimestamp, message3.timestamp);
+      latestPrefixTimestamp = Math.max(latestPrefixTimestamp, message4.timestamp);
     }
     return usageInfo;
   }
@@ -143,8 +143,8 @@ ${value}`);
       return { tokens: usageTokens + trailingTokens, usageTokens, trailingTokens, lastUsageIndex: usageInfo.index };
     }
     let tokens = 0;
-    for (let message3 of messages)
-      tokens += estimateMessageTokens(message3);
+    for (let message4 of messages)
+      tokens += estimateMessageTokens(message4);
     return { tokens, usageTokens: 0, trailingTokens: tokens, lastUsageIndex: null };
   }
   function estimateToolsTokens(tools) {
@@ -173,8 +173,8 @@ ${value}`);
     let initialMessage = createInitialSystemMessage(context2.systemPrompt, context2.tools);
     return { messages: initialMessage ? [initialMessage, ...context2.messages] : context2.messages };
   }
-  function isSystemMessage(message3) {
-    return message3.role === "system";
+  function isSystemMessage(message4) {
+    return message4.role === "system";
   }
   function getInitialSystemMessage(messages) {
     let first = messages[0];
@@ -185,24 +185,24 @@ ${value}`);
   }
   function getCurrentTools(messages) {
     let tools = /* @__PURE__ */ new Map();
-    for (let message3 of messages)
-      if (isSystemMessage(message3)) {
-        for (let tool of message3.toolsRemoved ?? [])
+    for (let message4 of messages)
+      if (isSystemMessage(message4)) {
+        for (let tool of message4.toolsRemoved ?? [])
           tools.delete(tool.name);
-        for (let tool of message3.toolsAdded ?? [])
+        for (let tool of message4.toolsAdded ?? [])
           tools.set(tool.name, tool);
       }
     return [...tools.values()];
   }
   function getCurrentSystemMessage(messages) {
     let content = [], sections = /* @__PURE__ */ new Map(), timestamp;
-    for (let message3 of messages) {
-      if (!isSystemMessage(message3))
+    for (let message4 of messages) {
+      if (!isSystemMessage(message4))
         continue;
-      timestamp ??= message3.timestamp;
-      let text5 = contentText(message3.content);
+      timestamp ??= message4.timestamp;
+      let text5 = contentText(message4.content);
       text5.length > 0 && content.push(text5);
-      for (let [name, value] of Object.entries(message3.sections ?? {}))
+      for (let [name, value] of Object.entries(message4.sections ?? {}))
         value === null ? sections.delete(name) : sections.set(name, value);
     }
     let tools = getCurrentTools(messages);
@@ -218,7 +218,7 @@ ${value}`);
       };
   }
   function collapseSystemMessages(context2) {
-    let head = getCurrentSystemMessage(context2.messages), messages = context2.messages.filter((message3) => message3.role !== "system");
+    let head = getCurrentSystemMessage(context2.messages), messages = context2.messages.filter((message4) => message4.role !== "system");
     return { messages: head ? [head, ...messages] : messages };
   }
   function resolveTranscript(context2, supportsMidConvoSystemMessages) {
@@ -237,18 +237,18 @@ ${value}`);
   }
   function getDeclaredTools(messages) {
     let definitions = /* @__PURE__ */ new Map();
-    for (let message3 of messages)
-      if (isSystemMessage(message3))
-        for (let tool of message3.toolsAdded ?? [])
+    for (let message4 of messages)
+      if (isSystemMessage(message4))
+        for (let tool of message4.toolsAdded ?? [])
           definitions.set(tool.name, tool);
     return [...definitions.values()];
   }
   function findLastNonAdditiveToolChange(systemMessages) {
     let declared = /* @__PURE__ */ new Set(), last = -1;
     for (let index = 0; index < systemMessages.length; index++) {
-      let message3 = systemMessages[index];
-      (message3.toolsRemoved?.length ?? 0) > 0 && (last = index);
-      for (let tool of message3.toolsAdded ?? [])
+      let message4 = systemMessages[index];
+      (message4.toolsRemoved?.length ?? 0) > 0 && (last = index);
+      for (let tool of message4.toolsAdded ?? [])
         declared.has(tool.name) && (last = index), declared.add(tool.name);
     }
     return last;
@@ -377,8 +377,8 @@ ${value}`);
         end(result2) {
           result2 !== void 0 && this.#time(result2), super.end(result2);
         }
-        #time(message3) {
-          this.done || message3.durationMs !== void 0 || message3.timestamp < this.#startedAt || (message3.durationMs = Math.max(0, Math.round(performance.now() - this.#startedAtMonotonic)));
+        #time(message4) {
+          this.done || message4.durationMs !== void 0 || message4.timestamp < this.#startedAt || (message4.durationMs = Math.max(0, Math.round(performance.now() - this.#startedAtMonotonic)));
         }
       };
     }
@@ -419,8 +419,8 @@ ${value}`);
       observedResult || (observedResult = !0, observer?.onResult?.(result2));
     };
     return setup().then((inner) => forwardStream(outer, inner, observer, observeResult)).catch((error) => {
-      let reason = signal?.aborted ? "aborted" : "error", message3 = createSetupErrorMessage(model2, error, startedAt, reason), event = { type: "error", reason, error: message3 };
-      outer.push(event), observer?.onEvent?.(event), outer.end(message3), observeResult(message3);
+      let reason = signal?.aborted ? "aborted" : "error", message4 = createSetupErrorMessage(model2, error, startedAt, reason), event = { type: "error", reason, error: message4 };
+      outer.push(event), observer?.onEvent?.(event), outer.end(message4), observeResult(message4);
     }), outer;
   }
   function lazyApi(load, capabilities) {
@@ -563,8 +563,8 @@ ${value}`);
   function createAssistantMessageDiagnostic(type, error, details) {
     return { type, timestamp: Date.now(), error: extractDiagnosticError(error), details };
   }
-  function appendAssistantMessageDiagnostic(message3, diagnostic) {
-    message3.diagnostics = [...message3.diagnostics ?? [], diagnostic];
+  function appendAssistantMessageDiagnostic(message4, diagnostic) {
+    message4.diagnostics = [...message4.diagnostics ?? [], diagnostic];
   }
   var init_diagnostics = __esm({
     "node_modules/@earendil-works/pi-ai/dist/utils/diagnostics.js"() {
@@ -573,11 +573,11 @@ ${value}`);
   });
 
   // node_modules/@earendil-works/pi-ai/dist/utils/models-error.js
-  function withCauseDetail(message3, cause) {
+  function withCauseDetail(message4, cause) {
     if (cause == null)
-      return message3;
+      return message4;
     let detail = formatThrownValue(cause).trim();
-    return !detail || message3.includes(detail) ? message3 : `${message3}: ${detail}`;
+    return !detail || message4.includes(detail) ? message4 : `${message4}: ${detail}`;
   }
   var ModelsError, init_models_error = __esm({
     "node_modules/@earendil-works/pi-ai/dist/utils/models-error.js"() {
@@ -585,8 +585,8 @@ ${value}`);
       init_diagnostics();
       ModelsError = class extends Error {
         code;
-        constructor(code, message3, options) {
-          super(withCauseDetail(message3, options?.cause), options), this.name = "ModelsError", this.code = code;
+        constructor(code, message4, options) {
+          super(withCauseDetail(message4, options?.cause), options), this.name = "ModelsError", this.code = code;
         }
       };
     }
@@ -822,19 +822,19 @@ ${value}`);
           });
         }
       },
-      onResult(message3) {
-        message3 && (span.setAttributes({
-          stop: message3.stopReason,
-          "usage.input": message3.usage.input,
-          "usage.output": message3.usage.output,
-          "usage.cache_read": message3.usage.cacheRead,
-          "usage.cache_write": message3.usage.cacheWrite,
-          "cost.total": message3.usage.cost.total,
-          "response.id": message3.responseId
-        }), message3.stopReason === "error" && span.setStatus({
+      onResult(message4) {
+        message4 && (span.setAttributes({
+          stop: message4.stopReason,
+          "usage.input": message4.usage.input,
+          "usage.output": message4.usage.output,
+          "usage.cache_read": message4.usage.cacheRead,
+          "usage.cache_write": message4.usage.cacheWrite,
+          "cost.total": message4.usage.cost.total,
+          "response.id": message4.responseId
+        }), message4.stopReason === "error" && span.setStatus({
           status: "error",
-          error: { name: "provider_error", message: ownedSlice(message3.errorMessage ?? "", 0, 500) }
-        }), requestDuration.record(performance.now() - started, { ...attributes, stop: message3.stopReason }, span), (!poll || message3.stopReason !== "pending" && message3.stopReason !== "deferred") && (tokens.add(message3.usage.input, { ...attributes, kind: "input" }), tokens.add(message3.usage.output, { ...attributes, kind: "output" }), tokens.add(message3.usage.cacheRead, { ...attributes, kind: "cache_read" }), tokens.add(message3.usage.cacheWrite, { ...attributes, kind: "cache_write" }), cost.add(message3.usage.cost.total, attributes))), finish();
+          error: { name: "provider_error", message: ownedSlice(message4.errorMessage ?? "", 0, 500) }
+        }), requestDuration.record(performance.now() - started, { ...attributes, stop: message4.stopReason }, span), (!poll || message4.stopReason !== "pending" && message4.stopReason !== "deferred") && (tokens.add(message4.usage.input, { ...attributes, kind: "input" }), tokens.add(message4.usage.output, { ...attributes, kind: "output" }), tokens.add(message4.usage.cacheRead, { ...attributes, kind: "cache_read" }), tokens.add(message4.usage.cacheWrite, { ...attributes, kind: "cache_write" }), cost.add(message4.usage.cost.total, attributes))), finish();
       }
     };
   }
@@ -1639,32 +1639,32 @@ ${value}`);
       init_errors();
       OpenAIError = class extends Error {
       }, APIError = class _APIError extends OpenAIError {
-        constructor(status, error, message3, headers) {
-          super(`${_APIError.makeMessage(status, error, message3)}`), this.status = status, this.headers = headers, this.requestID = headers?.get("x-request-id"), this.error = error;
+        constructor(status, error, message4, headers) {
+          super(`${_APIError.makeMessage(status, error, message4)}`), this.status = status, this.headers = headers, this.requestID = headers?.get("x-request-id"), this.error = error;
           let data = error;
           this.code = data?.code, this.param = data?.param, this.type = data?.type;
         }
-        static makeMessage(status, error, message3) {
-          let msg = error?.message ? typeof error.message == "string" ? error.message : JSON.stringify(error.message) : error ? JSON.stringify(error) : message3;
+        static makeMessage(status, error, message4) {
+          let msg = error?.message ? typeof error.message == "string" ? error.message : JSON.stringify(error.message) : error ? JSON.stringify(error) : message4;
           return status && msg ? `${status} ${msg}` : status ? `${status} status code (no body)` : msg || "(no status code or body)";
         }
-        static generate(status, errorResponse, message3, headers) {
+        static generate(status, errorResponse, message4, headers) {
           if (!status || !headers)
-            return new APIConnectionError({ message: message3, cause: castToError(errorResponse) });
+            return new APIConnectionError({ message: message4, cause: castToError(errorResponse) });
           let error = errorResponse?.error;
-          return status === 400 ? new BadRequestError(status, error, message3, headers) : status === 401 ? new AuthenticationError(status, error, message3, headers) : status === 403 ? new PermissionDeniedError(status, error, message3, headers) : status === 404 ? new NotFoundError(status, error, message3, headers) : status === 409 ? new ConflictError(status, error, message3, headers) : status === 422 ? new UnprocessableEntityError(status, error, message3, headers) : status === 429 ? new RateLimitError(status, error, message3, headers) : status >= 500 ? new InternalServerError(status, error, message3, headers) : new _APIError(status, error, message3, headers);
+          return status === 400 ? new BadRequestError(status, error, message4, headers) : status === 401 ? new AuthenticationError(status, error, message4, headers) : status === 403 ? new PermissionDeniedError(status, error, message4, headers) : status === 404 ? new NotFoundError(status, error, message4, headers) : status === 409 ? new ConflictError(status, error, message4, headers) : status === 422 ? new UnprocessableEntityError(status, error, message4, headers) : status === 429 ? new RateLimitError(status, error, message4, headers) : status >= 500 ? new InternalServerError(status, error, message4, headers) : new _APIError(status, error, message4, headers);
         }
       }, APIUserAbortError = class extends APIError {
-        constructor({ message: message3 } = {}) {
-          super(void 0, void 0, message3 || "Request was aborted.", void 0);
+        constructor({ message: message4 } = {}) {
+          super(void 0, void 0, message4 || "Request was aborted.", void 0);
         }
       }, APIConnectionError = class extends APIError {
-        constructor({ message: message3, cause }) {
-          super(void 0, void 0, message3 || "Connection error.", void 0), cause && (this.cause = cause);
+        constructor({ message: message4, cause }) {
+          super(void 0, void 0, message4 || "Connection error.", void 0), cause && (this.cause = cause);
         }
       }, APIConnectionTimeoutError = class extends APIConnectionError {
-        constructor({ message: message3 } = {}) {
-          super({ message: message3 ?? "Request timed out." });
+        constructor({ message: message4 } = {}) {
+          super({ message: message4 ?? "Request timed out." });
         }
       }, BadRequestError = class extends APIError {
       }, AuthenticationError = class extends APIError {
@@ -1683,8 +1683,8 @@ ${value}`);
           super("Could not parse response content as the request was rejected by the content filter");
         }
       }, InvalidWebhookSignatureError = class extends Error {
-        constructor(message3) {
-          super(message3);
+        constructor(message4) {
+          super(message4);
         }
       }, OAuthError = class extends APIError {
         constructor(status, error, headers) {
@@ -1698,8 +1698,8 @@ ${value}`);
           super(status, error, finalMessage, headers), this.error_code = error_code;
         }
       }, SubjectTokenProviderError = class extends OpenAIError {
-        constructor(message3, provider2, cause) {
-          super(message3), this.provider = provider2, this.cause = cause;
+        constructor(message4, provider2, cause) {
+          super(message4), this.provider = provider2, this.cause = cause;
         }
       };
     }
@@ -2554,8 +2554,8 @@ ${value}`);
   function asAbortError(error, signal) {
     if (!signal.aborted || error !== signal.reason || isAbortError2(error))
       return error;
-    let message3 = "This operation was aborted", DOMExceptionConstructor = globalThis.DOMException;
-    return typeof DOMExceptionConstructor == "function" ? new DOMExceptionConstructor(message3, "AbortError") : Object.assign(new Error(message3), { name: "AbortError" });
+    let message4 = "This operation was aborted", DOMExceptionConstructor = globalThis.DOMException;
+    return typeof DOMExceptionConstructor == "function" ? new DOMExceptionConstructor(message4, "AbortError") : Object.assign(new Error(message4), { name: "AbortError" });
   }
   function addRequestID(value, response) {
     return !value || typeof value != "object" || Array.isArray(value) ? value : Object.defineProperty(value, "_request_id", {
@@ -4614,7 +4614,7 @@ ${underline}`);
   var isAssistantMessage, isToolMessage, init_chatCompletionUtils = __esm({
     "node_modules/openai/lib/chatCompletionUtils.mjs"() {
       init_buffer();
-      isAssistantMessage = (message3) => message3?.role === "assistant", isToolMessage = (message3) => message3?.role === "tool";
+      isAssistantMessage = (message4) => message4?.role === "assistant", isToolMessage = (message4) => message4?.role === "tool";
     }
   });
 
@@ -5582,11 +5582,11 @@ ${underline}`);
       for (let toolCall of choice.message.tool_calls ?? [])
         toolCall.id || (toolCall.id = `call_${uuid4()}`);
   }
-  function toRequestMessage(message3) {
-    if (!isAssistantMessage(message3))
-      return message3;
+  function toRequestMessage(message4) {
+    if (!isAssistantMessage(message4))
+      return message4;
     let requestMessage = { role: "assistant" };
-    return message3.audio != null && (requestMessage.audio = { id: message3.audio.id }), message3.content !== void 0 && (requestMessage.content = message3.content), message3.function_call != null && (requestMessage.function_call = message3.function_call), message3.name !== void 0 && (requestMessage.name = message3.name), message3.refusal != null && (requestMessage.refusal = message3.refusal), message3.tool_calls !== void 0 && (requestMessage.tool_calls = message3.tool_calls.map((toolCall) => toolCall.type === "custom" ? {
+    return message4.audio != null && (requestMessage.audio = { id: message4.audio.id }), message4.content !== void 0 && (requestMessage.content = message4.content), message4.function_call != null && (requestMessage.function_call = message4.function_call), message4.name !== void 0 && (requestMessage.name = message4.name), message4.refusal != null && (requestMessage.refusal = message4.refusal), message4.tool_calls !== void 0 && (requestMessage.tool_calls = message4.tool_calls.map((toolCall) => toolCall.type === "custom" ? {
       id: toolCall.id,
       type: toolCall.type,
       custom: {
@@ -5619,15 +5619,15 @@ ${underline}`);
         }
         _addChatCompletion(chatCompletion) {
           __classPrivateFieldSet(this, _AbstractChatCompletionRunner_completionArrivedBeforeAbort, !this.controller.signal.aborted, "f"), normalizeToolCallIds(chatCompletion), this._chatCompletions.push(chatCompletion), this._emit("chatCompletion", chatCompletion);
-          let message3 = chatCompletion.choices[0]?.message;
-          return message3 && this._addMessage(message3), chatCompletion;
+          let message4 = chatCompletion.choices[0]?.message;
+          return message4 && this._addMessage(message4), chatCompletion;
         }
-        _addMessage(message3, emit = !0, normalizeContent = !0) {
-          if (normalizeContent && !("content" in message3) && (message3.content = null), this.messages.push(message3), emit) {
-            if (this._emit("message", message3), isToolMessage(message3) && message3.content)
-              this._emit("functionToolCallResult", message3.content);
-            else if (isAssistantMessage(message3) && message3.tool_calls)
-              for (let tool_call of message3.tool_calls)
+        _addMessage(message4, emit = !0, normalizeContent = !0) {
+          if (normalizeContent && !("content" in message4) && (message4.content = null), this.messages.push(message4), emit) {
+            if (this._emit("message", message4), isToolMessage(message4) && message4.content)
+              this._emit("functionToolCallResult", message4.content);
+            else if (isAssistantMessage(message4) && message4.tool_calls)
+              for (let tool_call of message4.tool_calls)
                 tool_call.type === "function" && this._emit("functionToolCall", tool_call.function);
           }
         }
@@ -5694,8 +5694,8 @@ ${underline}`);
           return this._connected(), this._addChatCompletion(parseChatCompletion(chatCompletion, params));
         }
         async _runChatCompletion(client, params, options) {
-          for (let message3 of params.messages)
-            this._addMessage(message3, !1, !1);
+          for (let message4 of params.messages)
+            this._addMessage(message4, !1, !1);
           return await this._createChatCompletion(client, params, options);
         }
         async _runTools(client, params, runner, options) {
@@ -5737,8 +5737,8 @@ ${underline}`);
             // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- Preserve the existing non-function tool pass-through; runnable and wire schema interfaces have incompatible index signatures.
             t
           )) : void 0;
-          for (let message3 of params.messages)
-            this._addMessage(message3, !1, !1);
+          for (let message4 of params.messages)
+            this._addMessage(message4, !1, !1);
           let allowBufferedToolCall = !1, runToolCall2 = async (toolCall) => {
             let bufferedToolCall = allowBufferedToolCall;
             if (allowBufferedToolCall = !1, toolCall.type !== "function")
@@ -5790,15 +5790,15 @@ ${underline}`);
               messages: this.messages.map(toRequestMessage)
             }, options);
             allowBufferedToolCall = this.controller.signal.aborted && __classPrivateFieldGet(this, _AbstractChatCompletionRunner_completionArrivedBeforeAbort, "f");
-            let message3 = chatCompletion.choices[0]?.message;
-            if (!message3)
+            let message4 = chatCompletion.choices[0]?.message;
+            if (!message4)
               throw new OpenAIError("missing message in ChatCompletion response");
-            if (!message3.tool_calls?.length) {
+            if (!message4.tool_calls?.length) {
               await runAfterCompletion(chatCompletion);
               return;
             }
             if (singleFunctionToCall || params.parallel_tool_calls === !1)
-              for (let toolCall of message3.tool_calls) {
+              for (let toolCall of message4.tool_calls) {
                 let result2 = await runToolCall2(toolCall);
                 if (result2.message && this._addMessage(result2.message), this.controller.signal.aborted)
                   throw this._userAbortError();
@@ -5808,7 +5808,7 @@ ${underline}`);
                 }
               }
             else {
-              let results = await Promise.allSettled(message3.tool_calls.map(runToolCall2));
+              let results = await Promise.allSettled(message4.tool_calls.map(runToolCall2));
               if (!this.controller.signal.aborted) {
                 for (let result2 of results)
                   if (result2.status === "rejected")
@@ -5828,31 +5828,31 @@ ${underline}`);
       }, _AbstractChatCompletionRunner_getFinalMessage = function() {
         let i = this.messages.length;
         for (; i-- > 0; ) {
-          let message3 = this.messages[i];
-          if (isAssistantMessage(message3))
+          let message4 = this.messages[i];
+          if (isAssistantMessage(message4))
             return {
-              ...message3,
-              content: message3.content ?? null,
-              refusal: message3.refusal ?? null
+              ...message4,
+              content: message4.content ?? null,
+              refusal: message4.refusal ?? null
             };
         }
         throw new OpenAIError("stream ended without producing a ChatCompletionMessage with role=assistant");
       }, _AbstractChatCompletionRunner_getFinalFunctionToolCall = function() {
         for (let i = this.messages.length - 1; i >= 0; i--) {
-          let message3 = this.messages[i];
-          if (isAssistantMessage(message3) && message3?.tool_calls?.length)
-            for (let j = message3.tool_calls.length - 1; j >= 0; j--) {
-              let toolCall = message3.tool_calls[j];
+          let message4 = this.messages[i];
+          if (isAssistantMessage(message4) && message4?.tool_calls?.length)
+            for (let j = message4.tool_calls.length - 1; j >= 0; j--) {
+              let toolCall = message4.tool_calls[j];
               if (toolCall?.type === "function")
                 return toolCall.function;
             }
         }
       }, _AbstractChatCompletionRunner_getFinalFunctionToolCallResult = function() {
         for (let i = this.messages.length - 1; i >= 0; i--) {
-          let message3 = this.messages[i];
-          if (isToolMessage(message3) && message3.content != null && // oxlint-disable-next-line anti-slop/no-runtime-typeof -- Chat history and tool-choice inputs can contain runtime variants that select different runner behavior.
-          typeof message3.content == "string" && this.messages.some((x) => x.role === "assistant" && x.tool_calls?.some((y) => y.type === "function" && y.id === message3.tool_call_id)))
-            return message3.content;
+          let message4 = this.messages[i];
+          if (isToolMessage(message4) && message4.content != null && // oxlint-disable-next-line anti-slop/no-runtime-typeof -- Chat history and tool-choice inputs can contain runtime variants that select different runner behavior.
+          typeof message4.content == "string" && this.messages.some((x) => x.role === "assistant" && x.tool_calls?.some((y) => y.type === "function" && y.id === message4.tool_call_id)))
+            return message4.content;
         }
       }, _AbstractChatCompletionRunner_calculateTotalUsage = function() {
         let total = {
@@ -5894,8 +5894,8 @@ ${underline}`);
          * Appends a conversation message and emits text content for assistant replies.
          * @param normalizeContent Defaults to true; initial history passes false to preserve caller-owned messages.
          */
-        _addMessage(message3, emit = !0, normalizeContent = !0) {
-          super._addMessage(message3, emit, normalizeContent), emit && isAssistantMessage(message3) && message3.content && this._emit("content", message3.content);
+        _addMessage(message4, emit = !0, normalizeContent = !0) {
+          super._addMessage(message4, emit, normalizeContent), emit && isAssistantMessage(message4) && message4.content && this._emit("content", message4.content);
         }
       };
     }
@@ -6046,10 +6046,10 @@ ${underline}`);
       throw error;
     }
   }
-  function makeChatCompletionReadableStreamMessageChunk(chunk, message3, toolCallIds) {
+  function makeChatCompletionReadableStreamMessageChunk(chunk, message4, toolCallIds) {
     let payload = {
       type: "message",
-      message: message3,
+      message: message4,
       // Spread creates an own data property without invoking inherited setters or changing the object prototype.
       ...toolCallIds ? { tool_call_ids: toolCallIds } : {}
     };
@@ -6482,14 +6482,14 @@ ${underline}`);
           get(target, property, receiver) {
             return property === "message" ? validated.message : Reflect.get(target, property, receiver);
           }
-        }), { message: sourceMessage, finish_reason, index, logprobs, ...choiceRest } = stableChoice, message3 = new Proxy(sourceMessage, {
+        }), { message: sourceMessage, finish_reason, index, logprobs, ...choiceRest } = stableChoice, message4 = new Proxy(sourceMessage, {
           get(target, property, receiver) {
             return property === "content" ? validated.content : property === "refusal" ? validated.refusal : property === "tool_calls" ? validated.toolCallCollection : Reflect.get(target, property, receiver);
           }
-        }), { content = null, function_call, tool_calls, audio, ...messageRest } = message3, finishReason = finish_reason ?? (audioDoneChoiceIndexes.has(index) && isCompleteAudio(audio) ? "stop" : null);
+        }), { content = null, function_call, tool_calls, audio, ...messageRest } = message4, finishReason = finish_reason ?? (audioDoneChoiceIndexes.has(index) && isCompleteAudio(audio) ? "stop" : null);
         if (!finishReason)
           throw new OpenAIError(`missing finish_reason for choice ${index}`);
-        let audioResponse = audio ? { audio } : {}, role = message3.role;
+        let audioResponse = audio ? { audio } : {}, role = message4.role;
         if (!role)
           throw new OpenAIError(`missing role for choice ${index}`);
         if (function_call) {
@@ -6505,7 +6505,7 @@ ${underline}`);
               content,
               function_call: { arguments: args, name },
               role,
-              refusal: message3.refusal ?? null
+              refusal: message4.refusal ?? null
             },
             finish_reason: finishReason,
             index,
@@ -6522,7 +6522,7 @@ ${underline}`);
             ...audioResponse,
             role,
             content,
-            refusal: message3.refusal ?? null,
+            refusal: message4.refusal ?? null,
             tool_calls: mapCapturedSnapshotArray(tool_calls, MAX_STREAM_TOOL_CALLS, "tool-call", (tool_call, i) => {
               let captured = validated.toolCalls.get(i);
               if (!captured) {
@@ -6572,7 +6572,7 @@ ${underline}`);
           }
         } : {
           ...choiceRest,
-          message: { ...messageRest, ...audioResponse, content, role, refusal: message3.refusal ?? null },
+          message: { ...messageRest, ...audioResponse, content, role, refusal: message4.refusal ?? null },
           finish_reason: finishReason,
           index,
           logprobs
@@ -6672,16 +6672,16 @@ ${underline}`);
             if ("error" in item && hasOwn(item, "error") && typeof item.error == "object" && item.error !== null)
               throw new APIError(void 0, item.error, void 0, void 0);
             if (isChatCompletionReadableStreamMessage(item)) {
-              let message3 = getChatCompletionReadableStreamMessage(item);
+              let message4 = getChatCompletionReadableStreamMessage(item);
               if (__classPrivateFieldGet(this, _ChatCompletionStream_currentChatCompletionSnapshot, "f")) {
                 let toolCalls = __classPrivateFieldGet(this, _ChatCompletionStream_currentChatCompletionSnapshot, "f").choices[0]?.message.tool_calls;
-                for (let [index, id] of message3.tool_call_ids?.entries() ?? []) {
+                for (let [index, id] of message4.tool_call_ids?.entries() ?? []) {
                   let toolCall = toolCalls?.[index];
                   toolCall && id && (toolCall.id = id);
                 }
                 this._addChatCompletion(__classPrivateFieldGet(this, _ChatCompletionStream_instances, "m", _ChatCompletionStream_endRequest).call(this)), chatId = void 0;
               }
-              this._addMessage(message3.message);
+              this._addMessage(message4.message);
               continue;
             }
             let chunk = item;
@@ -6800,9 +6800,9 @@ ${underline}`);
             let choice = captureSnapshotArrayItem(choices, choiceIndex);
             if (!choice)
               continue;
-            let message3 = captureStructuredMessageSnapshot(choice), refusal2 = captureStructuredJSONSnapshot(message3, "refusal"), content = captureStructuredJSONSnapshot(message3, "content"), validatedTools = /* @__PURE__ */ new Map(), toolCalls = captureSnapshotArray(message3, "tool_calls", MAX_STREAM_TOOL_CALLS, "tool-call");
+            let message4 = captureStructuredMessageSnapshot(choice), refusal2 = captureStructuredJSONSnapshot(message4, "refusal"), content = captureStructuredJSONSnapshot(message4, "content"), validatedTools = /* @__PURE__ */ new Map(), toolCalls = captureSnapshotArray(message4, "tool_calls", MAX_STREAM_TOOL_CALLS, "tool-call");
             validatedMessages.set(choice, Object.freeze({
-              message: message3,
+              message: message4,
               content,
               refusal: refusal2,
               toolCallCollection: toolCalls,
@@ -6996,15 +6996,15 @@ ${underline}`);
           let lastChunk, toolCallIds, iterator = this._createIterator((push) => {
             let onChunk = (chunk) => {
               lastChunk = chunk, push(chunk);
-            }, onMessage = (message3) => {
-              if (isAssistantMessage(message3)) {
-                toolCallIds = message3.tool_calls?.map((toolCall) => toolCall.id);
+            }, onMessage = (message4) => {
+              if (isAssistantMessage(message4)) {
+                toolCallIds = message4.tool_calls?.map((toolCall) => toolCall.id);
                 return;
               }
-              if (isToolMessage(message3)) {
+              if (isToolMessage(message4)) {
                 if (!lastChunk)
                   throw new OpenAIError("cannot serialize a tool message before receiving any chunks");
-                push(makeChatCompletionReadableStreamMessageChunk(lastChunk, message3, toolCallIds)), toolCallIds = void 0;
+                push(makeChatCompletionReadableStreamMessageChunk(lastChunk, message4, toolCallIds)), toolCallIds = void 0;
               }
             };
             return this.on("chunk", onChunk), this.on("message", onMessage), () => {
@@ -17140,9 +17140,9 @@ https://help.openai.com/en/articles/5112595-best-practices-for-api-key-safety
         defaultIdempotencyKey() {
           return `stainless-node-retry-${uuid4()}`;
         }
-        makeStatusError(status, error, message3, headers) {
+        makeStatusError(status, error, message4, headers) {
           let normalizedError = error && typeof error == "object" && error.error == null ? { error } : error;
-          return APIError.generate(status, normalizedError, message3, headers);
+          return APIError.generate(status, normalizedError, message4, headers);
         }
         _hasApiKeyProvider() {
           return typeof this._options.apiKey == "function";
@@ -17821,11 +17821,11 @@ https://help.openai.com/en/articles/5112595-best-practices-for-api-key-safety
   function normalizeProviderError(error) {
     if (!(error instanceof Error))
       return { message: safeJsonStringify2(error), messageCarriesBody: !1 };
-    let sdkError = error, status = extractStatus(sdkError), body = extractBody(sdkError), messageCarriesBody = body === void 0 || error.message.includes(body), message3 = status === void 0 && body === void 0 ? withCauseDetail2(error) : error.message;
+    let sdkError = error, status = extractStatus(sdkError), body = extractBody(sdkError), messageCarriesBody = body === void 0 || error.message.includes(body), message4 = status === void 0 && body === void 0 ? withCauseDetail2(error) : error.message;
     return {
       status,
       body,
-      message: message3,
+      message: message4,
       messageCarriesBody
     };
   }
@@ -18771,8 +18771,8 @@ ${json2}`
         inputProperty: inferGrammarInputProperty(tool)
       };
     } catch (error) {
-      let message3 = error instanceof Error ? error.message : String(error);
-      throw new Error(`Tool "${tool.name}" cannot use grammar constrained sampling: ${message3}.`);
+      let message4 = error instanceof Error ? error.message : String(error);
+      throw new Error(`Tool "${tool.name}" cannot use grammar constrained sampling: ${message4}.`);
     }
   }
   function createGrammarToolInputProperties(tools, supportsOpenAIGrammarTools) {
@@ -19238,16 +19238,16 @@ ${json2}`
     addCacheControlToSystemPrompt(messages, cacheControl), addCacheControlToLastTool(tools, cacheControl), addCacheControlToLastConversationMessage(messages, cacheControl);
   }
   function addCacheControlToSystemPrompt(messages, cacheControl) {
-    for (let message3 of messages)
-      if (message3.role === "system" || message3.role === "developer") {
-        addCacheControlToInstructionMessage(message3, cacheControl);
+    for (let message4 of messages)
+      if (message4.role === "system" || message4.role === "developer") {
+        addCacheControlToInstructionMessage(message4, cacheControl);
         return;
       }
   }
   function addCacheControlToLastConversationMessage(messages, cacheControl) {
     for (let i = messages.length - 1; i >= 0; i--) {
-      let message3 = messages[i];
-      if ((message3.role === "user" || message3.role === "assistant" || message3.role === "tool") && addCacheControlToMessage(message3, cacheControl))
+      let message4 = messages[i];
+      if ((message4.role === "user" || message4.role === "assistant" || message4.role === "tool") && addCacheControlToMessage(message4, cacheControl))
         return;
     }
   }
@@ -19257,16 +19257,16 @@ ${json2}`
     let lastTool = tools[tools.length - 1];
     lastTool.cache_control = cacheControl;
   }
-  function addCacheControlToInstructionMessage(message3, cacheControl) {
-    return addCacheControlToTextContent(message3, cacheControl);
+  function addCacheControlToInstructionMessage(message4, cacheControl) {
+    return addCacheControlToTextContent(message4, cacheControl);
   }
-  function addCacheControlToMessage(message3, cacheControl) {
-    return message3.role === "user" || message3.role === "assistant" || message3.role === "tool" ? addCacheControlToTextContent(message3, cacheControl) : !1;
+  function addCacheControlToMessage(message4, cacheControl) {
+    return message4.role === "user" || message4.role === "assistant" || message4.role === "tool" ? addCacheControlToTextContent(message4, cacheControl) : !1;
   }
-  function addCacheControlToTextContent(message3, cacheControl) {
-    let content = message3.content;
+  function addCacheControlToTextContent(message4, cacheControl) {
+    let content = message4.content;
     if (typeof content == "string")
-      return content.length === 0 ? !1 : (message3.content = [
+      return content.length === 0 ? !1 : (message4.content = [
         {
           type: "text",
           text: content,
@@ -19837,34 +19837,34 @@ ${rawMetadata}`), stream11.push({ type: "error", reason: output.stopReason, erro
         }
         return AnthropicError2;
       })(), APIError2 = class _APIError extends AnthropicError {
-        constructor(status, error, message3, headers, type) {
-          super(`${_APIError.makeMessage(status, error, message3)}`), this.status = status, this.headers = headers, this.requestID = headers?.get("request-id"), this.workspaceID = headers?.get("anthropic-workspace-id"), this.error = error, this.type = type ?? null;
+        constructor(status, error, message4, headers, type) {
+          super(`${_APIError.makeMessage(status, error, message4)}`), this.status = status, this.headers = headers, this.requestID = headers?.get("request-id"), this.workspaceID = headers?.get("anthropic-workspace-id"), this.error = error, this.type = type ?? null;
         }
-        static makeMessage(status, error, message3) {
-          let msg = error?.message ? typeof error.message == "string" ? error.message : JSON.stringify(error.message) : error ? JSON.stringify(error) : message3;
+        static makeMessage(status, error, message4) {
+          let msg = error?.message ? typeof error.message == "string" ? error.message : JSON.stringify(error.message) : error ? JSON.stringify(error) : message4;
           return status && msg ? `${status} ${msg}` : status ? `${status} status code (no body)` : msg || "(no status code or body)";
         }
-        static generate(status, errorResponse, message3, headers) {
+        static generate(status, errorResponse, message4, headers) {
           if (!status || !headers)
-            return new APIConnectionError2({ message: message3, cause: castToError2(errorResponse) });
+            return new APIConnectionError2({ message: message4, cause: castToError2(errorResponse) });
           let error = errorResponse, type = error?.error?.type;
-          return status === 400 ? new BadRequestError2(status, error, message3, headers, type) : status === 401 ? new AuthenticationError2(status, error, message3, headers, type) : status === 403 ? new PermissionDeniedError2(status, error, message3, headers, type) : status === 404 ? new NotFoundError2(status, error, message3, headers, type) : status === 409 ? new ConflictError2(status, error, message3, headers, type) : status === 422 ? new UnprocessableEntityError2(status, error, message3, headers, type) : status === 429 ? new RateLimitError2(status, error, message3, headers, type) : status >= 500 ? new InternalServerError2(status, error, message3, headers, type) : new _APIError(status, error, message3, headers, type);
+          return status === 400 ? new BadRequestError2(status, error, message4, headers, type) : status === 401 ? new AuthenticationError2(status, error, message4, headers, type) : status === 403 ? new PermissionDeniedError2(status, error, message4, headers, type) : status === 404 ? new NotFoundError2(status, error, message4, headers, type) : status === 409 ? new ConflictError2(status, error, message4, headers, type) : status === 422 ? new UnprocessableEntityError2(status, error, message4, headers, type) : status === 429 ? new RateLimitError2(status, error, message4, headers, type) : status >= 500 ? new InternalServerError2(status, error, message4, headers, type) : new _APIError(status, error, message4, headers, type);
         }
       }, APIUserAbortError2 = class extends APIError2 {
-        constructor({ message: message3 } = {}) {
-          super(void 0, void 0, message3 || "Request was aborted.", void 0);
+        constructor({ message: message4 } = {}) {
+          super(void 0, void 0, message4 || "Request was aborted.", void 0);
         }
       }, APIConnectionError2 = class extends APIError2 {
-        constructor({ message: message3, cause }) {
-          super(void 0, void 0, message3 || "Connection error.", void 0), cause && (this.cause = cause);
+        constructor({ message: message4, cause }) {
+          super(void 0, void 0, message4 || "Connection error.", void 0), cause && (this.cause = cause);
         }
       }, APIConnectionTimeoutError2 = class extends APIConnectionError2 {
-        constructor({ message: message3 } = {}) {
-          super({ message: message3 ?? "Request timed out." });
+        constructor({ message: message4 } = {}) {
+          super({ message: message4 ?? "Request timed out." });
         }
       }, RetryableError = class extends AnthropicError {
-        constructor(message3, { cause } = {}) {
-          super(message3 ?? "Retryable error."), cause !== void 0 && (this.cause = cause);
+        constructor(message4, { cause } = {}) {
+          super(message4 ?? "Retryable error."), cause !== void 0 && (this.cause = cause);
         }
       }, BadRequestError2 = class extends APIError2 {
       }, AuthenticationError2 = class extends APIError2 {
@@ -20561,8 +20561,8 @@ ${rawMetadata}`), stream11.push({ type: "error", reason: output.stopReason, erro
       GRANT_TYPE_JWT_BEARER = "urn:ietf:params:oauth:grant-type:jwt-bearer", GRANT_TYPE_REFRESH_TOKEN = "refresh_token", TOKEN_ENDPOINT = "/v1/oauth/token", OAUTH_API_BETA_HEADER = "oauth-2025-04-20", FEDERATION_BETA_HEADER = "oidc-federation-2026-04-01", ADVISORY_REFRESH_THRESHOLD_IN_SECONDS = 120, MANDATORY_REFRESH_THRESHOLD_IN_SECONDS = 30, ADVISORY_REFRESH_BACKOFF_IN_SECONDS = 5, MAX_TOKEN_RESPONSE_BYTES = 1 << 20;
       MAX_ERROR_BODY_CHARS = 2e3, SAFE_ERROR_KEYS = /* @__PURE__ */ new Set(["error", "error_description", "error_uri"]);
       WorkloadIdentityError = class extends AnthropicError {
-        constructor(message3, statusCode = null, body = null, requestId3 = null) {
-          super(message3), this.statusCode = statusCode, this.body = body, this.requestId = requestId3;
+        constructor(message4, statusCode = null, body = null, requestId3 = null) {
+          super(message4), this.statusCode = statusCode, this.body = body, this.requestId = requestId3;
         }
       };
     }
@@ -20725,8 +20725,8 @@ ${rawMetadata}`), stream11.push({ type: "error", reason: output.stopReason, erro
     let envLevel = readEnv2("ANTHROPIC_LOG");
     return (!cachedDefaultLogger || envLevel !== lastEnvLevel) && (lastEnvLevel = envLevel, cachedDefaultLogger = filterLogger(console, parseLogLevel2(envLevel, "process.env['ANTHROPIC_LOG']", filterLogger(console, defaultLogLevel)) ?? defaultLogLevel)), cachedDefaultLogger;
   }
-  function debugLogRequestDetails(logger, message3, details) {
-    logger.debug !== noop2 && logger.debug(message3, formatRequestDetails2(details));
+  function debugLogRequestDetails(logger, message4, details) {
+    logger.debug !== noop2 && logger.debug(message4, formatRequestDetails2(details));
   }
   var defaultLogLevel, levelNumbers2, parseLogLevel2, noopLogger2, cachedLoggers2, lastEnvLevel, cachedDefaultLogger, formatRequestDetails2, init_log2 = __esm({
     "node_modules/@anthropic-ai/sdk/internal/utils/log.mjs"() {
@@ -22458,9 +22458,9 @@ ${underline}`);
       for (let tool of tools)
         wasCreatedByStainlessHelper(tool) && helpers.add(tool[SDK_HELPER_SYMBOL]);
     if (messages)
-      for (let message3 of messages) {
-        wasCreatedByStainlessHelper(message3) && helpers.add(message3[SDK_HELPER_SYMBOL]);
-        let content = message3.content;
+      for (let message4 of messages) {
+        wasCreatedByStainlessHelper(message4) && helpers.add(message4[SDK_HELPER_SYMBOL]);
+        let content = message4.content;
         if (Array.isArray(content))
           for (let block of content) {
             wasCreatedByStainlessHelper(block) && helpers.add(block[SDK_HELPER_SYMBOL]);
@@ -23205,12 +23205,12 @@ ${underline}`);
       Object.defineProperty(exports, "__esModule", { value: !0 });
       exports.Webhook = exports.WebhookVerificationError = void 0;
       var base64 = require_base64(), sha256 = require_sha256(), timing_safe_equal_1 = require_timing_safe_equal(), WEBHOOK_TOLERANCE_IN_SECONDS = 300, ExtendableError = class _ExtendableError extends Error {
-        constructor(message3) {
-          super(message3), Object.setPrototypeOf(this, _ExtendableError.prototype), this.name = "ExtendableError", this.stack = new Error(message3).stack;
+        constructor(message4) {
+          super(message4), Object.setPrototypeOf(this, _ExtendableError.prototype), this.name = "ExtendableError", this.stack = new Error(message4).stack;
         }
       }, WebhookVerificationError = class _WebhookVerificationError extends ExtendableError {
-        constructor(message3) {
-          super(message3), Object.setPrototypeOf(this, _WebhookVerificationError.prototype), this.name = "WebhookVerificationError";
+        constructor(message4) {
+          super(message4), Object.setPrototypeOf(this, _WebhookVerificationError.prototype), this.name = "WebhookVerificationError";
         }
       };
       exports.WebhookVerificationError = WebhookVerificationError;
@@ -23735,8 +23735,8 @@ ${underline}`);
       ToolError = /* @__PURE__ */ (() => {
         class ToolError2 extends Error {
           constructor(content) {
-            let message3 = typeof content == "string" ? content : content.map((block) => block.type === "text" ? block.text : `[${block.type}]`).join(" ");
-            super(message3), this.name = "ToolError", this.content = content;
+            let message4 = typeof content == "string" ? content : content.map((block) => block.type === "text" ? block.text : `[${block.type}]`).join(" ");
+            super(message4), this.name = "ToolError", this.content = content;
           }
         }
         return ToolError2;
@@ -24216,8 +24216,8 @@ ${underline}`);
       init_error3();
       init_sync_interval();
       MEMORY_FLUSH_TIMEOUT_MS = 3e4, MARKER_PATH = ".anthropic-memory-store", SessionMemoryError = class extends AnthropicError {
-        constructor(message3, cause) {
-          super(message3), this.name = "SessionMemoryError", cause !== void 0 && (this.cause = cause);
+        constructor(message4, cause) {
+          super(message4), this.name = "SessionMemoryError", cause !== void 0 && (this.cause = cause);
         }
       }, SessionMemoryStores = class {
         constructor(_client, _opts) {
@@ -25688,11 +25688,11 @@ ${underline}`);
   function getOutputFormat(params) {
     return params?.output_format ?? params?.output_config?.format;
   }
-  function maybeParseBetaMessage(message3, params, opts) {
+  function maybeParseBetaMessage(message4, params, opts) {
     let outputFormat = getOutputFormat(params);
     return !params || !("parse" in (outputFormat ?? {})) ? {
-      ...message3,
-      content: message3.content.map((block) => {
+      ...message4,
+      content: message4.content.map((block) => {
         if (block.type === "text") {
           let parsedBlock = Object.defineProperty({ ...block }, "parsed_output", {
             value: null,
@@ -25708,10 +25708,10 @@ ${underline}`);
         return block;
       }),
       parsed_output: null
-    } : parseBetaMessage(message3, params, opts);
+    } : parseBetaMessage(message4, params, opts);
   }
-  function parseBetaMessage(message3, params, opts) {
-    let firstParsedOutput = null, content = message3.content.map((block) => {
+  function parseBetaMessage(message4, params, opts) {
+    let firstParsedOutput = null, content = message4.content.map((block) => {
       if (block.type === "text") {
         let parsedOutput = parseBetaOutputFormat(params, block.text);
         firstParsedOutput === null && (firstParsedOutput = parsedOutput);
@@ -25729,7 +25729,7 @@ ${underline}`);
       return block;
     });
     return {
-      ...message3,
+      ...message4,
       content,
       parsed_output: firstParsedOutput
     };
@@ -26029,8 +26029,8 @@ ${underline}`);
           }
           static createMessage(messages, params, options, { logger } = {}) {
             let runner = new BetaMessageStream2(params, { logger });
-            for (let message3 of params.messages)
-              runner._addMessageParam(message3);
+            for (let message4 of params.messages)
+              runner._addMessageParam(message4);
             return __classPrivateFieldSet2(runner, _BetaMessageStream_params, { ...params, stream: !0 }, "f"), runner._run(() => runner._createMessage(messages, { ...params, stream: !0 }, { ...options, headers: { ...options?.headers, [STAINLESS_HELPER_METHOD_HEADER]: "stream" } })), runner;
           }
           _run(executor) {
@@ -26038,11 +26038,11 @@ ${underline}`);
               this._emitFinal(), this._emit("end");
             }, __classPrivateFieldGet2(this, _BetaMessageStream_handleError, "f"));
           }
-          _addMessageParam(message3) {
-            this.messages.push(message3);
+          _addMessageParam(message4) {
+            this.messages.push(message4);
           }
-          _addMessage(message3, emit = !0) {
-            this.receivedMessages.push(message3), emit && this._emit("message", message3);
+          _addMessage(message4, emit = !0) {
+            this.receivedMessages.push(message4), emit && this._emit("message", message4);
           }
           async _createMessage(messages, params, options) {
             let signal = options?.signal, abortHandler;
@@ -26401,8 +26401,8 @@ ${underline}`);
           /** Sends the request as `client.beta.messages.stream()` does. */
           static start(messages, params, options, onToolCall) {
             let stream11 = new BetaToolRunnerStream2({ ...params, stream: !0 }, onToolCall);
-            for (let message3 of params.messages)
-              stream11._addMessageParam(message3);
+            for (let message4 of params.messages)
+              stream11._addMessageParam(message4);
             return stream11._run(() => stream11._createMessage(messages, { ...params, stream: !0 }, { ...options, headers: { ...options?.headers, [STAINLESS_HELPER_METHOD_HEADER]: "stream" } })), stream11;
           }
           _emit(event, ...args) {
@@ -26639,13 +26639,13 @@ ${underline}`);
                   if (yield* __classPrivateFieldGet2(this, _BetaToolRunner_instances, "m", _BetaToolRunner_send).call(this, params), __classPrivateFieldGet2(this, _BetaToolRunner_mutated, "f"))
                     __classPrivateFieldSet2(this, _BetaToolRunner_lastStopReason, null, "f");
                   else {
-                    let message3 = await __classPrivateFieldGet2(this, _BetaToolRunner_message, "f"), nextStep = determineNextStepFromStopReason(message3.stop_reason);
-                    __classPrivateFieldSet2(this, _BetaToolRunner_lastStopReason, message3.stop_reason, "f"), __classPrivateFieldGet2(this, _BetaToolRunner_state, "f").params.messages.push({
-                      role: message3.role,
-                      content: message3.content
+                    let message4 = await __classPrivateFieldGet2(this, _BetaToolRunner_message, "f"), nextStep = determineNextStepFromStopReason(message4.stop_reason);
+                    __classPrivateFieldSet2(this, _BetaToolRunner_lastStopReason, message4.stop_reason, "f"), __classPrivateFieldGet2(this, _BetaToolRunner_state, "f").params.messages.push({
+                      role: message4.role,
+                      content: message4.content
                     });
                     let { container } = __classPrivateFieldGet2(this, _BetaToolRunner_state, "f").params;
-                    if (message3.container && (container == null ? __classPrivateFieldGet2(this, _BetaToolRunner_state, "f").params.container = message3.container.id : typeof container == "object" && container.id == null && (__classPrivateFieldGet2(this, _BetaToolRunner_state, "f").params.container = { ...container, id: message3.container.id })), nextStep === "stop") {
+                    if (message4.container && (container == null ? __classPrivateFieldGet2(this, _BetaToolRunner_state, "f").params.container = message4.container.id : typeof container == "object" && container.id == null && (__classPrivateFieldGet2(this, _BetaToolRunner_state, "f").params.container = { ...container, id: message4.container.id })), nextStep === "stop") {
                       yield* __classPrivateFieldGet2(this, _BetaToolRunner_instances, "m", _BetaToolRunner_compactAfterFinalTurn).call(this);
                       break;
                     }
@@ -26694,8 +26694,8 @@ ${underline}`);
            * }
            */
           async generateToolResponse(signal = __classPrivateFieldGet2(this, _BetaToolRunner_options, "f").signal) {
-            let message3 = await __classPrivateFieldGet2(this, _BetaToolRunner_message, "f") ?? this.params.messages.at(-1);
-            return message3 ? __classPrivateFieldGet2(this, _BetaToolRunner_instances, "m", _BetaToolRunner_generateToolResponse).call(this, message3, signal) : null;
+            let message4 = await __classPrivateFieldGet2(this, _BetaToolRunner_message, "f") ?? this.params.messages.at(-1);
+            return message4 ? __classPrivateFieldGet2(this, _BetaToolRunner_instances, "m", _BetaToolRunner_generateToolResponse).call(this, message4, signal) : null;
           }
           /**
            * Hold a tool call of the current reply until you are done with the reply, which is when it runs without
@@ -26915,8 +26915,8 @@ ${underline}`);
           let lastMessage = __classPrivateFieldGet2(this, _BetaToolRunner_message, "f");
           try {
             yield* __classPrivateFieldGet2(this, _BetaToolRunner_instances, "m", _BetaToolRunner_send).call(this, { ...params, compaction });
-            let message3 = await __classPrivateFieldGet2(this, _BetaToolRunner_message, "f");
-            message3.content.some((block) => block.type === "compaction" && block.content) ? (__classPrivateFieldGet2(this, _BetaToolRunner_instances, "m", _BetaToolRunner_recordRemovalsFromHistory).call(this), __classPrivateFieldGet2(this, _BetaToolRunner_state, "f").params.messages = [{ role: message3.role, content: message3.content }]) : (loggerFor2(this.client).warn("Compaction produced no summary; keeping the conversation as it is."), __classPrivateFieldSet2(this, _BetaToolRunner_message, lastMessage, "f"));
+            let message4 = await __classPrivateFieldGet2(this, _BetaToolRunner_message, "f");
+            message4.content.some((block) => block.type === "compaction" && block.content) ? (__classPrivateFieldGet2(this, _BetaToolRunner_instances, "m", _BetaToolRunner_recordRemovalsFromHistory).call(this), __classPrivateFieldGet2(this, _BetaToolRunner_state, "f").params.messages = [{ role: message4.role, content: message4.content }]) : (loggerFor2(this.client).warn("Compaction produced no summary; keeping the conversation as it is."), __classPrivateFieldSet2(this, _BetaToolRunner_message, lastMessage, "f"));
           } finally {
             __classPrivateFieldSet2(this, _BetaToolRunner_compaction, { status: "idle" }, "f");
           }
@@ -26929,12 +26929,12 @@ ${underline}`);
           return runnable;
         }, _BetaToolRunner_availableToolNames = function() {
           let available = new Set(__classPrivateFieldGet2(this, _BetaToolRunner_instances, "m", _BetaToolRunner_runnableTools).call(this).keys());
-          for (let message3 of [...__classPrivateFieldGet2(this, _BetaToolRunner_state, "f").params.messages, __classPrivateFieldGet2(this, _BetaToolRunner_instances, "m", _BetaToolRunner_pendingToolChangesMessage).call(this)])
-            if (typeof message3.content != "string") {
-              for (let block of message3.content)
-                if (message3.role === "system")
+          for (let message4 of [...__classPrivateFieldGet2(this, _BetaToolRunner_state, "f").params.messages, __classPrivateFieldGet2(this, _BetaToolRunner_instances, "m", _BetaToolRunner_pendingToolChangesMessage).call(this)])
+            if (typeof message4.content != "string") {
+              for (let block of message4.content)
+                if (message4.role === "system")
                   applyToolChange(block, available);
-                else if (message3.role === "assistant" && block.type === "compaction")
+                else if (message4.role === "assistant" && block.type === "compaction")
                   for (let change of block.tool_changes ?? [])
                     applyToolChange(change, available);
             }
@@ -27059,7 +27059,7 @@ Please migrate to a newer model. Visit https://docs.anthropic.com/en/docs/resour
                 { "anthropic-beta": [...params.betas ?? [], "structured-outputs-2025-12-15"].toString() },
                 options?.headers
               ])
-            }, this.create(params, options).then((message3) => parseBetaMessage(message3, params, { logger: this._client.logger ?? console }));
+            }, this.create(params, options).then((message4) => parseBetaMessage(message4, params, { logger: this._client.logger ?? console }));
           }
           /**
            * Create a Message stream
@@ -30594,19 +30594,19 @@ Please migrate to a newer model. Visit https://docs.anthropic.com/en/docs/resour
   function getOutputFormat2(params) {
     return params?.output_config?.format;
   }
-  function maybeParseMessage(message3, params, opts) {
+  function maybeParseMessage(message4, params, opts) {
     let outputFormat = getOutputFormat2(params);
     return !params || !("parse" in (outputFormat ?? {})) ? {
-      ...message3,
-      content: message3.content.map((block) => block.type === "text" ? Object.defineProperty({ ...block }, "parsed_output", {
+      ...message4,
+      content: message4.content.map((block) => block.type === "text" ? Object.defineProperty({ ...block }, "parsed_output", {
         value: null,
         enumerable: !1
       }) : block),
       parsed_output: null
-    } : parseMessage(message3, params, opts);
+    } : parseMessage(message4, params, opts);
   }
-  function parseMessage(message3, params, opts) {
-    let firstParsedOutput = null, content = message3.content.map((block) => {
+  function parseMessage(message4, params, opts) {
+    let firstParsedOutput = null, content = message4.content.map((block) => {
       if (block.type === "text") {
         let parsedOutput = parseOutputFormat(params, block.text);
         return firstParsedOutput === null && (firstParsedOutput = parsedOutput), Object.defineProperty({ ...block }, "parsed_output", {
@@ -30617,7 +30617,7 @@ Please migrate to a newer model. Visit https://docs.anthropic.com/en/docs/resour
       return block;
     });
     return {
-      ...message3,
+      ...message4,
       content,
       parsed_output: firstParsedOutput
     };
@@ -30722,8 +30722,8 @@ Please migrate to a newer model. Visit https://docs.anthropic.com/en/docs/resour
           }
           static createMessage(messages, params, options, { logger } = {}) {
             let runner = new MessageStream2(params, { logger });
-            for (let message3 of params.messages)
-              runner._addMessageParam(message3);
+            for (let message4 of params.messages)
+              runner._addMessageParam(message4);
             return __classPrivateFieldSet2(runner, _MessageStream_params, { ...params, stream: !0 }, "f"), runner._run(() => runner._createMessage(messages, { ...params, stream: !0 }, { ...options, headers: { ...options?.headers, [STAINLESS_HELPER_METHOD_HEADER]: "stream" } })), runner;
           }
           _run(executor) {
@@ -30731,11 +30731,11 @@ Please migrate to a newer model. Visit https://docs.anthropic.com/en/docs/resour
               this._emitFinal(), this._emit("end");
             }, __classPrivateFieldGet2(this, _MessageStream_handleError, "f"));
           }
-          _addMessageParam(message3) {
-            this.messages.push(message3);
+          _addMessageParam(message4) {
+            this.messages.push(message4);
           }
-          _addMessage(message3, emit = !0) {
-            this.receivedMessages.push(message3), emit && this._emit("message", message3);
+          _addMessage(message4, emit = !0) {
+            this.receivedMessages.push(message4), emit && this._emit("message", message4);
           }
           async _createMessage(messages, params, options) {
             let signal = options?.signal, abortHandler;
@@ -31302,7 +31302,7 @@ Please migrate to a newer model. Visit https://docs.anthropic.com/en/docs/resour
            * ```
            */
           parse(params, options) {
-            return this.create(params, options).then((message3) => parseMessage(message3, params, { logger: this._client.logger ?? console }));
+            return this.create(params, options).then((message4) => parseMessage(message4, params, { logger: this._client.logger ?? console }));
           }
           /**
            * Create a Message stream.
@@ -31917,8 +31917,8 @@ new Anthropic({ apiKey, dangerouslyAllowBrowser: true });
           getUserAgent() {
             return `Anthropic/JS ${VERSION2}`;
           }
-          makeStatusError(status, error, message3, headers) {
-            return APIError2.generate(status, error, message3, headers);
+          makeStatusError(status, error, message4, headers) {
+            return APIError2.generate(status, error, message4, headers);
           }
           buildURL(path4, query, defaultBaseURL) {
             let baseURL = !__classPrivateFieldGet2(this, _BaseAnthropic_instances, "m", _BaseAnthropic_baseURLOverridden).call(this) && defaultBaseURL || this.baseURL, url = isAbsoluteURL2(path4) ? new URL(path4) : new URL(baseURL + (baseURL.endsWith("/") && path4.startsWith("/") ? path4.slice(1) : path4)), defaultQuery = this.defaultQuery(), pathQuery = Object.fromEntries(url.searchParams);
@@ -32251,8 +32251,8 @@ new Anthropic({ apiKey, dangerouslyAllowBrowser: true });
   });
 
   // node_modules/@earendil-works/pi-ai/dist/api/strict-tool-limits.js
-  function isStrictToolLimitErrorMessage(message3) {
-    return STRICT_TOOL_LIMIT_ERROR_MESSAGES.some((limitMessage) => message3.includes(limitMessage));
+  function isStrictToolLimitErrorMessage(message4) {
+    return STRICT_TOOL_LIMIT_ERROR_MESSAGES.some((limitMessage) => message4.includes(limitMessage));
   }
   function markStrictToolLimitsExceeded(sessionId) {
     if (sessionId !== void 0 && (sessionsOverStrictToolLimits.add(sessionId), sessionsOverStrictToolLimits.size > MAX_SESSIONS_OVER_STRICT_TOOL_LIMITS)) {
@@ -32417,7 +32417,7 @@ new Anthropic({ apiKey, dangerouslyAllowBrowser: true });
   function recordThreadReply(model2, thread, params, output, isOAuth, allowEmptySignature) {
     if (output.responseId === void 0 || output.responseModel !== void 0)
       return;
-    let reply = convertMessages2(transformMessages([output], model2, normalizeToolCallId), isOAuth, void 0, allowEmptySignature).messages.filter((message3) => message3.role === "assistant"), prefix = [...params.messages, ...reply];
+    let reply = convertMessages2(transformMessages([output], model2, normalizeToolCallId), isOAuth, void 0, allowEmptySignature).messages.filter((message4) => message4.role === "assistant"), prefix = [...params.messages, ...reply];
     setThreadState(thread.sessionId, {
       prefixCount: prefix.length,
       prefixHash: hashThreadPrefix(model2, params, prefix),
@@ -32543,8 +32543,8 @@ new Anthropic({ apiKey, dangerouslyAllowBrowser: true });
           let event = parseJsonWithRepair(sse2.data);
           event.type === "message_start" ? sawMessageStart = !0 : event.type === "message_stop" && (sawMessageEnd = !0), yield event;
         } catch (error) {
-          let message3 = error instanceof Error ? error.message : String(error);
-          throw new Error(`Could not parse Anthropic SSE event ${sse2.event}: ${message3}; data=${sse2.data}; raw=${sse2.raw.join("\\n")}`);
+          let message4 = error instanceof Error ? error.message : String(error);
+          throw new Error(`Could not parse Anthropic SSE event ${sse2.event}: ${message4}; data=${sse2.data}; raw=${sse2.raw.join("\\n")}`);
         }
     }
     if (sawMessageStart && !sawMessageEnd)
@@ -33317,8 +33317,8 @@ ${names2.map((name) => `- ${name}`).join(`
         return normalizeIdPart(id);
       let [callId, itemId] = id.split("|"), normalizedCallId = normalizeIdPart(callId), normalizedItemId = source.provider !== model2.provider || source.api !== model2.api ? buildForeignResponsesItemId(itemId) : normalizeIdPart(itemId);
       return normalizedItemId.startsWith("fc_") || (normalizedItemId = normalizeIdPart(`fc_${normalizedItemId}`)), `${normalizedCallId}|${normalizedItemId}`;
-    }, transformedMessages = transformMessages(normalizedContext.messages, model2, normalizeToolCallId2), toolSupport = getResponsesToolSupport(options ?? {}), transcriptTools = resolveTranscriptTools(normalizedContext.messages, toolSupport), declaredAdditionalTools = !1, unavailableTools = /* @__PURE__ */ new Set(), appendSystemToolAdditions = (message3, seed) => {
-      let tools = message3.toolsAdded ?? [];
+    }, transformedMessages = transformMessages(normalizedContext.messages, model2, normalizeToolCallId2), toolSupport = getResponsesToolSupport(options ?? {}), transcriptTools = resolveTranscriptTools(normalizedContext.messages, toolSupport), declaredAdditionalTools = !1, unavailableTools = /* @__PURE__ */ new Set(), appendSystemToolAdditions = (message4, seed) => {
+      let tools = message4.toolsAdded ?? [];
       for (let tool of tools)
         unavailableTools.delete(tool.name);
       if (tools.length === 0)
@@ -34333,7 +34333,7 @@ ${CHATGPT_WORKSPACE_LIMIT_HINT}` : output.errorMessage = errorMessage2, stream11
   });
   function cloudflareErrorMessage(errors) {
     if (Array.isArray(errors)) {
-      let messages = errors.map((error) => isRecord2(error) && typeof error.message == "string" ? error.message : void 0).filter((message3) => message3 !== void 0);
+      let messages = errors.map((error) => isRecord2(error) && typeof error.message == "string" ? error.message : void 0).filter((message4) => message4 !== void 0);
       if (messages.length > 0)
         return `${LABEL} error: ${messages.join("; ")}`;
     }
@@ -34458,8 +34458,8 @@ ${CHATGPT_WORKSPACE_LIMIT_HINT}` : output.errorMessage = errorMessage2, stream11
         if (this._errors.length === 0)
           return null;
         for (var counts = {}, mainError = null, mainErrorCount = 0, i = 0; i < this._errors.length; i++) {
-          var error = this._errors[i], message3 = error.message, count = (counts[message3] || 0) + 1;
-          counts[message3] = count, count >= mainErrorCount && (mainError = error, mainErrorCount = count);
+          var error = this._errors[i], message4 = error.message, count = (counts[message4] || 0) + 1;
+          counts[message4] = count, count >= mainErrorCount && (mainError = error, mainErrorCount = count);
         }
         return mainError;
       };
@@ -34547,8 +34547,8 @@ ${CHATGPT_WORKSPACE_LIMIT_HINT}` : output.errorMessage = errorMessage2, stream11
         "Network request failed"
         // `cross-fetch`
       ], AbortError = class extends Error {
-        constructor(message3) {
-          super(), message3 instanceof Error ? (this.originalError = message3, { message: message3 } = message3) : (this.originalError = new Error(message3), this.originalError.stack = this.stack), this.name = "AbortError", this.message = message3;
+        constructor(message4) {
+          super(), message4 instanceof Error ? (this.originalError = message4, { message: message4 } = message4) : (this.originalError = new Error(message4), this.originalError.stack = this.stack), this.name = "AbortError", this.message = message4;
         }
       }, decorateErrorWithCounts = (error, attemptNumber, options) => {
         let retriesLeft = options.retries - (attemptNumber - 1);
@@ -47642,8 +47642,8 @@ ${CHATGPT_WORKSPACE_LIMIT_HINT}` : output.errorMessage = errorMessage2, stream11
        * g3-prettier-ignore-file
        */
       HTTPClientError = class extends Error {
-        constructor(message3, opts) {
-          let msg = message3;
+        constructor(message4, opts) {
+          let msg = message4;
           opts?.cause && (msg += `: ${opts.cause}`), super(msg, opts), this.name = "HTTPClientError", typeof this.cause > "u" && (this.cause = opts?.cause);
         }
       }, UnexpectedClientError = class extends HTTPClientError {
@@ -47675,9 +47675,9 @@ ${CHATGPT_WORKSPACE_LIMIT_HINT}` : output.errorMessage = errorMessage2, stream11
        * g3-prettier-ignore-file
        */
       GoogleGenAiError = class extends Error {
-        constructor(message3, httpMeta) {
+        constructor(message4, httpMeta) {
           var _a7, _b, _c, _d;
-          super(message3), this.statusCode = (_a7 = httpMeta?.response) === null || _a7 === void 0 ? void 0 : _a7.status, this.body = (_b = httpMeta?.body) !== null && _b !== void 0 ? _b : "", this.headers = (_c = httpMeta?.response) === null || _c === void 0 ? void 0 : _c.headers, this.contentType = ((_d = httpMeta?.response) === null || _d === void 0 ? void 0 : _d.headers.get("content-type")) || "", this.rawResponse = httpMeta?.response, this.name = "GoogleGenAiError";
+          super(message4), this.statusCode = (_a7 = httpMeta?.response) === null || _a7 === void 0 ? void 0 : _a7.status, this.body = (_b = httpMeta?.body) !== null && _b !== void 0 ? _b : "", this.headers = (_c = httpMeta?.response) === null || _c === void 0 ? void 0 : _c.headers, this.contentType = ((_d = httpMeta?.response) === null || _d === void 0 ? void 0 : _d.headers.get("content-type")) || "", this.rawResponse = httpMeta?.response, this.name = "GoogleGenAiError";
         }
       };
       /**
@@ -47689,32 +47689,32 @@ ${CHATGPT_WORKSPACE_LIMIT_HINT}` : output.errorMessage = errorMessage2, stream11
        */
       GeminiNextGenAPIClientError = class extends Error {
       }, APIError3 = class _APIError extends GeminiNextGenAPIClientError {
-        constructor(status, error, message3, headers) {
-          super(_APIError.makeMessage(status, error, message3)), this.status = status, this.headers = headers, this.error = error, this.statusCode = status, this.body = stringifyErrorBody(error), this.contentType = headers?.get("content-type") || "", this.rawResponse = void 0, this.cause = void 0, this.name = this.constructor.name, Object.setPrototypeOf(this, new.target.prototype);
+        constructor(status, error, message4, headers) {
+          super(_APIError.makeMessage(status, error, message4)), this.status = status, this.headers = headers, this.error = error, this.statusCode = status, this.body = stringifyErrorBody(error), this.contentType = headers?.get("content-type") || "", this.rawResponse = void 0, this.cause = void 0, this.name = this.constructor.name, Object.setPrototypeOf(this, new.target.prototype);
         }
-        static makeMessage(status, error, message3) {
+        static makeMessage(status, error, message4) {
           var _a7;
-          let errorMessage2 = error && isPlainObject$2(error) && typeof error.message == "string" ? error.message : void 0, errorBody = stringifyErrorBody(error), msg = (_a7 = errorMessage2 ?? message3) !== null && _a7 !== void 0 ? _a7 : errorBody || "An error occurred";
+          let errorMessage2 = error && isPlainObject$2(error) && typeof error.message == "string" ? error.message : void 0, errorBody = stringifyErrorBody(error), msg = (_a7 = errorMessage2 ?? message4) !== null && _a7 !== void 0 ? _a7 : errorBody || "An error occurred";
           return `${status ? `${status} ` : ""}${msg}`;
         }
-        static generate(status, errorResponse, message3, headers) {
+        static generate(status, errorResponse, message4, headers) {
           return !status || !headers ? new APIConnectionError3({
-            message: message3,
+            message: message4,
             cause: errorResponse instanceof Error ? errorResponse : void 0
-          }) : status === 400 ? new BadRequestError3(status, errorResponse, message3, headers) : status === 401 ? new AuthenticationError3(status, errorResponse, message3, headers) : status === 403 ? new PermissionDeniedError3(status, errorResponse, message3, headers) : status === 404 ? new NotFoundError3(status, errorResponse, message3, headers) : status === 409 ? new ConflictError3(status, errorResponse, message3, headers) : status === 422 ? new UnprocessableEntityError3(status, errorResponse, message3, headers) : status === 429 ? new RateLimitError3(status, errorResponse, message3, headers) : status >= 500 ? new InternalServerError3(status, errorResponse, message3, headers) : new _APIError(status, errorResponse, message3, headers);
+          }) : status === 400 ? new BadRequestError3(status, errorResponse, message4, headers) : status === 401 ? new AuthenticationError3(status, errorResponse, message4, headers) : status === 403 ? new PermissionDeniedError3(status, errorResponse, message4, headers) : status === 404 ? new NotFoundError3(status, errorResponse, message4, headers) : status === 409 ? new ConflictError3(status, errorResponse, message4, headers) : status === 422 ? new UnprocessableEntityError3(status, errorResponse, message4, headers) : status === 429 ? new RateLimitError3(status, errorResponse, message4, headers) : status >= 500 ? new InternalServerError3(status, errorResponse, message4, headers) : new _APIError(status, errorResponse, message4, headers);
         }
       }, APIUserAbortError3 = class extends APIError3 {
-        constructor({ message: message3 } = {}) {
-          super(void 0, void 0, message3 || "Request was aborted.", void 0);
+        constructor({ message: message4 } = {}) {
+          super(void 0, void 0, message4 || "Request was aborted.", void 0);
         }
       }, APIConnectionError3 = class extends APIError3 {
-        constructor({ message: message3, cause }) {
-          super(void 0, void 0, message3 || "Connection error.", void 0), this.cause = cause;
+        constructor({ message: message4, cause }) {
+          super(void 0, void 0, message4 || "Connection error.", void 0), this.cause = cause;
         }
       }, APIConnectionTimeoutError3 = class extends APIConnectionError3 {
-        constructor({ message: message3 } = {}) {
+        constructor({ message: message4 } = {}) {
           super({
-            message: message3 || "Request timed out. This is a client-side timeout. You can increase the timeout by setting the `timeout` argument in your request or client http options."
+            message: message4 || "Request timed out. This is a client-side timeout. You can increase the timeout by setting the `timeout` argument in your request or client http options."
           });
         }
       }, BadRequestError3 = class extends APIError3 {
@@ -47938,13 +47938,13 @@ ${CHATGPT_WORKSPACE_LIMIT_HINT}` : output.errorMessage = errorMessage2, stream11
         exponent: 1.5,
         maxElapsedTime: 36e5
       }, PermanentError = class _PermanentError extends Error {
-        constructor(message3, options) {
-          let msg = message3;
+        constructor(message4, options) {
+          let msg = message4;
           options?.cause && (msg += `: ${options.cause}`), super(msg, options), this.name = "PermanentError", typeof this.cause > "u" && (this.cause = options?.cause), Object.setPrototypeOf(this, _PermanentError.prototype);
         }
       }, TemporaryError = class _TemporaryError extends Error {
-        constructor(message3, response) {
-          super(message3), this.response = response, this.name = "TemporaryError", Object.setPrototypeOf(this, _TemporaryError.prototype);
+        constructor(message4, response) {
+          super(message4), this.response = response, this.name = "TemporaryError", Object.setPrototypeOf(this, _TemporaryError.prototype);
         }
       };
       codeRangeRE = new RegExp("^[0-9]xx$", "i");
@@ -48102,19 +48102,19 @@ ${CHATGPT_WORKSPACE_LIMIT_HINT}` : output.errorMessage = errorMessage2, stream11
        * g3-prettier-ignore-file
        */
       GoogleGenAiDefaultError = class extends GoogleGenAiError {
-        constructor(message3, httpMeta) {
-          message3 && (message3 += ": "), message3 += `Status ${httpMeta.response.status}`;
+        constructor(message4, httpMeta) {
+          message4 && (message4 += ": "), message4 += `Status ${httpMeta.response.status}`;
           let contentType2 = httpMeta.response.headers.get("content-type") || '""';
-          contentType2 !== "application/json" && (message3 += ` Content-Type ${contentType2.includes(" ") ? `"${contentType2}"` : contentType2}`);
+          contentType2 !== "application/json" && (message4 += ` Content-Type ${contentType2.includes(" ") ? `"${contentType2}"` : contentType2}`);
           let body = httpMeta.body || '""';
-          message3 += body.length > 100 ? `
+          message4 += body.length > 100 ? `
 ` : ". ";
           let bodyDisplay = body;
           if (body.length > 1e4) {
             let truncated2 = body.substring(0, 1e4), remaining = body.length - 1e4;
             bodyDisplay = `${truncated2}...and ${remaining} more chars`;
           }
-          message3 += `Body: ${bodyDisplay}`, message3 = message3.trim(), super(message3, httpMeta), this.name = "GoogleGenAiDefaultError";
+          message4 += `Body: ${bodyDisplay}`, message4 = message4.trim(), super(message4, httpMeta), this.name = "GoogleGenAiDefaultError";
         }
       };
       /**
@@ -48145,13 +48145,13 @@ ${CHATGPT_WORKSPACE_LIMIT_HINT}` : output.errorMessage = errorMessage2, stream11
                     buffer.set(chunk.value, bufferLen), bufferLen += chunk.value.length;
                     continue;
                   }
-                  let message3 = buffer.slice(0, match2.index);
+                  let message4 = buffer.slice(0, match2.index);
                   if (buffer.copyWithin(0, match2.index + match2.length, bufferLen), bufferLen -= match2.index + match2.length, buffer.length > 4096 && bufferLen <= buffer.length >> 2) {
                     let shrunk = new Uint8Array(Math.max(4096, bufferLen * 2));
                     shrunk.set(buffer.subarray(0, bufferLen)), buffer = shrunk;
                   }
                   searchStart = 0;
-                  let item = parseMessage2(message3, parse, state2, dataRequired);
+                  let item = parseMessage2(message4, parse, state2, dataRequired);
                   if (item && !item.done)
                     return downstream.enqueue(item.value);
                   if (item?.done)
@@ -48234,8 +48234,8 @@ ${CHATGPT_WORKSPACE_LIMIT_HINT}` : output.errorMessage = errorMessage2, stream11
         Incomplete: "incomplete",
         UnrecognisedSecurityType: "unrecognized_security_type"
       }, SecurityError = class _SecurityError extends Error {
-        constructor(code, message3) {
-          super(message3), this.code = code, this.name = "SecurityError";
+        constructor(code, message4) {
+          super(message4), this.code = code, this.name = "SecurityError";
         }
         static incomplete() {
           return new _SecurityError(SecurityErrorCode.Incomplete, "Security requirements not met in order to perform the operation");
@@ -48453,14 +48453,14 @@ ${CHATGPT_WORKSPACE_LIMIT_HINT}` : output.errorMessage = errorMessage2, stream11
       CancelInteractionByIdServerError = class extends GoogleGenAiError {
         constructor(err2, httpMeta) {
           var _a7;
-          let message3 = ((_a7 = err2.error) === null || _a7 === void 0 ? void 0 : _a7.message) || `API error occurred: ${JSON.stringify(err2)}`;
-          super(message3, httpMeta), this.data$ = err2, this.error = err2.error, this.name = "CancelInteractionByIdServerError";
+          let message4 = ((_a7 = err2.error) === null || _a7 === void 0 ? void 0 : _a7.message) || `API error occurred: ${JSON.stringify(err2)}`;
+          super(message4, httpMeta), this.data$ = err2, this.error = err2.error, this.name = "CancelInteractionByIdServerError";
         }
       }, CancelInteractionByIdClientError = class extends GoogleGenAiError {
         constructor(err2, httpMeta) {
           var _a7;
-          let message3 = ((_a7 = err2.error) === null || _a7 === void 0 ? void 0 : _a7.message) || `API error occurred: ${JSON.stringify(err2)}`;
-          super(message3, httpMeta), this.data$ = err2, this.error = err2.error, this.name = "CancelInteractionByIdClientError";
+          let message4 = ((_a7 = err2.error) === null || _a7 === void 0 ? void 0 : _a7.message) || `API error occurred: ${JSON.stringify(err2)}`;
+          super(message4, httpMeta), this.data$ = err2, this.error = err2.error, this.name = "CancelInteractionByIdClientError";
         }
       };
       /**
@@ -48473,14 +48473,14 @@ ${CHATGPT_WORKSPACE_LIMIT_HINT}` : output.errorMessage = errorMessage2, stream11
       CreateInteractionServerError = class extends GoogleGenAiError {
         constructor(err2, httpMeta) {
           var _a7;
-          let message3 = ((_a7 = err2.error) === null || _a7 === void 0 ? void 0 : _a7.message) || `API error occurred: ${JSON.stringify(err2)}`;
-          super(message3, httpMeta), this.data$ = err2, this.error = err2.error, this.name = "CreateInteractionServerError";
+          let message4 = ((_a7 = err2.error) === null || _a7 === void 0 ? void 0 : _a7.message) || `API error occurred: ${JSON.stringify(err2)}`;
+          super(message4, httpMeta), this.data$ = err2, this.error = err2.error, this.name = "CreateInteractionServerError";
         }
       }, CreateInteractionClientError = class extends GoogleGenAiError {
         constructor(err2, httpMeta) {
           var _a7;
-          let message3 = ((_a7 = err2.error) === null || _a7 === void 0 ? void 0 : _a7.message) || `API error occurred: ${JSON.stringify(err2)}`;
-          super(message3, httpMeta), this.data$ = err2, this.error = err2.error, this.name = "CreateInteractionClientError";
+          let message4 = ((_a7 = err2.error) === null || _a7 === void 0 ? void 0 : _a7.message) || `API error occurred: ${JSON.stringify(err2)}`;
+          super(message4, httpMeta), this.data$ = err2, this.error = err2.error, this.name = "CreateInteractionClientError";
         }
       };
       /**
@@ -48493,14 +48493,14 @@ ${CHATGPT_WORKSPACE_LIMIT_HINT}` : output.errorMessage = errorMessage2, stream11
       DeleteInteractionServerError = class extends GoogleGenAiError {
         constructor(err2, httpMeta) {
           var _a7;
-          let message3 = ((_a7 = err2.error) === null || _a7 === void 0 ? void 0 : _a7.message) || `API error occurred: ${JSON.stringify(err2)}`;
-          super(message3, httpMeta), this.data$ = err2, this.error = err2.error, this.name = "DeleteInteractionServerError";
+          let message4 = ((_a7 = err2.error) === null || _a7 === void 0 ? void 0 : _a7.message) || `API error occurred: ${JSON.stringify(err2)}`;
+          super(message4, httpMeta), this.data$ = err2, this.error = err2.error, this.name = "DeleteInteractionServerError";
         }
       }, DeleteInteractionClientError = class extends GoogleGenAiError {
         constructor(err2, httpMeta) {
           var _a7;
-          let message3 = ((_a7 = err2.error) === null || _a7 === void 0 ? void 0 : _a7.message) || `API error occurred: ${JSON.stringify(err2)}`;
-          super(message3, httpMeta), this.data$ = err2, this.error = err2.error, this.name = "DeleteInteractionClientError";
+          let message4 = ((_a7 = err2.error) === null || _a7 === void 0 ? void 0 : _a7.message) || `API error occurred: ${JSON.stringify(err2)}`;
+          super(message4, httpMeta), this.data$ = err2, this.error = err2.error, this.name = "DeleteInteractionClientError";
         }
       };
       /**
@@ -48513,14 +48513,14 @@ ${CHATGPT_WORKSPACE_LIMIT_HINT}` : output.errorMessage = errorMessage2, stream11
       GetInteractionByIdServerError = class extends GoogleGenAiError {
         constructor(err2, httpMeta) {
           var _a7;
-          let message3 = ((_a7 = err2.error) === null || _a7 === void 0 ? void 0 : _a7.message) || `API error occurred: ${JSON.stringify(err2)}`;
-          super(message3, httpMeta), this.data$ = err2, this.error = err2.error, this.name = "GetInteractionByIdServerError";
+          let message4 = ((_a7 = err2.error) === null || _a7 === void 0 ? void 0 : _a7.message) || `API error occurred: ${JSON.stringify(err2)}`;
+          super(message4, httpMeta), this.data$ = err2, this.error = err2.error, this.name = "GetInteractionByIdServerError";
         }
       }, GetInteractionByIdClientError = class extends GoogleGenAiError {
         constructor(err2, httpMeta) {
           var _a7;
-          let message3 = ((_a7 = err2.error) === null || _a7 === void 0 ? void 0 : _a7.message) || `API error occurred: ${JSON.stringify(err2)}`;
-          super(message3, httpMeta), this.data$ = err2, this.error = err2.error, this.name = "GetInteractionByIdClientError";
+          let message4 = ((_a7 = err2.error) === null || _a7 === void 0 ? void 0 : _a7.message) || `API error occurred: ${JSON.stringify(err2)}`;
+          super(message4, httpMeta), this.data$ = err2, this.error = err2.error, this.name = "GetInteractionByIdClientError";
         }
       };
       /**
@@ -49247,10 +49247,10 @@ ${CHATGPT_WORKSPACE_LIMIT_HINT}` : output.errorMessage = errorMessage2, stream11
         connect() {
           this.ws = new WebSocket(this.url), this.ws.onopen = this.callbacks.onopen, this.ws.onerror = this.callbacks.onerror, this.ws.onclose = this.callbacks.onclose, this.ws.onmessage = this.callbacks.onmessage;
         }
-        send(message3) {
+        send(message4) {
           if (this.ws === void 0)
             throw new Error("WebSocket is not connected");
-          this.ws.send(message3);
+          this.ws.send(message4);
         }
         close() {
           if (this.ws === void 0)
@@ -50324,7 +50324,7 @@ ${CHATGPT_WORKSPACE_LIMIT_HINT}` : output.errorMessage = errorMessage2, stream11
       ["safePrompt", "safe_prompt"]
     ])
       remapMistralProperty(wirePayload, source, target);
-    wirePayload.messages = payload.messages.map((message3) => toMistralWireMessage(message3));
+    wirePayload.messages = payload.messages.map((message4) => toMistralWireMessage(message4));
     let responseFormat = wirePayload.response_format;
     if (isMistralRecord(responseFormat)) {
       let wireResponseFormat = { ...responseFormat };
@@ -50338,9 +50338,9 @@ ${CHATGPT_WORKSPACE_LIMIT_HINT}` : output.errorMessage = errorMessage2, stream11
     }
     return wirePayload;
   }
-  function toMistralWireMessage(message3) {
-    let wireMessage = { ...message3 };
-    return remapMistralProperty(wireMessage, "toolCalls", "tool_calls"), remapMistralProperty(wireMessage, "toolCallId", "tool_call_id"), Array.isArray(message3.content) && (wireMessage.content = message3.content.map((chunk) => toMistralWireContentChunk(chunk))), wireMessage;
+  function toMistralWireMessage(message4) {
+    let wireMessage = { ...message4 };
+    return remapMistralProperty(wireMessage, "toolCalls", "tool_calls"), remapMistralProperty(wireMessage, "toolCallId", "tool_call_id"), Array.isArray(message4.content) && (wireMessage.content = message4.content.map((chunk) => toMistralWireContentChunk(chunk))), wireMessage;
   }
   function toMistralWireContentChunk(chunk) {
     let wireChunk = { ...chunk };
@@ -51023,15 +51023,15 @@ ${meanings.join(`
       let type = typeof event.type == "string" ? event.type : void 0;
       if (type) {
         if (type === "error") {
-          let { code, message: message3 } = extractCodexEventError(event);
-          throw new CodexApiError(`Codex error: ${message3 || code || JSON.stringify(event)}`, {
+          let { code, message: message4 } = extractCodexEventError(event);
+          throw new CodexApiError(`Codex error: ${message4 || code || JSON.stringify(event)}`, {
             code,
             payload: event
           });
         }
         if (type === "response.failed") {
-          let response = event.response, code = response?.error?.code, message3 = response?.error?.message;
-          throw new CodexApiError(message3 || "Codex response failed", { code, payload: event });
+          let response = event.response, code = response?.error?.code, message4 = response?.error?.message;
+          throw new CodexApiError(message4 || "Codex response failed", { code, payload: event });
         }
         if (type === "response.done" || type === "response.completed" || type === "response.incomplete") {
           let response = event.response;
@@ -51284,9 +51284,9 @@ ${meanings.join(`
   }
   function extractWebSocketError(event) {
     if (event && typeof event == "object") {
-      let message3 = "message" in event ? event.message : void 0;
-      if (typeof message3 == "string" && message3.length > 0)
-        return new Error(message3);
+      let message4 = "message" in event ? event.message : void 0;
+      if (typeof message4 == "string" && message4.length > 0)
+        return new Error(message4);
       let nestedError = "error" in event ? event.error : void 0;
       if (nestedError instanceof Error && nestedError.message.length > 0)
         return nestedError;
@@ -51450,7 +51450,7 @@ ${meanings.join(`
     }
   }
   async function parseErrorResponse(response) {
-    let raw = await response.text(), message3 = raw || response.statusText || "Request failed", friendlyMessage;
+    let raw = await response.text(), message4 = raw || response.statusText || "Request failed", friendlyMessage;
     try {
       let err2 = JSON.parse(raw)?.error;
       if (err2) {
@@ -51459,11 +51459,11 @@ ${meanings.join(`
           let plan = err2.plan_type ? ` (${err2.plan_type.toLowerCase()} plan)` : "", mins = err2.resets_at ? Math.max(0, Math.round((err2.resets_at * 1e3 - Date.now()) / 6e4)) : void 0, when = mins !== void 0 ? ` Try again in ~${mins} min.` : "";
           friendlyMessage = `You have hit your ChatGPT usage limit${plan}.${when}`.trim();
         }
-        message3 = err2.message || friendlyMessage || message3;
+        message4 = err2.message || friendlyMessage || message4;
       }
     } catch {
     }
-    return { message: message3, friendlyMessage };
+    return { message: message4, friendlyMessage };
   }
   function extractAccountId(token) {
     try {
@@ -51658,13 +51658,13 @@ ${meanings.join(`
       CodexApiError = class extends Error {
         code;
         payload;
-        constructor(message3, options) {
-          super(message3), this.name = "CodexApiError", this.code = options?.code, this.payload = options?.payload, this.cause = options?.cause;
+        constructor(message4, options) {
+          super(message4), this.name = "CodexApiError", this.code = options?.code, this.payload = options?.payload, this.cause = options?.cause;
         }
       }, CodexProtocolError = class extends Error {
         payload;
-        constructor(message3, options) {
-          super(message3), this.name = "CodexProtocolError", this.payload = options?.payload, this.cause = options?.cause;
+        constructor(message4, options) {
+          super(message4), this.name = "CodexProtocolError", this.payload = options?.payload, this.cause = options?.cause;
         }
       }, ProviderStreamEventCallbackError = class extends Error {
         constructor(cause) {
@@ -51678,8 +51678,8 @@ ${meanings.join(`
         code;
         reason;
         wasClean;
-        constructor(message3, options) {
-          super(message3), this.name = "WebSocketCloseError", this.code = options?.code, this.reason = options?.reason, this.wasClean = options?.wasClean;
+        constructor(message4, options) {
+          super(message4), this.name = "WebSocketCloseError", this.code = options?.code, this.reason = options?.reason, this.wasClean = options?.wasClean;
         }
       };
     }
@@ -51818,7 +51818,7 @@ ${meanings.join(`
     return value.length > 8192 ? `${ownedSlice(value, 0, 8192)}\u2026` : value;
   }
   function formatPiMessagesResponseError(response, body, errorBody) {
-    let message3 = typeof errorBody?.error?.message == "string" ? errorBody.error.message : void 0, code = typeof errorBody?.error?.code == "string" ? errorBody.error.code : void 0, suffix = message3 ?? body, codeSuffix = code ? ` (${code})` : "";
+    let message4 = typeof errorBody?.error?.message == "string" ? errorBody.error.message : void 0, code = typeof errorBody?.error?.code == "string" ? errorBody.error.code : void 0, suffix = message4 ?? body, codeSuffix = code ? ` (${code})` : "";
     return `${response.status} ${response.statusText}: ${suffix}${codeSuffix}`;
   }
   function createPiMessagesResponseError(model2, url, response, body) {
@@ -51845,8 +51845,8 @@ ${meanings.join(`
       cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 }
     };
   }
-  function appendRewriteDiagnostic(message3, rewrite) {
-    rewrite && appendAssistantMessageDiagnostic(message3, {
+  function appendRewriteDiagnostic(message4, rewrite) {
+    rewrite && appendAssistantMessageDiagnostic(message4, {
       type: "pi_messages_rewrite",
       timestamp: Date.now(),
       details: { ...rewrite }
@@ -51996,8 +51996,8 @@ ${meanings.join(`
       PiMessagesResponseError = class extends Error {
         code;
         diagnosticDetails;
-        constructor(message3, code, diagnosticDetails) {
-          super(message3), this.name = "PiMessagesResponseError", this.code = code, this.diagnosticDetails = diagnosticDetails;
+        constructor(message4, code, diagnosticDetails) {
+          super(message4), this.name = "PiMessagesResponseError", this.code = code, this.diagnosticDetails = diagnosticDetails;
         }
       };
       stream10 = (model2, context2, options) => {
@@ -54231,11 +54231,11 @@ ${meanings.join(`
   function isPromiseLike(value) {
     return (typeof value == "object" && value !== null || typeof value == "function") && typeof value.then == "function";
   }
-  function throwCollectedErrors(errors, message3) {
+  function throwCollectedErrors(errors, message4) {
     if (errors.length === 1)
       throw errors[0];
     if (errors.length > 1)
-      throw new AggregateError(errors, message3);
+      throw new AggregateError(errors, message4);
   }
   function reportErrorAsync(error) {
     queueMicrotask(() => {
@@ -54341,8 +54341,8 @@ ${meanings.join(`
       super(`Tx.${method}() cannot read tables after the first table write`), this.name = "ReadAfterWrite";
     }
   }, StorageRejected = class extends Error {
-    constructor(message3, options) {
-      super(message3, options), this.name = "StorageRejected";
+    constructor(message4, options) {
+      super(message4, options), this.name = "StorageRejected";
     }
   }, ConversationBusy = class extends Error {
     conversationId;
@@ -54628,10 +54628,10 @@ ${meanings.join(`
     let delay3 = policy.baseDelayMs * 2 ** Math.max(0, attempt - 1), safeDelay = Number.isSafeInteger(delay3) ? delay3 : Number.MAX_SAFE_INTEGER;
     return Math.min(safeDelay, policy.maxAgentDelayMs ?? DEFAULT_MAX_AGENT_RETRY_DELAY_MS);
   }
-  function isRetryableAssistantError(message3) {
-    if (message3.stopReason !== "error" || !message3.errorMessage)
+  function isRetryableAssistantError(message4) {
+    if (message4.stopReason !== "error" || !message4.errorMessage)
       return !1;
-    let errorMessage2 = message3.errorMessage;
+    let errorMessage2 = message4.errorMessage;
     return NON_RETRYABLE_PROVIDER_LIMIT_ERROR_PATTERN.test(errorMessage2) ? !1 : RETRYABLE_PROVIDER_ERROR_PATTERN.test(errorMessage2);
   }
 
@@ -54714,14 +54714,14 @@ ${meanings.join(`
     return { bounds, entries: entries2, view, edited: previous.edited, settled, open };
   }
   function leadWithSystem(messages) {
-    let index = messages.findIndex((message3) => message3.role !== "user");
+    let index = messages.findIndex((message4) => message4.role !== "user");
     return index <= 0 || messages[index].role !== "system" ? messages : [messages[index], ...messages.slice(0, index), ...messages.slice(index + 1)];
   }
   function contribute(entry, edit) {
     if (edit?.action === "omit")
       return Object.freeze([]);
     let contributed = edit?.action === "replace" ? edit.messages : entry.model ?? [];
-    return Object.freeze(contributed.filter((message3) => message3.role !== "assistant" || !EXCLUDED_STOP_REASONS.has(message3.stopReason)));
+    return Object.freeze(contributed.filter((message4) => message4.role !== "assistant" || !EXCLUDED_STOP_REASONS.has(message4.stopReason)));
   }
   var deeplyFrozen = /* @__PURE__ */ new WeakSet();
   function freezeJson(value) {
@@ -54732,7 +54732,7 @@ ${meanings.join(`
     return Object.freeze(value), deeplyFrozen.add(value), value;
   }
   function settle(settled, open) {
-    let last = open.findLastIndex((message3) => message3.role === "assistant");
+    let last = open.findLastIndex((message4) => message4.role === "assistant");
     return last <= 0 ? { settled, open } : { settled: [...settled, ...orderToolResults(open.slice(0, last))], open: open.slice(last) };
   }
   async function activeEntries(storage, conversationId, bounds, context2) {
@@ -54756,10 +54756,10 @@ ${meanings.join(`
   function orderToolResults(messages) {
     let ordered = [];
     for (let index = 0; index < messages.length; index++) {
-      let message3 = messages[index];
-      if (message3.role === "toolResult" || (ordered.push(message3), message3.role !== "assistant"))
+      let message4 = messages[index];
+      if (message4.role === "toolResult" || (ordered.push(message4), message4.role !== "assistant"))
         continue;
-      let calls = message3.content.filter((content) => content.type === "toolCall");
+      let calls = message4.content.filter((content) => content.type === "toolCall");
       if (calls.length === 0)
         continue;
       let results = /* @__PURE__ */ new Map();
@@ -54769,7 +54769,7 @@ ${meanings.join(`
       }
       for (let call of calls) {
         let resultIndex = results.get(call.id);
-        ordered.push(resultIndex === void 0 ? missingResult(call, message3.timestamp) : messages[resultIndex]);
+        ordered.push(resultIndex === void 0 ? missingResult(call, message4.timestamp) : messages[resultIndex]);
       }
     }
     return ordered;
@@ -54858,8 +54858,8 @@ ${meanings.join(`
     /too many requests/i
     // Generic HTTP 429 style
   ];
-  function isContextOverflow(message3, contextWindow) {
-    return !!(message3.stopReason === "error" && message3.errorMessage && !NON_OVERFLOW_PATTERNS.some((p) => p.test(message3.errorMessage)) && (OVERFLOW_PATTERNS.some((p) => p.test(message3.errorMessage)) || message3.provider === "cerebras" && CEREBRAS_BODYLESS_OVERFLOW_PATTERN.test(message3.errorMessage)) || contextWindow && message3.stopReason === "stop" && message3.usage.input + message3.usage.cacheRead > contextWindow || contextWindow && message3.stopReason === "length" && message3.usage.output === 0 && message3.usage.input + message3.usage.cacheRead >= contextWindow * 0.99);
+  function isContextOverflow(message4, contextWindow) {
+    return !!(message4.stopReason === "error" && message4.errorMessage && !NON_OVERFLOW_PATTERNS.some((p) => p.test(message4.errorMessage)) && (OVERFLOW_PATTERNS.some((p) => p.test(message4.errorMessage)) || message4.provider === "cerebras" && CEREBRAS_BODYLESS_OVERFLOW_PATTERN.test(message4.errorMessage)) || contextWindow && message4.stopReason === "stop" && message4.usage.input + message4.usage.cacheRead > contextWindow || contextWindow && message4.stopReason === "length" && message4.usage.output === 0 && message4.usage.input + message4.usage.cacheRead >= contextWindow * 0.99);
   }
 
   // node_modules/@earendil-works/pi-durable/dist/harness/generation.js
@@ -54903,7 +54903,7 @@ ${meanings.join(`
     }
     let placed = [];
     for (let index of users) {
-      let item = items[index], message3 = { role: "user", content: item.content, timestamp: now }, entry = await tx.appendEntry(UserEntry, conversationId, { model: [message3] });
+      let item = items[index], message4 = { role: "user", content: item.content, timestamp: now }, entry = await tx.appendEntry(UserEntry, conversationId, { model: [message4] });
       tx.placeSubmission(item.id, entry.id), placed.push(item.id);
     }
     let removed = [...writes, ...users].sort((a, b) => b - a);
@@ -54954,9 +54954,9 @@ ${meanings.join(`
   init_transcript();
   function replaySections(messages) {
     let shown = /* @__PURE__ */ new Map();
-    for (let message3 of messages)
-      if (!(message3.role !== "system" || message3.sections === void 0))
-        for (let [key, value] of Object.entries(message3.sections))
+    for (let message4 of messages)
+      if (!(message4.role !== "system" || message4.sections === void 0))
+        for (let [key, value] of Object.entries(message4.sections))
           value === null ? shown.delete(key) : shown.set(key, value);
     return shown;
   }
@@ -56676,8 +56676,8 @@ ${text5}
       let b = this.c.r.baseFor(node, base);
       if (this.ok(node, b, v))
         return;
-      let start = out.length, push = (keyword, message3, at = path4) => {
-        out.push({ path: at, keyword, message: message3 });
+      let start = out.length, push = (keyword, message4, at = path4) => {
+        out.push({ path: at, keyword, message: message4 });
       };
       if (this.c.draft === "7" && typeof node.$ref == "string") {
         this.walkRef(node.$ref, b, v, path4, out);
@@ -57775,17 +57775,17 @@ ${JSON.stringify(toolCall.arguments, null, 2)}`;
             let slot = toolSlot(await tx.doc(LiveDoc, runtime.conversationId), runtime.taskId);
             slot !== void 0 && clearProgress(slot);
           }, context2), run(runtime, call, tool, args, context2);
-        let message3 = `Tool ${call.name} was interrupted and may have partially run`;
-        await settle2(runtime, call, { status: "failed", message: message3 }, (slot) => fromSlot(slot, "interrupted", message3), context2);
+        let message4 = `Tool ${call.name} was interrupted and may have partially run`;
+        await settle2(runtime, call, { status: "failed", message: message4 }, (slot) => fromSlot(slot, "interrupted", message4), context2);
       }
     },
     abort: async (task, runtime, context2) => {
-      let call = await readCall(runtime, task.input, context2), message3 = `Tool ${call.name} was aborted`;
-      await settle2(runtime, call, { status: "aborted" }, (slot) => fromSlot(slot, "aborted", message3), context2);
+      let call = await readCall(runtime, task.input, context2), message4 = `Tool ${call.name} was aborted`;
+      await settle2(runtime, call, { status: "aborted" }, (slot) => fromSlot(slot, "aborted", message4), context2);
     }
   });
   async function readCall(runtime, input, context2) {
-    let message3 = (await runtime.entry(AssistantEntry, input.assistant, context2))?.model?.[0], call = message3?.role === "assistant" ? message3.content.find((content) => content.type === "toolCall" && content.id === input.callId) : void 0;
+    let message4 = (await runtime.entry(AssistantEntry, input.assistant, context2))?.model?.[0], call = message4?.role === "assistant" ? message4.content.find((content) => content.type === "toolCall" && content.id === input.callId) : void 0;
     if (call === void 0)
       throw new Error(`Entry ${input.assistant} has no tool call ${input.callId}`);
     return call;
@@ -57806,8 +57806,8 @@ ${JSON.stringify(toolCall.arguments, null, 2)}`;
       return { error: errorText(error) };
     }
   }
-  function invalid(message3) {
-    return harnessError("invalid_arguments", message3);
+  function invalid(message4) {
+    return harnessError("invalid_arguments", message4);
   }
   async function run(runtime, call, tool, args, context2) {
     let limits = {
@@ -57938,20 +57938,20 @@ ${JSON.stringify(toolCall.arguments, null, 2)}`;
     }, context2);
   }
   var COMPLETED = { status: "completed" };
-  function fromSlot(slot, code, message3) {
+  function fromSlot(slot, code, message4) {
     let diagnostics = [...slot?.diagnostics ?? []], droppedBytes = slot?.droppedBytes ?? 0;
-    return droppedBytes > 0 && diagnostics.push(truncated({ droppedBytes, droppedLines: slot?.droppedLines ?? 0 })), diagnostics.push(toolDiagnostic(code, message3)), {
+    return droppedBytes > 0 && diagnostics.push(truncated({ droppedBytes, droppedLines: slot?.droppedLines ?? 0 })), diagnostics.push(toolDiagnostic(code, message4)), {
       content: slot?.output === void 0 || slot.output === "" ? [] : [{ type: "text", text: slot.output }],
       isError: !0,
       ...slot?.details === void 0 ? {} : { details: slot.details },
       diagnostics
     };
   }
-  function harnessError(code, message3) {
-    return { content: [], isError: !0, diagnostics: [toolDiagnostic(code, message3)] };
+  function harnessError(code, message4) {
+    return { content: [], isError: !0, diagnostics: [toolDiagnostic(code, message4)] };
   }
-  function toolDiagnostic(code, message3) {
-    return { severity: "error", code, message: message3 };
+  function toolDiagnostic(code, message4) {
+    return { severity: "error", code, message: message4 };
   }
   function truncated(dropped, retain) {
     return {
@@ -57963,7 +57963,7 @@ ${JSON.stringify(toolCall.arguments, null, 2)}`;
   async function appendToolResult(tx, conversationId, call, result2, timestamp, durationMs) {
     let diagnostics = [...result2.diagnostics ?? []], content = [...result2.content ?? []];
     diagnostics.length > 0 && content.push({ type: "text", text: renderDiagnostics(diagnostics) });
-    let message3 = {
+    let message4 = {
       role: "toolResult",
       toolCallId: call.id,
       toolName: call.name,
@@ -57974,7 +57974,7 @@ ${JSON.stringify(toolCall.arguments, null, 2)}`;
       ...durationMs === void 0 ? {} : { durationMs },
       timestamp
     };
-    return result2.usage !== void 0 && await recordUsage(tx, conversationId, "tools", call.name, result2.usage), tx.appendEntry(ToolResultEntry, conversationId, { model: [message3], data: { diagnostics } });
+    return result2.usage !== void 0 && await recordUsage(tx, conversationId, "tools", call.name, result2.usage), tx.appendEntry(ToolResultEntry, conversationId, { model: [message4], data: { diagnostics } });
   }
   function renderDiagnostics(diagnostics) {
     return `<harness>
@@ -58067,8 +58067,8 @@ ${diagnostics.map((diagnostic) => `[${diagnostic.severity}] ${diagnostic.message
           signal: runtime.signal,
           sessionId: await ensureProviderSessionId(runtime, context2),
           ...thinkingLevel === "off" ? {} : { reasoning: thinkingLevel }
-        }, message3 = await streamResponse(runtime, model2, messages, options, attempt, context2), request2 = { attempt, compacted, model: ref, cutoff, messages: view.messages };
-        await classify(runtime, request2, message3, context2);
+        }, message4 = await streamResponse(runtime, model2, messages, options, attempt, context2), request2 = { attempt, compacted, model: ref, cutoff, messages: view.messages };
+        await classify(runtime, request2, message4, context2);
       },
       retry: async (task, runtime, context2) => {
         let { attempt, compacted, until } = task.state.checkpoint;
@@ -58083,8 +58083,8 @@ ${diagnostics.map((diagnostic) => `[${diagnostic.severity}] ${diagnostic.message
         if (model2 === void 0)
           return failNoModel(runtime, ref, context2);
         await runtime.sleep(pollAt, context2);
-        let message3 = await runtime.models.fetchDeferred(model2, handle, { signal: runtime.signal });
-        await classify(runtime, { attempt, compacted, model: ref, cutoff, pollAt }, message3, context2);
+        let message4 = await runtime.models.fetchDeferred(model2, handle, { signal: runtime.signal });
+        await classify(runtime, { attempt, compacted, model: ref, cutoff, pollAt }, message4, context2);
       },
       tools: async (task, runtime, context2) => {
         let { assistant, tools, pending } = task.state.checkpoint, [next, ...rest] = pending;
@@ -58125,7 +58125,7 @@ ${diagnostics.map((diagnostic) => `[${diagnostic.severity}] ${diagnostic.message
     }
   });
   async function readCalls(runtime, assistant, callIds, context2) {
-    let message3 = (await runtime.entry(AssistantEntry, assistant, context2))?.model?.[0], calls = message3?.role === "assistant" ? message3.content.filter((content) => content.type === "toolCall") : [];
+    let message4 = (await runtime.entry(AssistantEntry, assistant, context2))?.model?.[0], calls = message4?.role === "assistant" ? message4.content.filter((content) => content.type === "toolCall") : [];
     return callIds.flatMap((id) => calls.filter((call) => call.id === id).slice(0, 1));
   }
   function createToolTask(tx, runtime, assistant, callId) {
@@ -58148,28 +58148,28 @@ ${diagnostics.map((diagnostic) => `[${diagnostic.severity}] ${diagnostic.message
     }, context2);
   }
   async function failNoModel(runtime, ref, context2) {
-    let message3 = ref === void 0 ? "No model is configured" : `Model ${ref.provider}/${ref.modelId} is not available`;
+    let message4 = ref === void 0 ? "No model is configured" : `Model ${ref.provider}/${ref.modelId} is not available`;
     await runtime.commit(async (tx) => {
       let live = await tx.doc(LiveDoc, runtime.conversationId);
-      return endRun(tx, live, runtime.taskId, { status: "unanswered", reason: "no_model" }), { status: "terminal", outcome: { status: "failed", error: { message: message3, detail: { reason: "no_model" } } } };
+      return endRun(tx, live, runtime.taskId, { status: "unanswered", reason: "no_model" }), { status: "terminal", outcome: { status: "failed", error: { message: message4, detail: { reason: "no_model" } } } };
     }, context2);
   }
   async function convertPartial(tx, live, conversationId) {
     let partial = live.generation?.message;
     if (partial === void 0)
       return;
-    let message3 = copyJson(partial);
-    await appendAssistant(tx, conversationId, { ...message3, stopReason: "aborted" });
+    let message4 = copyJson(partial);
+    await appendAssistant(tx, conversationId, { ...message4, stopReason: "aborted" });
   }
   async function streamResponse(runtime, model2, messages, options, attempt, context2) {
     let interval = runtime.settings.progress.partialIntervalMs, pending, timer, inFlight, stopped = !1, flush = () => {
       timer = void 0;
       let partial = pending;
       pending = void 0, !(partial === void 0 || stopped) && (inFlight = (async () => {
-        let message3 = copyJson(partial, { omitUndefinedProperties: !0 });
+        let message4 = copyJson(partial, { omitUndefinedProperties: !0 });
         await runtime.commit(async (tx) => {
           let live = await tx.doc(LiveDoc, runtime.conversationId);
-          live.generation ??= { attempt }, assignJson(live.generation, "message", message3);
+          live.generation ??= { attempt }, assignJson(live.generation, "message", message4);
         }, context2);
       })().catch((error) => {
         runtime.signal.aborted || runtime.report(error);
@@ -58186,11 +58186,11 @@ ${diagnostics.map((diagnostic) => `[${diagnostic.severity}] ${diagnostic.message
       stopped = !0, clearTimeout(timer), await inFlight;
     }
   }
-  async function classify(runtime, request2, message3, context2) {
+  async function classify(runtime, request2, message4, context2) {
     runtime.signal.throwIfAborted();
     let conversationId = runtime.conversationId, { attempt, compacted, model: ref, cutoff } = request2;
-    if (message3.stopReason === "deferred" && message3.deferred !== void 0) {
-      let handle = message3.deferred, pollAt = Math.max(runtime.now() + (handle.pollAfterMs ?? DEFAULT_POLL_AFTER_MS), request2.pollAt === void 0 ? Number.NEGATIVE_INFINITY : request2.pollAt + 1);
+    if (message4.stopReason === "deferred" && message4.deferred !== void 0) {
+      let handle = message4.deferred, pollAt = Math.max(runtime.now() + (handle.pollAfterMs ?? DEFAULT_POLL_AFTER_MS), request2.pollAt === void 0 ? Number.NEGATIVE_INFINITY : request2.pollAt + 1);
       await runtime.commit(async (tx) => ((await tx.doc(LiveDoc, conversationId)).generation = { attempt, deferred: { pollAt } }, { status: "running", checkpoint: {
         phase: "poll",
         attempt,
@@ -58202,51 +58202,51 @@ ${diagnostics.map((diagnostic) => `[${diagnostic.severity}] ${diagnostic.message
       } }), context2);
       return;
     }
-    await runtime.hooks.each("afterResponse", (hook2) => hook2(message3, runtime, context2));
-    let calls = message3.content.filter((content) => content.type === "toolCall");
-    if (message3.stopReason === "toolUse" && calls.length > 0)
-      return startToolRound(runtime, request2, message3, calls, context2);
-    if (message3.stopReason === "stop" || message3.stopReason === "length" || message3.stopReason === "toolUse")
-      return answer(runtime, message3, context2);
-    let settings2 = runtime.settings, overflow = message3.stopReason === "error" && isContextOverflow(message3);
+    await runtime.hooks.each("afterResponse", (hook2) => hook2(message4, runtime, context2));
+    let calls = message4.content.filter((content) => content.type === "toolCall");
+    if (message4.stopReason === "toolUse" && calls.length > 0)
+      return startToolRound(runtime, request2, message4, calls, context2);
+    if (message4.stopReason === "stop" || message4.stopReason === "length" || message4.stopReason === "toolUse")
+      return answer(runtime, message4, context2);
+    let settings2 = runtime.settings, overflow = message4.stopReason === "error" && isContextOverflow(message4);
     if (overflow && compacted === void 0 && settings2.compaction.enabled) {
       let policy2 = settings2.compaction, view = await runtime.context(conversationId, context2, { at: cutoff });
       if (selectCut(view, policy2.keepRecentTokens) !== void 0) {
-        let text5 = message3.errorMessage ?? "Context overflow";
+        let text5 = message4.errorMessage ?? "Context overflow";
         await runtime.commit(async (tx) => {
           let live = await tx.doc(LiveDoc, conversationId);
-          await appendAssistant(tx, conversationId, message3), delete live.generation;
+          await appendAssistant(tx, conversationId, message4), delete live.generation;
           let child = await createCompaction(tx, conversationId, { reason: "overflow" }, runtime.taskId);
           return { status: "waiting", checkpoint: { phase: "prepare", attempt, compacted: child, overflow: text5 }, on: [child], policy: "allSettled" };
         }, context2);
         return;
       }
     }
-    let policy = settings2.retry, retry2 = message3.stopReason === "error" && !overflow && isRetryableAssistantError(message3) && policy.enabled && attempt <= policy.maxRetries, until = retry2 ? runtime.now() + retryDelayMs(policy, attempt) : 0;
+    let policy = settings2.retry, retry2 = message4.stopReason === "error" && !overflow && isRetryableAssistantError(message4) && policy.enabled && attempt <= policy.maxRetries, until = retry2 ? runtime.now() + retryDelayMs(policy, attempt) : 0;
     await runtime.commit(async (tx) => {
       let live = await tx.doc(LiveDoc, conversationId);
-      if (await appendAssistant(tx, conversationId, message3), retry2)
-        return live.generation = { attempt, retry: { at: until, error: message3.errorMessage ?? "" } }, { status: "running", checkpoint: {
+      if (await appendAssistant(tx, conversationId, message4), retry2)
+        return live.generation = { attempt, retry: { at: until, error: message4.errorMessage ?? "" } }, { status: "running", checkpoint: {
           phase: "retry",
           attempt,
           ...compacted === void 0 ? {} : { compacted },
           until
         } };
-      let text5 = message3.errorMessage ?? `Model response ended with stop reason ${message3.stopReason}`;
+      let text5 = message4.errorMessage ?? `Model response ended with stop reason ${message4.stopReason}`;
       return endRun(tx, live, runtime.taskId, { status: "unanswered", reason: "model_error", detail: text5 }), {
         status: "terminal",
         outcome: { status: "failed", error: { message: text5, detail: { reason: "model_error" } } }
       };
     }, context2);
   }
-  async function answer(runtime, message3, context2) {
+  async function answer(runtime, message4, context2) {
     let continuation;
     await runtime.hooks.each("onYield", async (hook2) => {
-      continuation === void 0 && (continuation = (await hook2(message3, runtime, context2))?.continue);
+      continuation === void 0 && (continuation = (await hook2(message4, runtime, context2))?.continue);
     });
     let conversationId = runtime.conversationId;
     await runtime.commit(async (tx) => {
-      let boundary = await prepareBoundary(tx, conversationId, runtime.settings), live = await tx.doc(LiveDoc, conversationId), entry = await appendAssistant(tx, conversationId, message3), result2 = { status: "terminal", outcome: { status: "completed", result: { entryId: entry.id } } }, { users, reset } = await applyBoundary(tx, boundary, "final", runtime.now());
+      let boundary = await prepareBoundary(tx, conversationId, runtime.settings), live = await tx.doc(LiveDoc, conversationId), entry = await appendAssistant(tx, conversationId, message4), result2 = { status: "terminal", outcome: { status: "completed", result: { entryId: entry.id } } }, { users, reset } = await applyBoundary(tx, boundary, "final", runtime.now());
       if (continuation !== void 0 && users.length === 0 && !reset) {
         let user = { role: "user", content: continuation, timestamp: runtime.now() };
         return await tx.appendEntry(UserEntry, conversationId, { model: [user] }), handOver(live, runtime.taskId, await createGeneration(tx, conversationId)), delete live.generation, result2;
@@ -58254,10 +58254,10 @@ ${diagnostics.map((diagnostic) => `[${diagnostic.severity}] ${diagnostic.message
       return endRun(tx, live, runtime.taskId, { status: "done", answer: entry.id }), users.length > 0 && await startRun(tx, conversationId, live, users), result2;
     }, context2);
   }
-  async function startToolRound(runtime, request2, message3, calls, context2) {
+  async function startToolRound(runtime, request2, message4, calls, context2) {
     let conversationId = runtime.conversationId, messages = request2.messages ?? (await runtime.context(conversationId, context2, { at: request2.cutoff })).messages, offered = new Set(getCurrentTools(messages).map((tool) => tool.name)), tools = (await runtime.agent(context2)).tools, sequential = runtime.settings.toolExecution === "sequential" || calls.some((call) => offered.has(call.name) && tools.find((tool) => tool.name === call.name)?.executionMode === "sequential");
     await runtime.commit(async (tx) => {
-      let live = await tx.doc(LiveDoc, conversationId), entry = await appendAssistant(tx, conversationId, message3), slots = [], tools2 = [], pending = [];
+      let live = await tx.doc(LiveDoc, conversationId), entry = await appendAssistant(tx, conversationId, message4), slots = [], tools2 = [], pending = [];
       for (let call of calls) {
         if (!offered.has(call.name)) {
           let unavailable2 = harnessError("tool_unavailable", `Tool ${call.name} is not available`), result2 = await appendToolResult(tx, conversationId, call, unavailable2, runtime.now());
@@ -58289,7 +58289,7 @@ ${diagnostics.map((diagnostic) => `[${diagnostic.severity}] ${diagnostic.message
       let live = await tx.doc(LiveDoc, conversationId), now = runtime.now();
       if (terminate || handoff !== void 0) {
         if (handoff !== void 0) {
-          let message3 = { role: "user", content: handoff, timestamp: now }, entry = await tx.appendEntry(ResetEntry, conversationId, { head: "self", model: [message3] });
+          let message4 = { role: "user", content: handoff, timestamp: now }, entry = await tx.appendEntry(ResetEntry, conversationId, { head: "self", model: [message4] });
           boundary.head = entry.id;
         }
         let { users } = await applyBoundary(tx, boundary, "final", now);
@@ -58301,8 +58301,8 @@ ${diagnostics.map((diagnostic) => `[${diagnostic.severity}] ${diagnostic.message
       return { status: "terminal", outcome: { status: "completed", result: { entryId: assistant } } };
     }, context2);
   }
-  async function appendAssistant(tx, conversationId, message3) {
-    return await recordUsage(tx, conversationId, "models", `${message3.provider}/${message3.model}`, message3.usage), tx.appendEntry(AssistantEntry, conversationId, { model: [message3] });
+  async function appendAssistant(tx, conversationId, message4) {
+    return await recordUsage(tx, conversationId, "models", `${message4.provider}/${message4.model}`, message4.usage), tx.appendEntry(AssistantEntry, conversationId, { model: [message4] });
   }
   async function startRun(tx, conversationId, live, inputs) {
     live.run = { taskId: await createGeneration(tx, conversationId), inputs };
@@ -58544,7 +58544,7 @@ ${diagnostics.map((diagnostic) => `[${diagnostic.severity}] ${diagnostic.message
       let entry2 = await tx.appendEntry(conversationId, draft.entry), write = { conversationId, ...requestId3, type: "write", status: "done", entry: entry2.id };
       return (await tx.createSubmission(write)).id;
     }
-    let message3 = { role: "user", content: draft.content, timestamp: now }, entry = await tx.appendEntry(UserEntry, conversationId, { model: [message3] }), input = { conversationId, ...requestId3, type: "input", status: "placed", entry: entry.id }, { id } = await tx.createSubmission(input);
+    let message4 = { role: "user", content: draft.content, timestamp: now }, entry = await tx.appendEntry(UserEntry, conversationId, { model: [message4] }), input = { conversationId, ...requestId3, type: "input", status: "placed", entry: entry.id }, { id } = await tx.createSubmission(input);
     return await startRun(tx, conversationId, live, [id]), id;
   }
 
@@ -58640,21 +58640,21 @@ Keep each section concise. Preserve exact file paths, function names, and error 
           signal: runtime.signal,
           sessionId: await ensureProviderSessionId(runtime, context2),
           ...thinkingLevel === "off" ? {} : { reasoning: thinkingLevel }
-        }, message3 = await runtime.models.completeSimple(model2, { messages }, options);
+        }, message4 = await runtime.models.completeSimple(model2, { messages }, options);
         runtime.signal.throwIfAborted();
-        let summary = summaryText(message3), policy = runtime.settings.retry, retry2 = message3.stopReason === "error" && isRetryableAssistantError(message3) && policy.enabled && attempt <= policy.maxRetries, until = retry2 ? runtime.now() + retryDelayMs(policy, attempt) : 0;
+        let summary = summaryText(message4), policy = runtime.settings.retry, retry2 = message4.stopReason === "error" && isRetryableAssistantError(message4) && policy.enabled && attempt <= policy.maxRetries, until = retry2 ? runtime.now() + retryDelayMs(policy, attempt) : 0;
         await runtime.commit(async (tx, current) => {
-          await recordUsage(tx, runtime.conversationId, "models", `${message3.provider}/${message3.model}`, message3.usage);
+          await recordUsage(tx, runtime.conversationId, "models", `${message4.provider}/${message4.model}`, message4.usage);
           let live = await tx.doc(LiveDoc, runtime.conversationId);
           if (summary !== void 0)
             return placeSummary(tx, runtime, current, live, firstKept, summary);
           if (retry2) {
             let status = compactionStatus(live, runtime.taskId);
-            return status !== void 0 && (status.retry = { at: until, error: message3.errorMessage ?? "" }), { status: "running", checkpoint: { phase: "retry", ...request2, until } };
+            return status !== void 0 && (status.retry = { at: until, error: message4.errorMessage ?? "" }), { status: "running", checkpoint: { phase: "retry", ...request2, until } };
           }
           return removeCompactionStatus(live, runtime.taskId), {
             status: "terminal",
-            outcome: { status: "failed", error: { message: summaryFailure(message3), detail: { reason: "model_error" } } }
+            outcome: { status: "failed", error: { message: summaryFailure(message4), detail: { reason: "model_error" } } }
           };
         }, context2);
       },
@@ -58682,8 +58682,8 @@ Keep each section concise. Preserve exact file paths, function names, and error 
       isCandidate(contributions, index) && candidates.push(index);
     let kept = 0, cut;
     for (let index = contributions.length - 1; index >= start; index--) {
-      for (let message3 of contributions[index])
-        kept += estimateMessageTokens(message3);
+      for (let message4 of contributions[index])
+        kept += estimateMessageTokens(message4);
       if (!(kept < keepRecentTokens)) {
         cut = candidates.find((candidate) => candidate >= index) ?? candidates.at(-1);
         break;
@@ -58703,7 +58703,7 @@ Keep each section concise. Preserve exact file paths, function names, and error 
       return !1;
     let calls = /* @__PURE__ */ new Set();
     for (let before = index - 1; before >= 0; before--) {
-      let assistant = contributions[before].findLast((message3) => message3.role === "assistant");
+      let assistant = contributions[before].findLast((message4) => message4.role === "assistant");
       if (assistant !== void 0) {
         calls = new Set(assistant.content.flatMap((content) => content.type === "toolCall" ? [content.id] : []));
         break;
@@ -58712,10 +58712,10 @@ Keep each section concise. Preserve exact file paths, function names, and error 
     if (calls.size === 0)
       return !0;
     for (let after = index; after < contributions.length; after++)
-      for (let [position, message3] of contributions[after].entries()) {
-        if (message3.role === "assistant" && (after > index || position > 0))
+      for (let [position, message4] of contributions[after].entries()) {
+        if (message4.role === "assistant" && (after > index || position > 0))
           return !0;
-        if (message3.role === "toolResult" && calls.has(message3.toolCallId))
+        if (message4.role === "toolResult" && calls.has(message4.toolCallId))
           return !1;
       }
     return !0;
@@ -58726,23 +58726,23 @@ Keep each section concise. Preserve exact file paths, function names, and error 
   function estimateContext(view, extra) {
     let measured, after = view.head?.id ?? Number.NEGATIVE_INFINITY;
     for (let index = view.entries.length - 1; index >= 0 && measured === void 0; index--)
-      view.entries[index].id <= after || (measured = view.contributions[index].findLast((message3) => message3.role === "assistant" && calculateContextTokens(message3.usage) > 0));
+      view.entries[index].id <= after || (measured = view.contributions[index].findLast((message4) => message4.role === "assistant" && calculateContextTokens(message4.usage) > 0));
     let from = measured === void 0 ? 0 : view.messages.lastIndexOf(measured) + 1, tokens = measured === void 0 ? 0 : calculateContextTokens(measured.usage);
-    for (let message3 of view.messages.slice(from))
-      tokens += estimateMessageTokens(message3);
-    for (let message3 of extra)
-      tokens += estimateMessageTokens(message3);
+    for (let message4 of view.messages.slice(from))
+      tokens += estimateMessageTokens(message4);
+    for (let message4 of extra)
+      tokens += estimateMessageTokens(message4);
     return tokens;
   }
-  function summaryText(message3) {
-    if (message3.stopReason !== "stop" || message3.content.some((content) => content.type === "toolCall"))
+  function summaryText(message4) {
+    if (message4.stopReason !== "stop" || message4.content.some((content) => content.type === "toolCall"))
       return;
-    let text5 = message3.content.flatMap((content) => content.type === "text" ? [content.text] : []).join(`
+    let text5 = message4.content.flatMap((content) => content.type === "text" ? [content.text] : []).join(`
 `).trim();
     return text5.length === 0 ? void 0 : text5;
   }
-  function summaryFailure(message3) {
-    return message3.stopReason === "error" || message3.stopReason === "aborted" ? `Summarization failed: ${message3.errorMessage ?? message3.stopReason}` : message3.stopReason === "length" ? "Summarization hit the token limit; the summary is incomplete" : message3.content.some((content) => content.type === "toolCall") ? "Summarization attempted to call a tool" : "Summarization produced no text";
+  function summaryFailure(message4) {
+    return message4.stopReason === "error" || message4.stopReason === "aborted" ? `Summarization failed: ${message4.errorMessage ?? message4.stopReason}` : message4.stopReason === "length" ? "Summarization hit the token limit; the summary is incomplete" : message4.content.some((content) => content.type === "toolCall") ? "Summarization attempted to call a tool" : "Summarization produced no text";
   }
   function summaryPrompt(messages, instructions) {
     let focus = instructions === void 0 ? "" : `
@@ -58756,19 +58756,19 @@ ${SUMMARIZATION_PROMPT}${focus}`;
   }
   function serializeConversation(messages) {
     let parts2 = [];
-    for (let message3 of messages)
-      if (message3.role === "user") {
-        let text5 = contentText2(message3.content);
+    for (let message4 of messages)
+      if (message4.role === "user") {
+        let text5 = contentText2(message4.content);
         text5.length > 0 && parts2.push(`[User]: ${text5}`);
-      } else if (message3.role === "assistant") {
-        let thinking = message3.content.flatMap((content) => content.type === "thinking" ? [content.thinking] : []), text5 = message3.content.flatMap((content) => content.type === "text" ? [content.text] : []), calls = message3.content.flatMap((content) => content.type === "toolCall" ? [
+      } else if (message4.role === "assistant") {
+        let thinking = message4.content.flatMap((content) => content.type === "thinking" ? [content.thinking] : []), text5 = message4.content.flatMap((content) => content.type === "text" ? [content.text] : []), calls = message4.content.flatMap((content) => content.type === "toolCall" ? [
           `${content.name}(${Object.entries(content.arguments).map(([key, value]) => `${key}=${JSON.stringify(value)}`).join(", ")})`
         ] : []);
         thinking.length > 0 && parts2.push(`[Assistant thinking]: ${thinking.join(`
 `)}`), text5.length > 0 && parts2.push(`[Assistant]: ${text5.join(`
 `)}`), calls.length > 0 && parts2.push(`[Assistant tool calls]: ${calls.join("; ")}`);
-      } else if (message3.role === "toolResult") {
-        let text5 = contentText2(message3.content);
+      } else if (message4.role === "toolResult") {
+        let text5 = contentText2(message4.content);
         text5.length > 0 && parts2.push(`[Tool result]: ${truncate(text5, TOOL_RESULT_MAX_CHARS)}`);
       }
     return parts2.join(`
@@ -58803,8 +58803,8 @@ ${SUMMARIZATION_PROMPT}${focus}`;
     await runtime.commit(async (tx) => (removeCompactionStatus(await tx.doc(LiveDoc, runtime.conversationId), runtime.taskId), { status: "terminal", outcome: { status: "completed", result: {} } }), context2);
   }
   async function failNoModel2(runtime, ref, context2) {
-    let message3 = ref === void 0 ? "No model is configured" : `Model ${ref.provider}/${ref.modelId} is not available`;
-    await runtime.commit(async (tx) => (removeCompactionStatus(await tx.doc(LiveDoc, runtime.conversationId), runtime.taskId), { status: "terminal", outcome: { status: "failed", error: { message: message3, detail: { reason: "no_model" } } } }), context2);
+    let message4 = ref === void 0 ? "No model is configured" : `Model ${ref.provider}/${ref.modelId} is not available`;
+    await runtime.commit(async (tx) => (removeCompactionStatus(await tx.doc(LiveDoc, runtime.conversationId), runtime.taskId), { status: "terminal", outcome: { status: "failed", error: { message: message4, detail: { reason: "no_model" } } } }), context2);
   }
 
   // node_modules/@earendil-works/pi-durable/dist/harness/define.js
@@ -59212,8 +59212,8 @@ ${SUMMARIZATION_PROMPT}${focus}`;
   }
   function resultOf(entries2, callId) {
     return entries2.find((entry) => {
-      let message3 = entry.model?.[0];
-      return message3?.role === "toolResult" && message3.toolCallId === callId;
+      let message4 = entry.model?.[0];
+      return message4?.role === "toolResult" && message4.toolCallId === callId;
     });
   }
   function translate(conversationId, before, after, viewOps, publication, held) {
@@ -59265,13 +59265,13 @@ ${SUMMARIZATION_PROMPT}${focus}`;
     let assistantAppended = !1;
     for (let entry of entries2) {
       events.push(...toolEnds.filter((end) => end.entry === entry));
-      let message3 = entry.model?.[0];
-      if (message3 === void 0) {
+      let message4 = entry.model?.[0];
+      if (message4 === void 0) {
         events.push({ type: "entry_appended", entry });
         continue;
       }
-      let streamed = message3.role === "assistant" && partialBefore !== void 0 && !assistantAppended;
-      message3.role === "assistant" && (assistantAppended = !0), streamed || events.push({ type: "message_start", message: message3 }), events.push({ type: "message_end", entry });
+      let streamed = message4.role === "assistant" && partialBefore !== void 0 && !assistantAppended;
+      message4.role === "assistant" && (assistantAppended = !0), streamed || events.push({ type: "message_start", message: message4 }), events.push({ type: "message_end", entry });
     }
     events.push(...toolEnds.filter((end) => end.entry === void 0));
     let compactionsBefore = was.live.compactions ?? [], compactions = now.live.compactions ?? [];
@@ -59285,8 +59285,8 @@ ${SUMMARIZATION_PROMPT}${focus}`;
       task.kind === "pi.generation" && !held.delete(task.id) && (turnEnded = !0);
       let outcome = task.state.outcome;
       if (outcome.status === "faulted" || outcome.status === "orphaned") {
-        let message3 = outcome.status === "faulted" ? outcome.error.message : outcome.reason;
-        events.push({ type: "task_failed", taskId: task.id, kind: task.kind, message: message3 });
+        let message4 = outcome.status === "faulted" ? outcome.error.message : outcome.reason;
+        events.push({ type: "task_failed", taskId: task.id, kind: task.kind, message: message4 });
       }
     }
     turnEnded && events.push({ type: "turn_end" });
@@ -59300,23 +59300,23 @@ ${SUMMARIZATION_PROMPT}${focus}`;
     return run2 !== void 0 && runChanged && events.push({ type: "run_start", inputs: run2.inputs }), run2 !== void 0 && run2.taskId !== runBefore?.taskId && tasks.get(run2.taskId)?.kind === "pi.generation" && events.push({ type: "turn_start" }), events;
   }
   var PARTIAL_PATH = ["docs", "pi.live", "generation", "message"];
-  function messageChanges(viewOps, message3) {
+  function messageChanges(viewOps, message4) {
     let changes = [], whole = /* @__PURE__ */ new Set();
     for (let op of viewOps) {
       let path4 = op[1];
       if (!startsWith(path4, PARTIAL_PATH)) {
         if (startsWith(PARTIAL_PATH, path4))
-          return [{ type: "message", message: message3 }];
+          return [{ type: "message", message: message4 }];
         continue;
       }
       let rest = path4.slice(PARTIAL_PATH.length);
       if (rest[0] === "usage")
         continue;
       if (rest[0] !== "content")
-        return [{ type: "message", message: message3 }];
+        return [{ type: "message", message: message4 }];
       if (rest.length === 1) {
         if (op[0] !== "p" || op[3] !== 0)
-          return [{ type: "message", message: message3 }];
+          return [{ type: "message", message: message4 }];
         for (let [offset, block] of op[4].entries()) {
           let type = block.type === "text" ? "text_start" : block.type === "thinking" ? "thinking_start" : "toolcall_start";
           changes.push({ type, contentIndex: op[2] + offset, block });
@@ -59324,7 +59324,7 @@ ${SUMMARIZATION_PROMPT}${focus}`;
         continue;
       }
       let contentIndex = rest[1], field = rest[2];
-      whole.has(contentIndex) || (op[0] === "a" && rest.length === 3 && (field === "text" || field === "thinking") ? changes.push({ type: field === "text" ? "text_delta" : "thinking_delta", contentIndex, delta: op[2] }) : op[0] === "a" && field === "arguments" ? changes.push({ type: "toolcall_delta", contentIndex, path: rest.slice(3), delta: op[2] }) : (whole.add(contentIndex), changes.push({ type: "block", contentIndex, block: message3.content[contentIndex] })));
+      whole.has(contentIndex) || (op[0] === "a" && rest.length === 3 && (field === "text" || field === "thinking") ? changes.push({ type: field === "text" ? "text_delta" : "thinking_delta", contentIndex, delta: op[2] }) : op[0] === "a" && field === "arguments" ? changes.push({ type: "toolcall_delta", contentIndex, path: rest.slice(3), delta: op[2] }) : (whole.add(contentIndex), changes.push({ type: "block", contentIndex, block: message4.content[contentIndex] })));
     }
     return changes;
   }
@@ -60916,8 +60916,8 @@ ${SUMMARIZATION_PROMPT}${focus}`;
       if (previous.failure !== void 0)
         return { fault: previous.failure.error };
       if (jsonEqual(current.state.checkpoint, previous.checkpoint)) {
-        let message3 = `Task ${current.kind} phase ${previous.checkpoint.phase} returned without durable progress`;
-        return { fault: new Error(message3) };
+        let message4 = `Task ${current.kind} phase ${previous.checkpoint.phase} returned without durable progress`;
+        return { fault: new Error(message4) };
       }
       state2.snapshot = this.#registry.snapshot();
       let next = state2.snapshot.task(current.kind);
@@ -60944,8 +60944,8 @@ ${SUMMARIZATION_PROMPT}${focus}`;
       } catch (error) {
         failure = { error };
       }
-      let message3 = `Abort handler of task ${invocation.taskId} returned without a terminal outcome`;
-      await this.#step(invocation, () => ({ fault: failure?.error ?? new Error(message3) }));
+      let message4 = `Abort handler of task ${invocation.taskId} returned without a terminal outcome`;
+      await this.#step(invocation, () => ({ fault: failure?.error ?? new Error(message4) }));
     }
     /**
      * One synchronous decision on the Session line. A task that is no longer running (rule 1: terminal, `completing`, or
@@ -60960,8 +60960,8 @@ ${SUMMARIZATION_PROMPT}${focus}`;
           if (decision === !0)
             return current;
           if (this.#end(invocation), decision !== !1) {
-            let message3 = decision.fault instanceof Error ? decision.fault.message : String(decision.fault);
-            await this.#terminate(tx, current, { status: "faulted", error: { message: message3 } });
+            let message4 = decision.fault instanceof Error ? decision.fault.message : String(decision.fault);
+            await this.#terminate(tx, current, { status: "faulted", error: { message: message4 } });
           }
         }, this.#context);
       } catch (error) {
@@ -67454,15 +67454,15 @@ ${command}` : command,
   var FileError = class extends Error {
     code;
     path;
-    constructor(code, message3, path4, cause) {
-      super(message3, cause === void 0 ? void 0 : { cause }), this.name = "FileError", this.code = code, this.path = path4;
+    constructor(code, message4, path4, cause) {
+      super(message4, cause === void 0 ? void 0 : { cause }), this.name = "FileError", this.code = code, this.path = path4;
     }
   }, ExecutionError = class extends Error {
     code;
     /** Spill file of a command that timed out or was aborted after its output crossed the spill thresholds. */
     spillPath;
-    constructor(code, message3, cause) {
-      super(message3, cause === void 0 ? void 0 : { cause }), this.name = "ExecutionError", this.code = code;
+    constructor(code, message4, cause) {
+      super(message4, cause === void 0 ? void 0 : { cause }), this.name = "ExecutionError", this.code = code;
     }
   };
 
@@ -68037,8 +68037,8 @@ ${command}` : command,
   function toFileError(cause, path4) {
     return cause instanceof FileError ? cause : new FileError(fileCode(cause?.code), cause?.message ?? String(cause), path4, cause);
   }
-  function invalid2(message3, path4) {
-    return new FileError("invalid", message3, path4);
+  function invalid2(message4, path4) {
+    return new FileError("invalid", message4, path4);
   }
   function aborted(path4) {
     return new FileError("aborted", "Aborted", path4);
@@ -68548,10 +68548,10 @@ ${command}` : command,
     "cancelDeferred",
     "generateImages",
     "classify"
-  ], MANAGED_REQUEST_HEADERS = /* @__PURE__ */ new Set(["host", "content-length", "connection", "transfer-encoding", "accept-encoding"]), errorOf = (name, message3, code) => {
-    let error = new Error(message3);
+  ], MANAGED_REQUEST_HEADERS = /* @__PURE__ */ new Set(["host", "content-length", "connection", "transfer-encoding", "accept-encoding"]), errorOf = (name, message4, code) => {
+    let error = new Error(message4);
     return error.name = name, code && (error.code = code), error;
-  }, abortError2 = (scope, message3) => typeof scope.DOMException == "function" ? new scope.DOMException(message3, "AbortError") : errorOf("AbortError", message3), encodeBase64 = (scope, bytes) => {
+  }, abortError2 = (scope, message4) => typeof scope.DOMException == "function" ? new scope.DOMException(message4, "AbortError") : errorOf("AbortError", message4), encodeBase64 = (scope, bytes) => {
     let binary = "";
     for (let index = 0; index < bytes.length; index += 32768)
       binary += String.fromCharCode.apply(null, bytes.subarray(index, index + 32768));
@@ -68649,9 +68649,9 @@ ${command}` : command,
         }
     }
     /** Cancellation: tell the host to stop, then surface AbortError to whoever is waiting. */
-    abort(message3) {
+    abort(message4) {
       this.terminated || (this.bridge.call(CANCEL_OP, { requestId: this.requestId }).catch(() => {
-      }), this.fail(abortError2(this.scope, message3)));
+      }), this.fail(abortError2(this.scope, message4)));
     }
     dispatch(event) {
       if (!this.terminated)
@@ -68769,10 +68769,10 @@ ${command}` : command,
   // src/fetch-tool.mjs
   init_buffer();
   var FETCH_TOOL_NAME = "fetch_url", FETCH_EXTENSION_NAME = "fetch", PLATFORM_MAX_BYTES = 50 * 1024, DEFAULT_MAX_BYTES2 = 48 * 1024, HARD_MAX_BYTES = 4 * 1024 * 1024, METHOD = /^[A-Z][A-Z0-9-]*$/, TEXTISH = /^(text\/|application\/(json|xml|javascript|ecmascript|x-www-form-urlencoded|x-ndjson|ld\+json|graphql)|[^/]+\/[^;]+\+json|[^/]+\/[^;]+\+xml)/i, FetchToolError = class extends Error {
-    constructor(code, message3, cause) {
-      super(message3), this.name = "FetchToolError", this.code = code, cause !== void 0 && (this.cause = cause);
+    constructor(code, message4, cause) {
+      super(message4), this.name = "FetchToolError", this.code = code, cause !== void 0 && (this.cause = cause);
     }
-  }, abortError3 = (message3) => typeof DOMException == "function" ? new DOMException(message3, "AbortError") : Object.assign(new Error(message3), { name: "AbortError" }), isAbort = (error) => error?.name === "AbortError";
+  }, abortError3 = (message4) => typeof DOMException == "function" ? new DOMException(message4, "AbortError") : Object.assign(new Error(message4), { name: "AbortError" }), isAbort = (error) => error?.name === "AbortError";
   function parseTarget(args) {
     let raw = typeof args?.url == "string" ? args.url.trim() : "";
     if (raw === "") throw new FetchToolError("invalid_url", "url is required");
@@ -68987,8 +68987,8 @@ ${command}` : command,
     "browser_screenshot",
     "browser_status"
   ]), BROWSER_EXTENSION_NAME = "browser", DEFAULT_MAX_BYTES3 = 24 * 1024, MAX_TEXT_BYTES = 50 * 1024, OPEN_EXCERPT_BYTES = 600, BrowserToolError = class extends Error {
-    constructor(code, message3, cause) {
-      super(message3), this.name = "BrowserToolError", this.code = code, cause !== void 0 && (this.cause = cause);
+    constructor(code, message4, cause) {
+      super(message4), this.name = "BrowserToolError", this.code = code, cause !== void 0 && (this.cause = cause);
     }
   }, ask = async (call, operation, args) => {
     let result2;
@@ -69231,8 +69231,8 @@ ${lines2.length === 0 ? "No links on this page." : lines2.join(`
   // src/lightpanda-tool.mjs
   init_buffer();
   var LIGHTPANDA_EXTENSION_NAME = "lightpanda", LIGHTPANDA_TOOL_NAMES = Object.freeze(["web_read", "web_run", "web_status"]), LightpandaToolError = class extends Error {
-    constructor(code, message3, cause) {
-      super(message3), this.name = "LightpandaToolError", this.code = code, cause !== void 0 && (this.cause = cause);
+    constructor(code, message4, cause) {
+      super(message4), this.name = "LightpandaToolError", this.code = code, cause !== void 0 && (this.cause = cause);
     }
   }, RUN_OP = "lightpanda.run", STATUS_OP = "lightpanda.status";
   function lastJson(stdout) {
@@ -69365,10 +69365,10 @@ ${text5}
   // src/search-tool.mjs
   init_buffer();
   var SEARCH_EXTENSION_NAME = "web-search", SEARCH_TOOL_NAMES = Object.freeze(["web_search", "web_news"]), DEFAULT_COUNT = 10, MAX_COUNT = 20, DEFAULT_TIMEOUT_MS = 2e4, MAX_TIMEOUT_MS = 6e4, PROVIDER_TIMEOUT_MS = 9e3, AUX_TIMEOUT_MS = 6e3, OVERFETCH = 5, MAX_PER_PROVIDER = 30, SearchToolError = class extends Error {
-    constructor(code, message3, cause) {
-      super(message3), this.name = "SearchToolError", this.code = code, cause !== void 0 && (this.cause = cause);
+    constructor(code, message4, cause) {
+      super(message4), this.name = "SearchToolError", this.code = code, cause !== void 0 && (this.cause = cause);
     }
-  }, abortError4 = (message3) => typeof DOMException == "function" ? new DOMException(message3, "AbortError") : Object.assign(new Error(message3), { name: "AbortError" });
+  }, abortError4 = (message4) => typeof DOMException == "function" ? new DOMException(message4, "AbortError") : Object.assign(new Error(message4), { name: "AbortError" });
   function decodeNumeric(text5, base) {
     return text5.replace(base === 16 ? /&#x([0-9a-fA-F]+);/g : /&#(\d+);/g, (_, digits) => {
       let point = parseInt(digits, base);
@@ -69722,14 +69722,14 @@ ${text5}
     return merged.filter((hit) => withinFreshness(hit.publishedAt, freshness)).slice(start, start + count);
   }
   var FRESHNESS = ["any", "day", "week", "month", "year"], SAFE_SEARCH = ["off", "moderate", "strict"];
-  function intArg(value, fallback, { min, max, code, message: message3 }) {
+  function intArg(value, fallback, { min, max, code, message: message4 }) {
     let parsed = value === void 0 ? fallback : Number(value);
-    if (!Number.isInteger(parsed) || parsed < min || parsed > max) throw new SearchToolError(code, message3);
+    if (!Number.isInteger(parsed) || parsed < min || parsed > max) throw new SearchToolError(code, message4);
     return parsed;
   }
-  function enumArg(value, fallback, allowed, code, message3) {
+  function enumArg(value, fallback, allowed, code, message4) {
     let parsed = value ?? fallback;
-    if (!allowed.includes(parsed)) throw new SearchToolError(code, message3);
+    if (!allowed.includes(parsed)) throw new SearchToolError(code, message4);
     return parsed;
   }
   function optionalText(value) {
@@ -69921,8 +69921,8 @@ ${suggestions.join(" \xB7 ")}`), parts2.push("Open hits with fetch_url (fast, ch
   // src/shell-info.mjs
   init_buffer();
   var SHELL_EXECUTABLE = "/system/bin/sh", SHELL_KIND = "mksh", ShellLimitsError = class extends Error {
-    constructor(message3, cause) {
-      super(message3), this.name = "ShellLimitsError", this.code = "shell_limits", cause !== void 0 && (this.cause = cause);
+    constructor(message4, cause) {
+      super(message4), this.name = "ShellLimitsError", this.code = "shell_limits", cause !== void 0 && (this.cause = cause);
     }
   }, DEFAULT_MAX_STREAM_BYTES = 8 * 1024 * 1024;
   function normalizeShellLimits(advertised) {
@@ -69969,10 +69969,10 @@ ${suggestions.join(" \xB7 ")}`), parts2.push("Open hits with fetch_url (fast, ch
 
   // src/shell-tool.mjs
   var SHELL_TOOL_NAME = "shell", SHELL_EXTENSION_NAME = "android-shell", DEFAULT_MAX_BYTES4 = 50 * 1024, DEFAULT_MAX_LINES2 = 2e3, ShellToolError = class extends Error {
-    constructor(code, message3, cause) {
-      super(message3), this.name = "ShellToolError", this.code = code, cause !== void 0 && (this.cause = cause);
+    constructor(code, message4, cause) {
+      super(message4), this.name = "ShellToolError", this.code = code, cause !== void 0 && (this.cause = cause);
     }
-  }, abortError5 = (message3) => typeof DOMException == "function" ? new DOMException(message3, "AbortError") : Object.assign(new Error(message3), { name: "AbortError" });
+  }, abortError5 = (message4) => typeof DOMException == "function" ? new DOMException(message4, "AbortError") : Object.assign(new Error(message4), { name: "AbortError" });
   function createAndroidShellTool({ shellLimits, limitsReader } = {}) {
     let reader = limitsReader ?? createShellLimitsReader(shellLimits);
     return {
@@ -70184,10 +70184,10 @@ ${suggestions.join(" \xB7 ")}`), parts2.push("Open hits with fetch_url (fast, ch
 
   // src/py-tools.mjs
   var PY_RESOLVE_TOOL_NAME = "py_resolve", PY_RUN_TOOL_NAME = "py_run", PY_EXTENSION_NAME = "py-sandbox", PYPI_JSON = "https://pypi.org/pypi", PYODIDE_VERSION = "0.26.2", PYODIDE_CDN = `https://cdn.jsdelivr.net/pyodide/v${PYODIDE_VERSION}/full`, PY_LOCK_PATH = ".pi-py/lock.json", MAX_PY_CODE_BYTES = 256 * 1024, MAX_PY_IMPORTS = 12, MAX_FILES = 20, DEFAULT_RUN_TIMEOUT_MS = 12e4, MAX_RUN_TIMEOUT_MS = 18e4, PyToolError = class extends Error {
-    constructor(code, message3, cause) {
-      super(message3), this.name = "PyToolError", this.code = code, cause !== void 0 && (this.cause = cause);
+    constructor(code, message4, cause) {
+      super(message4), this.name = "PyToolError", this.code = code, cause !== void 0 && (this.cause = cause);
     }
-  }, abortError6 = (message3) => typeof DOMException == "function" ? new DOMException(message3, "AbortError") : Object.assign(new Error(message3), { name: "AbortError" }), textOf = (value) => typeof value == "string" ? value : "", truncate2 = (text5, limit3 = 256 * 1024) => text5.length > limit3 ? `${text5.slice(0, limit3)}
+  }, abortError6 = (message4) => typeof DOMException == "function" ? new DOMException(message4, "AbortError") : Object.assign(new Error(message4), { name: "AbortError" }), textOf = (value) => typeof value == "string" ? value : "", truncate2 = (text5, limit3 = 256 * 1024) => text5.length > limit3 ? `${text5.slice(0, limit3)}
 \u2026[truncated at ${limit3} characters]\u2026` : text5;
   function resolveInsideWorkspace(root, target) {
     let base = typeof root == "string" && root !== "" ? root : "/", path4 = resolve2(base, String(target));
@@ -70425,19 +70425,19 @@ ${suggestions.join(" \xB7 ")}`), parts2.push("Open hits with fetch_url (fast, ch
         if (value?.ok !== !0) {
           let phase = textOf(value?.phase) || "execution", errorType = textOf(value?.errorType) || "Error", userLine = Number.isInteger(value?.userLine) ? value.userLine : null, whereClause = userLine !== null ? ` at user-code line ${userLine}` : "", trace = textOf(value?.trace), traceBlock = trace === "" ? "" : `
 [trace]
-${truncate2(trace, 4e3)}`, message3 = textOf(value?.message) || textOf(value?.error) || "No message was reported.";
+${truncate2(trace, 4e3)}`, message4 = textOf(value?.message) || textOf(value?.error) || "No message was reported.";
           return {
             content: [{
               type: "text",
               text: truncate2(
-                `The Python run failed in the ${phase} phase: ${errorType}${whereClause}. ${message3}` + traceBlock
+                `The Python run failed in the ${phase} phase: ${errorType}${whereClause}. ${message4}` + traceBlock
               )
             }],
             details: {
               phase,
               errorType,
               userLine,
-              message: message3,
+              message: message4,
               trace: value?.trace ?? null,
               inputs: inputPaths,
               outputs: verifiedOutputs,
@@ -70588,10 +70588,10 @@ ${lockPath}`), {
 
   // src/js-tools.mjs
   var JS_SEARCH_TOOL_NAME = "js_search", JS_INFO_TOOL_NAME = "js_info", JS_RESOLVE_TOOL_NAME = "js_resolve", JS_RUN_TOOL_NAME = "js_run", JS_EXTENSION_NAME = "js-sandbox", NPM_REGISTRY = "https://registry.npmjs.org", NPM_SEARCH = "https://registry.npmjs.org/-/v1/search", JSDELIVR_CDN2 = "https://cdn.jsdelivr.net/npm", ESM_SH2 = "https://esm.sh", UNPKG2 = "https://unpkg.com", CDNJS_API = "https://api.cdnjs.com/libraries", JS_LOCK_PATH = ".pi-js/lock.json", MAX_CODE_BYTES = 256 * 1024, MAX_RESULT_BYTES = 256 * 1024, MAX_IMPORTS = 12, MAX_FILES2 = 20, MAX_MODULES = 12, DEFAULT_RUN_TIMEOUT_MS2 = 6e4, MAX_RUN_TIMEOUT_MS2 = 18e4, JsToolError = class extends Error {
-    constructor(code, message3, cause) {
-      super(message3), this.name = "JsToolError", this.code = code, cause !== void 0 && (this.cause = cause);
+    constructor(code, message4, cause) {
+      super(message4), this.name = "JsToolError", this.code = code, cause !== void 0 && (this.cause = cause);
     }
-  }, abortError7 = (message3) => typeof DOMException == "function" ? new DOMException(message3, "AbortError") : Object.assign(new Error(message3), { name: "AbortError" }), textOf2 = (value) => typeof value == "string" ? value : "", byteLength = (text5) => new TextEncoder().encode(text5).length, truncate3 = (text5, limit3 = MAX_RESULT_BYTES) => text5.length > limit3 ? `${text5.slice(0, limit3)}
+  }, abortError7 = (message4) => typeof DOMException == "function" ? new DOMException(message4, "AbortError") : Object.assign(new Error(message4), { name: "AbortError" }), textOf2 = (value) => typeof value == "string" ? value : "", byteLength = (text5) => new TextEncoder().encode(text5).length, truncate3 = (text5, limit3 = MAX_RESULT_BYTES) => text5.length > limit3 ? `${text5.slice(0, limit3)}
 \u2026[truncated at ${limit3} characters]\u2026` : text5;
   function safeJson(value) {
     let encoded;
@@ -71078,14 +71078,14 @@ ${lockPath}`), {
         if (value?.timedOut === !0) throw new JsToolError("timeout", `The JS run timed out after ${timeoutMs} ms`);
         let verifiedOutputs = outputRecords(value);
         if (value?.ok !== !0) {
-          let phase = textOf2(value?.phase) || "execution", errorType = textOf2(value?.errorType) || "Error", userLine = Number.isInteger(value?.userLine) ? value.userLine : null, message3 = textOf2(value?.message) || textOf2(value?.error) || "No message was reported.", whereClause = userLine !== null ? ` at user-code line ${userLine}` : "", traceLines = textOf2(value?.trace).split(`
+          let phase = textOf2(value?.phase) || "execution", errorType = textOf2(value?.errorType) || "Error", userLine = Number.isInteger(value?.userLine) ? value.userLine : null, message4 = textOf2(value?.message) || textOf2(value?.error) || "No message was reported.", whereClause = userLine !== null ? ` at user-code line ${userLine}` : "", traceLines = textOf2(value?.trace).split(`
 `).filter((line) => !line.includes("sandbox-worker.js")).slice(0, 12).join(`
 `);
           return {
             content: [{
               type: "text",
               text: truncate3(
-                `The JS run failed in the ${phase} phase: ${errorType}${whereClause}. ${message3}` + (traceLines === "" ? "" : `
+                `The JS run failed in the ${phase} phase: ${errorType}${whereClause}. ${message4}` + (traceLines === "" ? "" : `
 [trace]
 ${traceLines}`)
               )
@@ -71094,7 +71094,7 @@ ${traceLines}`)
               phase,
               errorType,
               userLine,
-              message: message3,
+              message: message4,
               trace: value?.trace ?? null,
               inputs: inputPaths,
               outputs: outputRecords(value),
@@ -71147,10 +71147,10 @@ ${lockPath}`), {
   // src/run-script-tool.mjs
   init_buffer();
   var RUN_SCRIPT_TOOL_NAME = "run_script", RUN_SCRIPT_EXTENSION_NAME = "scripts", RunScriptToolError = class extends Error {
-    constructor(code, message3, cause) {
-      super(message3), this.name = "RunScriptToolError", this.code = code, cause !== void 0 && (this.cause = cause);
+    constructor(code, message4, cause) {
+      super(message4), this.name = "RunScriptToolError", this.code = code, cause !== void 0 && (this.cause = cause);
     }
-  }, abortError8 = (message3) => typeof DOMException == "function" ? new DOMException(message3, "AbortError") : Object.assign(new Error(message3), { name: "AbortError" }), byteLength2 = (text5) => new TextEncoder().encode(text5).length, textOf3 = (value) => typeof value == "string" ? value : "", codeOf = (error, fallback) => typeof error?.code == "string" && error.code !== "" ? error.code : fallback;
+  }, abortError8 = (message4) => typeof DOMException == "function" ? new DOMException(message4, "AbortError") : Object.assign(new Error(message4), { name: "AbortError" }), byteLength2 = (text5) => new TextEncoder().encode(text5).length, textOf3 = (value) => typeof value == "string" ? value : "", codeOf = (error, fallback) => typeof error?.code == "string" && error.code !== "" ? error.code : fallback;
   function resolveScriptPath(root, target) {
     let base = typeof root == "string" && root !== "" ? root : "/", path4 = resolve2(base, String(target));
     if (!(base === "/" || path4 === base || path4.startsWith(`${base}/`)))
@@ -73018,6 +73018,9 @@ ${stderr}`);
     ];
   }
 
+  // src/providers.mjs
+  init_models();
+
   // src/thinking.mjs
   init_buffer();
   var THINKING_LEVELS = ["minimal", "low", "medium", "high", "xhigh", "max"];
@@ -73086,7 +73089,7 @@ ${stderr}`);
     return total;
   }
   var errorText2 = (error) => error instanceof Error ? error.message : String(error);
-  function createCatalogSync({ transport: transport4, store, url = MODELS_DEV_URL, providerIds } = {}) {
+  function createCatalogSync({ transport: transport4, store, url = MODELS_DEV_URL, providerIds, timeoutMs = 2e4 } = {}) {
     let overlay = null, meta = { etag: null, fetchedAt: null }, ids = Array.isArray(providerIds) ? [...providerIds] : void 0, snapshot = () => ({
       providers: overlay ? Object.keys(overlay).length : 0,
       models: overlay ? countModels(overlay) : 0,
@@ -73104,38 +73107,55 @@ ${stderr}`);
        */
       async refresh({ signal, force = !1, allowNetwork = !0 } = {}) {
         if (!allowNetwork) return { status: "offline", ...snapshot() };
-        let headers = { accept: "application/json" };
-        meta.etag && !force && (headers["if-none-match"] = meta.etag);
-        let response;
+        if (signal?.aborted) return { status: "aborted", ...snapshot() };
+        let outerSignal = signal, controller = new AbortController();
+        signal = controller.signal;
+        let timer, onAbort, deadline = new Promise((resolve3) => {
+          timer = setTimeout(() => {
+            controller.abort(), resolve3({ status: "failed", ...snapshot(), error: "models.dev request timed out" });
+          }, timeoutMs), onAbort = () => {
+            controller.abort(), resolve3({ status: "aborted", ...snapshot() });
+          }, outerSignal?.aborted ? onAbort() : outerSignal?.addEventListener("abort", onAbort, { once: !0 });
+        }), work = async () => {
+          let headers = { accept: "application/json" };
+          meta.etag && !force && (headers["if-none-match"] = meta.etag);
+          let response;
+          try {
+            response = await transport4(url, { method: "GET", headers, ...signal ? { signal } : {} });
+          } catch (error) {
+            return { status: signal?.aborted ? "aborted" : "failed", ...snapshot(), error: errorText2(error) };
+          }
+          if (response?.status === 304) return { status: "not-modified", ...snapshot() };
+          if (!response?.ok)
+            return { status: "failed", ...snapshot(), error: `models.dev returned HTTP ${response?.status ?? "unknown"}` };
+          let text5;
+          try {
+            text5 = await response.text();
+          } catch (error) {
+            return { status: "failed", ...snapshot(), error: errorText2(error) };
+          }
+          if (typeof text5 != "string" || text5.length > MAX_CATALOG_BYTES)
+            return { status: "failed", ...snapshot(), error: "models.dev catalogue is too large" };
+          if (signal.aborted) return { status: "aborted", ...snapshot() };
+          let document;
+          try {
+            document = JSON.parse(text5);
+          } catch {
+            return { status: "failed", ...snapshot(), error: "models.dev catalogue is not valid JSON" };
+          }
+          let next = projectModelsDev(document, { providerIds: ids }), fetchedAt = (/* @__PURE__ */ new Date()).toISOString(), etag = response.headers?.get?.("etag") ?? null;
+          try {
+            await store.save({ overlay: next, etag, fetchedAt, signal });
+          } catch (error) {
+            return { status: "failed", ...snapshot(), error: errorText2(error) };
+          }
+          return signal.aborted ? { status: "aborted", ...snapshot() } : (overlay = next, meta = { etag, fetchedAt }, { status: "updated", ...snapshot(), overlay });
+        };
         try {
-          response = await transport4(url, { method: "GET", headers, ...signal ? { signal } : {} });
-        } catch (error) {
-          return { status: signal?.aborted ? "aborted" : "failed", ...snapshot(), error: errorText2(error) };
+          return await Promise.race([work(), deadline]);
+        } finally {
+          clearTimeout(timer), outerSignal?.removeEventListener("abort", onAbort);
         }
-        if (response?.status === 304) return { status: "not-modified", ...snapshot() };
-        if (!response?.ok)
-          return { status: "failed", ...snapshot(), error: `models.dev returned HTTP ${response?.status ?? "unknown"}` };
-        let text5;
-        try {
-          text5 = await response.text();
-        } catch (error) {
-          return { status: "failed", ...snapshot(), error: errorText2(error) };
-        }
-        if (typeof text5 != "string" || text5.length > MAX_CATALOG_BYTES)
-          return { status: "failed", ...snapshot(), error: "models.dev catalogue is too large" };
-        let document;
-        try {
-          document = JSON.parse(text5);
-        } catch {
-          return { status: "failed", ...snapshot(), error: "models.dev catalogue is not valid JSON" };
-        }
-        let next = projectModelsDev(document, { providerIds: ids }), fetchedAt = (/* @__PURE__ */ new Date()).toISOString(), etag = response.headers?.get?.("etag") ?? null;
-        try {
-          await store.save({ overlay: next, etag, fetchedAt, signal });
-        } catch (error) {
-          return { status: "failed", ...snapshot(), error: errorText2(error) };
-        }
-        return overlay = next, meta = { etag, fetchedAt }, { status: "updated", ...snapshot(), overlay };
       },
       /** What the last successful restore/refresh knows, for the refresh event. */
       snapshot
@@ -73200,26 +73220,46 @@ ${stderr}`);
     let entry = (catalogOverlay[providerAlias(providerId)] ?? catalogOverlay[providerId])?.[modelId];
     return entry && typeof entry == "object" ? entry : void 0;
   }
+  function applyModelMetadata(model2) {
+    let entry = overlayEntry(model2.provider, model2.id);
+    if (!entry) return model2;
+    let levels = entry.thinkingLevels;
+    if (!Array.isArray(levels) || levels.length === 0)
+      return entry.reasoning === !0 && model2.reasoning !== !0 ? { ...model2, reasoning: !0 } : model2;
+    let map = Object.fromEntries(ALL_LEVELS.map((level) => {
+      if (!levels.includes(level)) return [level, null];
+      let known = model2.thinkingLevelMap?.[level];
+      return [level, known === null ? null : known ?? (level === "off" ? "none" : level)];
+    }));
+    return { ...model2, reasoning: entry.reasoning === !0 || model2.reasoning === !0 || levels.some((level) => level !== "off"), thinkingLevelMap: map };
+  }
+  function installModelMetadata(models) {
+    for (let provider2 of models.getProviders()) {
+      let getModels = provider2.getModels.bind(provider2), getAll = typeof provider2.getAllModels == "function" ? provider2.getAllModels.bind(provider2) : getModels;
+      provider2.getModels = () => getModels().map(applyModelMetadata), provider2.getAllModels = () => getAll().map(applyModelMetadata);
+    }
+  }
   function withOverlay(row, entry) {
-    return entry && (row.contextWindow === void 0 && entry.contextWindow !== void 0 && (row.contextWindow = entry.contextWindow), row.maxTokens === void 0 && entry.maxTokens !== void 0 && (row.maxTokens = entry.maxTokens), row.cost === void 0 && entry.cost !== void 0 && (row.cost = entry.cost), (!row.input || row.input.length === 0) && Array.isArray(entry.input) && entry.input.length > 0 && (row.input = entry.input), (!row.output || row.output.length === 0) && Array.isArray(entry.output) && entry.output.length > 0 && (row.output = entry.output), entry.reasoning === !0 && (row.reasoning = !0), Array.isArray(entry.thinkingLevels) && entry.thinkingLevels.length > 0 && (row.thinkingLevels = entry.thinkingLevels)), row;
+    return entry && (row.contextWindow === void 0 && entry.contextWindow !== void 0 && (row.contextWindow = entry.contextWindow), row.maxTokens === void 0 && entry.maxTokens !== void 0 && (row.maxTokens = entry.maxTokens), row.cost === void 0 && entry.cost !== void 0 && (row.cost = entry.cost), (!row.input || row.input.length === 0) && Array.isArray(entry.input) && entry.input.length > 0 && (row.input = entry.input), (!row.output || row.output.length === 0) && Array.isArray(entry.output) && entry.output.length > 0 && (row.output = entry.output), entry.reasoning === !0 && (row.reasoning = !0)), row;
   }
   function modelRows(list) {
-    return list.map((model2) => {
-      let levels = model2.thinkingLevelMap ? ALL_LEVELS.filter((level) => model2.thinkingLevelMap[level] !== null) : void 0, row = {
+    return list.map((source) => {
+      let model2 = applyModelMetadata(source), entry = overlayEntry(model2.provider, model2.id), reasoningKnown = !model2.piDiscovered || typeof entry?.reasoning == "boolean" || Array.isArray(entry?.thinkingLevels), levels = reasoningKnown ? getSupportedThinkingLevels(model2) : void 0, detail = model2.piDiscovered ? entry ?? {} : model2, row = {
         provider: model2.provider,
         id: model2.id,
         name: model2.name ?? model2.id,
         reasoning: model2.reasoning === !0,
+        reasoningKnown,
         type: model2.type ?? "chat",
         api: model2.api ?? null,
-        ...typeof model2.contextWindow == "number" ? { contextWindow: model2.contextWindow } : {},
-        ...typeof model2.maxTokens == "number" ? { maxTokens: model2.maxTokens } : {},
-        ...Array.isArray(model2.input) ? { input: model2.input } : {},
-        ...Array.isArray(model2.output) ? { output: model2.output } : {},
-        ...model2.cost && typeof model2.cost == "object" ? { cost: model2.cost } : {},
+        ...typeof detail.contextWindow == "number" ? { contextWindow: detail.contextWindow } : {},
+        ...typeof detail.maxTokens == "number" ? { maxTokens: detail.maxTokens } : {},
+        ...Array.isArray(detail.input) ? { input: detail.input } : {},
+        ...Array.isArray(detail.output) ? { output: detail.output } : {},
+        ...detail.cost && typeof detail.cost == "object" ? { cost: detail.cost } : {},
         ...levels ? { thinkingLevels: levels } : {}
       };
-      return withOverlay(row, overlayEntry(model2.provider, model2.id));
+      return withOverlay(row, entry);
     });
   }
   function capabilityRows(catalog) {
@@ -73320,7 +73360,7 @@ ${stderr}`);
     if (!Array.isArray(list)) return [];
     let ids = /* @__PURE__ */ new Set();
     for (let entry of list) {
-      if (!entry || typeof entry != "object") continue;
+      if (!entry || typeof entry != "object" || Array.isArray(entry.supportedGenerationMethods) && !entry.supportedGenerationMethods.includes("generateContent")) continue;
       let raw = typeof entry.name == "string" ? entry.name.split("/").pop() : entry.id, id = cleanModelId(raw);
       id && ids.add(id);
     }
@@ -73415,8 +73455,27 @@ ${stderr}`);
         } catch {
           continue;
         }
-        if (!(!result2 || result2.status === 404 || result2.status === 405))
-          return { ids: lister.parse(result2.json), listed: result2.ok };
+        if (!result2 || result2.status === 404 || result2.status === 405) continue;
+        if (!result2.ok) return { ids: [], listed: !1 };
+        if (!Array.isArray(result2.json?.data) && !Array.isArray(result2.json?.models)) return { ids: [], listed: !1 };
+        let ids = new Set(lister.parse(result2.json)), page2 = result2.json, seen = /* @__PURE__ */ new Set();
+        for (let count = 0; count < 20 && ids.size < MAX_DYNAMIC_PER_PROVIDER; count++) {
+          let token = strategy === "google" ? page2?.nextPageToken : strategy === "anthropic" && page2?.has_more ? page2?.last_id : void 0;
+          if (typeof token != "string" || !token) return { ids: [...ids], listed: !0 };
+          if (seen.has(token)) return { ids: [...ids], listed: !1 };
+          seen.add(token);
+          let next = new URL(url);
+          next.searchParams.set(strategy === "google" ? "pageToken" : "after_id", token);
+          try {
+            let response = await getJson(transport4, next.toString(), { headers, signal });
+            if (!response?.ok || !Array.isArray(response.json?.data) && !Array.isArray(response.json?.models)) return { ids: [...ids], listed: !1 };
+            page2 = response.json;
+            for (let id of lister.parse(page2)) ids.add(id);
+          } catch {
+            return { ids: [...ids], listed: !1 };
+          }
+        }
+        return { ids: [...ids].slice(0, MAX_DYNAMIC_PER_PROVIDER), listed: !0 };
       }
     } catch {
     }
@@ -73454,7 +73513,15 @@ ${stderr}`);
     if (!template) return [];
     let known = new Set((Array.isArray(baseline) ? baseline : []).map((model2) => model2?.id)), extras = [];
     for (let id of Array.isArray(ids) ? ids : [])
-      typeof id != "string" || known.has(id) || (known.add(id), extras.push(completeExtra({ provider: providerId, id, name: id, api: template.api }, template, baseUrl)));
+      typeof id != "string" || known.has(id) || (known.add(id), extras.push(completeExtra({
+        provider: providerId,
+        id,
+        name: id,
+        api: template.api,
+        reasoning: !1,
+        thinkingLevelMap: void 0,
+        piDiscovered: !0
+      }, template, baseUrl)));
     return extras;
   }
   async function discoverProvider({ providerId, baseline, credential, baseUrl, transport: transport4, signal, overlay } = {}) {
@@ -73466,7 +73533,7 @@ ${stderr}`);
     provider2.getModels = () => [...baselineChat(), ...extra], provider2.getAllModels = () => [...baselineAll(), ...extra], provider2.refreshModels = async (context2) => {
       let baseUrl = context2.baseUrl ?? provider2.baseUrl;
       if (context2.stored && Array.isArray(context2.stored.models)) {
-        let restored = context2.stored.models.filter((model2) => model2 && model2.provider === provider2.id && typeof model2.id == "string" && !baselineIds.has(model2.id)).map((model2) => completeExtra(model2, template, baseUrl));
+        let restored = context2.stored.models.filter((model2) => model2 && model2.provider === provider2.id && typeof model2.id == "string" && !baselineIds.has(model2.id)).map((model2) => completeExtra({ ...model2, reasoning: !1, thinkingLevelMap: void 0, piDiscovered: !0 }, template, baseUrl));
         if (!await context2.publish({ update: () => {
           extra = restored.slice(0, MAX_DYNAMIC_PER_PROVIDER);
         } })) return;
@@ -73640,7 +73707,7 @@ ${stderr}`);
     return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
   }
   function renderPage(options) {
-    let title = escapeHtml(options.title), heading = escapeHtml(options.heading), message3 = escapeHtml(options.message), details = options.details ? escapeHtml(options.details) : void 0;
+    let title = escapeHtml(options.title), heading = escapeHtml(options.heading), message4 = escapeHtml(options.message), details = options.details ? escapeHtml(options.details) : void 0;
     return `<!doctype html>
 <html lang="en">
 <head>
@@ -73710,24 +73777,24 @@ ${stderr}`);
   <main>
     <div class="logo">${LOGO_SVG}</div>
     <h1>${heading}</h1>
-    <p>${message3}</p>
+    <p>${message4}</p>
     ${details ? `<div class="details">${details}</div>` : ""}
   </main>
 </body>
 </html>`;
   }
-  function oauthSuccessHtml(message3) {
+  function oauthSuccessHtml(message4) {
     return renderPage({
       title: "Authentication successful",
       heading: "Authentication successful",
-      message: message3
+      message: message4
     });
   }
-  function oauthErrorHtml(message3, details) {
+  function oauthErrorHtml(message4, details) {
     return renderPage({
       title: "Authentication failed",
       heading: "Authentication failed",
-      message: message3,
+      message: message4,
       details
     });
   }
@@ -74768,8 +74835,8 @@ ${stderr}`);
           try {
             authorizationResult = authorizationResultFromCallback(url, expectedState);
           } catch (error2) {
-            let message3 = error2 instanceof Error ? error2.message : "Invalid callback";
-            sendHtml(response, 400, oauthErrorHtml(message3));
+            let message4 = error2 instanceof Error ? error2.message : "Invalid callback";
+            sendHtml(response, 400, oauthErrorHtml(message4));
             return;
           }
           sendHtml(response, 200, oauthSuccessHtml("ChatGPT authentication completed. You can close this window.")), resolveResult(authorizationResult);
@@ -75186,9 +75253,9 @@ ${stderr}`);
     if (typeof body.error == "string")
       return body.error;
     if (body.error && typeof body.error == "object" && !Array.isArray(body.error)) {
-      let message3 = body.error.message;
-      if (typeof message3 == "string")
-        return message3;
+      let message4 = body.error.message;
+      if (typeof message4 == "string")
+        return message4;
     }
   }
   async function exchangeAuthorizationCode4(code, verifier, signal) {
@@ -75297,12 +75364,12 @@ ${stderr}`);
   var OAuthResponseError = class extends Error {
     status;
     oauthError;
-    constructor(status, oauthError, description, message3) {
+    constructor(status, oauthError, description, message4) {
       let detail = oauthError ? description ? `${oauthError}: ${description}` : oauthError : description || String(status);
-      super(`${message3}: ${detail}`), this.status = status, this.oauthError = oauthError;
+      super(`${message4}: ${detail}`), this.status = status, this.oauthError = oauthError;
     }
   };
-  async function readOAuthResponseError(response, message3) {
+  async function readOAuthResponseError(response, message4) {
     let text5 = await response.text().catch(() => ""), oauthError, description;
     if (text5)
       try {
@@ -75311,7 +75378,7 @@ ${stderr}`);
       } catch {
         description = text5;
       }
-    return new OAuthResponseError(response.status, oauthError, description, message3);
+    return new OAuthResponseError(response.status, oauthError, description, message4);
   }
   async function requestOAuthToken(gateway, body, signal) {
     let response;
@@ -75668,12 +75735,12 @@ ${stderr}`);
   }, McpError = class extends Error {
     code;
     data;
-    constructor(code, message3, data) {
-      super(message3), this.name = "McpError", this.code = code, this.data = data;
+    constructor(code, message4, data) {
+      super(message4), this.name = "McpError", this.code = code, this.data = data;
     }
   }, McpConnectionClosedError = class extends Error {
-    constructor(message3 = "MCP connection closed") {
-      super(message3), this.name = "McpConnectionClosedError";
+    constructor(message4 = "MCP connection closed") {
+      super(message4), this.name = "McpConnectionClosedError";
     }
   }, McpTimeoutError = class extends Error {
     timeoutMs;
@@ -75681,8 +75748,8 @@ ${stderr}`);
       super(`MCP request timed out after ${timeoutMs}ms`), this.name = "McpTimeoutError", this.timeoutMs = timeoutMs;
     }
   }, McpAbortError = class extends Error {
-    constructor(message3 = "MCP request aborted") {
-      super(message3), this.name = "AbortError";
+    constructor(message4 = "MCP request aborted") {
+      super(message4), this.name = "AbortError";
     }
   };
   function isObject2(value) {
@@ -75694,14 +75761,14 @@ ${stderr}`);
   function isJsonRpcId(value) {
     return typeof value == "string" || typeof value == "number" && Number.isFinite(value);
   }
-  function isJsonRpcRequest(message3) {
-    return isObject2(message3) && message3.jsonrpc === "2.0" && isJsonRpcId(message3.id) && typeof message3.method == "string";
+  function isJsonRpcRequest(message4) {
+    return isObject2(message4) && message4.jsonrpc === "2.0" && isJsonRpcId(message4.id) && typeof message4.method == "string";
   }
-  function isJsonRpcNotification(message3) {
-    return isObject2(message3) && message3.jsonrpc === "2.0" && !("id" in message3) && typeof message3.method == "string";
+  function isJsonRpcNotification(message4) {
+    return isObject2(message4) && message4.jsonrpc === "2.0" && !("id" in message4) && typeof message4.method == "string";
   }
-  function isJsonRpcResponse(message3) {
-    return !isObject2(message3) || message3.jsonrpc !== "2.0" || !isJsonRpcId(message3.id) ? !1 : "result" in message3 ? !("error" in message3) : !("error" in message3) || !isObject2(message3.error) ? !1 : typeof message3.error.code == "number" && typeof message3.error.message == "string";
+  function isJsonRpcResponse(message4) {
+    return !isObject2(message4) || message4.jsonrpc !== "2.0" || !isJsonRpcId(message4.id) ? !1 : "result" in message4 ? !("error" in message4) : !("error" in message4) || !isObject2(message4.error) ? !1 : typeof message4.error.code == "number" && typeof message4.error.message == "string";
   }
   function parseJsonRpcMessage(value) {
     if (isJsonRpcRequest(value) || isJsonRpcNotification(value) || isJsonRpcResponse(value))
@@ -75720,8 +75787,8 @@ ${stderr}`);
       throw new McpError(JSON_RPC_ERROR_CODES.invalidRequest, "Invalid MCP initialize result");
     return value;
   }
-  function invalid3(message3) {
-    return new McpError(JSON_RPC_ERROR_CODES.invalidRequest, message3);
+  function invalid3(message4) {
+    return new McpError(JSON_RPC_ERROR_CODES.invalidRequest, message4);
   }
   function validateListPage(method, key, value, isItem) {
     let items = isObject2(value) ? value[key] : void 0;
@@ -75801,7 +75868,7 @@ ${stderr}`);
       if (this.state !== "idle")
         throw new Error(`Cannot connect MCP client in ${this.state} state`);
       this.state = "connecting", this.transport = transport4, this.disposers = [
-        transport4.onMessage((message3) => this.handleMessage(message3)),
+        transport4.onMessage((message4) => this.handleMessage(message4)),
         // Transport errors are reported only. Pending requests fail when the transport closes.
         transport4.onError((error) => this.emitError(error)),
         transport4.onClose(() => this.handleTransportClose())
@@ -75905,7 +75972,7 @@ ${stderr}`);
       let transport4 = this.requireTransport(allowConnecting);
       if (options.signal?.aborted)
         throw new McpAbortError();
-      let id = this.nextRequestId++, progressToken = options.onProgress ? id : void 0, requestParams = progressToken === void 0 ? params : { ...params, _meta: { ...isObject2(params?._meta) ? params._meta : {}, progressToken } }, message3 = {
+      let id = this.nextRequestId++, progressToken = options.onProgress ? id : void 0, requestParams = progressToken === void 0 ? params : { ...params, _meta: { ...isObject2(params?._meta) ? params._meta : {}, progressToken } }, message4 = {
         jsonrpc: "2.0",
         id,
         method,
@@ -75925,7 +75992,7 @@ ${stderr}`);
           onProgress: options.onProgress,
           progressToken
         };
-        this.pending.set(id, entry), progressToken !== void 0 && this.progressRequests.set(progressToken, id), options.signal?.addEventListener("abort", entry.onAbort, { once: !0 }), this.armTimeout(id, entry), transport4.send(message3, { signal: entry.sendController.signal }).catch((error) => this.cancelPending(id, error, !1));
+        this.pending.set(id, entry), progressToken !== void 0 && this.progressRequests.set(progressToken, id), options.signal?.addEventListener("abort", entry.onAbort, { once: !0 }), this.armTimeout(id, entry), transport4.send(message4, { signal: entry.sendController.signal }).catch((error) => this.cancelPending(id, error, !1));
       });
     }
     async notifyInternal(method, params, allowConnecting) {
@@ -75940,52 +76007,52 @@ ${stderr}`);
         return this.transport;
       throw new McpConnectionClosedError(`MCP client is ${this.state}`);
     }
-    handleMessage(message3) {
-      if (isJsonRpcResponse(message3)) {
-        this.handleResponse(message3);
+    handleMessage(message4) {
+      if (isJsonRpcResponse(message4)) {
+        this.handleResponse(message4);
         return;
       }
-      if (isJsonRpcRequest(message3)) {
-        this.handleRequest(message3);
+      if (isJsonRpcRequest(message4)) {
+        this.handleRequest(message4);
         return;
       }
-      if (isJsonRpcNotification(message3)) {
-        this.handleNotification(message3.method, message3.params);
+      if (isJsonRpcNotification(message4)) {
+        this.handleNotification(message4.method, message4.params);
         return;
       }
       this.emitError(new McpError(JSON_RPC_ERROR_CODES.invalidRequest, "Received invalid JSON-RPC message"));
     }
-    handleResponse(message3) {
-      let entry = this.pending.get(message3.id);
+    handleResponse(message4) {
+      let entry = this.pending.get(message4.id);
       if (!entry) {
-        this.emitError(new Error(`Received response for unknown MCP request ${String(message3.id)}`));
+        this.emitError(new Error(`Received response for unknown MCP request ${String(message4.id)}`));
         return;
       }
-      this.removePending(message3.id, entry), "error" in message3 ? entry.reject(new McpError(message3.error.code, message3.error.message, message3.error.data)) : entry.resolve(message3.result);
+      this.removePending(message4.id, entry), "error" in message4 ? entry.reject(new McpError(message4.error.code, message4.error.message, message4.error.data)) : entry.resolve(message4.result);
     }
-    async handleRequest(message3) {
+    async handleRequest(message4) {
       let transport4 = this.transport;
       if (!transport4)
         return;
-      let handler = this.requestHandlers.get(message3.method);
+      let handler = this.requestHandlers.get(message4.method);
       if (!handler) {
         await transport4.send({
           jsonrpc: "2.0",
-          id: message3.id,
-          error: { code: JSON_RPC_ERROR_CODES.methodNotFound, message: `Method not found: ${message3.method}` }
+          id: message4.id,
+          error: { code: JSON_RPC_ERROR_CODES.methodNotFound, message: `Method not found: ${message4.method}` }
         }).catch((error) => this.emitError(error));
         return;
       }
       let controller = new AbortController();
-      this.incoming.set(message3.id, controller);
+      this.incoming.set(message4.id, controller);
       try {
-        let result2 = await handler(message3.params, { signal: controller.signal });
-        await transport4.send({ jsonrpc: "2.0", id: message3.id, result: result2 ?? {} });
+        let result2 = await handler(message4.params, { signal: controller.signal });
+        await transport4.send({ jsonrpc: "2.0", id: message4.id, result: result2 ?? {} });
       } catch (error) {
         let responseError = error instanceof McpError ? { code: error.code, message: error.message, data: error.data } : { code: JSON_RPC_ERROR_CODES.internalError, message: toError3(error).message };
-        await transport4.send({ jsonrpc: "2.0", id: message3.id, error: responseError }).catch((sendError) => this.emitError(sendError));
+        await transport4.send({ jsonrpc: "2.0", id: message4.id, error: responseError }).catch((sendError) => this.emitError(sendError));
       } finally {
-        this.incoming.delete(message3.id);
+        this.incoming.delete(message4.id);
       }
     }
     handleNotification(method, params) {
@@ -76080,9 +76147,9 @@ ${stderr}`);
     onClose(listener) {
       return this.closeListeners.add(listener), () => this.closeListeners.delete(listener);
     }
-    emitMessage(message3) {
+    emitMessage(message4) {
       for (let listener of this.messageListeners)
-        listener(message3);
+        listener(message4);
     }
     emitError(error) {
       let normalized = toError3(error);
@@ -76155,8 +76222,8 @@ ${stderr}`);
   var McpHttpError = class extends Error {
     status;
     body;
-    constructor(status, message3, body = "") {
-      super(message3), this.name = "McpHttpError", this.status = status, this.body = body;
+    constructor(status, message4, body = "") {
+      super(message4), this.name = "McpHttpError", this.status = status, this.body = body;
     }
   }, McpAuthRequiredError = class extends McpHttpError {
     wwwAuthenticate;
@@ -76233,19 +76300,19 @@ ${stderr}`);
     setProtocolVersion(version) {
       this.protocolVersion = version;
     }
-    async send(message3, { signal } = {}) {
+    async send(message4, { signal } = {}) {
       if (!this.started || this.closed)
         throw new McpConnectionClosedError();
       let response = await this.authorizedFetch("POST", {
         headers: { accept: "application/json, text/event-stream", "content-type": "application/json" },
-        body: JSON.stringify(message3)
+        body: JSON.stringify(message4)
       }, signal);
-      if (await this.checkResponse(response), this.captureSession(response), !isJsonRpcRequest(message3)) {
-        await discard(response), "method" in message3 && message3.method === "notifications/initialized" && this.startGetStream();
+      if (await this.checkResponse(response), this.captureSession(response), !isJsonRpcRequest(message4)) {
+        await discard(response), "method" in message4 && message4.method === "notifications/initialized" && this.startGetStream();
         return;
       }
       if (response.status === 202 || response.status === 204)
-        throw new McpHttpError(response.status, `MCP server accepted request ${message3.method} without a response`);
+        throw new McpHttpError(response.status, `MCP server accepted request ${message4.method} without a response`);
       let type = contentType(response);
       if (type === "application/json") {
         let maxBytes = this.options.maxMessageBytes ?? DEFAULT_MAX_MESSAGE_BYTES, { text: text5, truncated: truncated2 } = await readBodyText(response, maxBytes);
@@ -76257,7 +76324,7 @@ ${stderr}`);
         return;
       }
       if (type === "text/event-stream" && response.body) {
-        this.consumeResponseStream(response.body, message3.id);
+        this.consumeResponseStream(response.body, message4.id);
         return;
       }
       throw await discard(response), new McpHttpError(response.status, `Unsupported MCP response content type: ${type ?? "missing"}`);
@@ -76338,14 +76405,14 @@ ${stderr}`);
         onEvent: (event) => {
           if (cursor.received = !0, !event.data.trim() || event.event !== void 0 && event.event !== "message")
             return;
-          let message3;
+          let message4;
           try {
-            message3 = parseJsonRpcMessage(JSON.parse(event.data));
+            message4 = parseJsonRpcMessage(JSON.parse(event.data));
           } catch (error) {
             this.emitError(error);
             return;
           }
-          onMessage?.(message3), this.emitMessage(message3);
+          onMessage?.(message4), this.emitMessage(message4);
         }
       });
     }
@@ -76355,8 +76422,8 @@ ${stderr}`);
      * server may close response streams at will. Otherwise only this request fails.
      */
     async consumeResponseStream(body, requestId3) {
-      let cursor = { lastEventId: void 0, retryMs: void 0, received: !1 }, answered = !1, onMessage = (message3) => {
-        isJsonRpcResponse(message3) && message3.id === requestId3 && (answered = !0);
+      let cursor = { lastEventId: void 0, retryMs: void 0, received: !1 }, answered = !1, onMessage = (message4) => {
+        isJsonRpcResponse(message4) && message4.id === requestId3 && (answered = !0);
       }, stream11 = body, failure;
       for (let attempt = 0; ; ) {
         if (stream11)
@@ -76690,7 +76757,7 @@ ${stderr}`);
 
   // src/host/util.mjs
   init_buffer();
-  var AUTH_TYPE_API_KEY = "api_key", AUTH_TYPE_OAUTH = "oauth", message = (error) => error instanceof Error ? error.message : String(error);
+  var AUTH_TYPE_API_KEY = "api_key", AUTH_TYPE_OAUTH = "oauth", message2 = (error) => error instanceof Error ? error.message : String(error);
   function newestFirst(page2) {
     return { items: [...page2.items].reverse(), ...page2.next === void 0 ? {} : { next: page2.next } };
   }
@@ -76698,7 +76765,7 @@ ${stderr}`);
     let cause = error instanceof Error ? error.cause : void 0;
     return cause instanceof Error ? { text: cause.message || cause.name, code: typeof cause.code == "string" ? cause.code : "" } : typeof cause == "string" ? { text: cause, code: "" } : { text: "", code: "" };
   }, failureText = (error) => {
-    let base = message(error), { text: text5 } = failureCause(error);
+    let base = message2(error), { text: text5 } = failureCause(error);
     return text5 && !base.includes(text5) ? `${base}: ${text5}` : base;
   };
   function summarizeMessage(result2) {
@@ -76727,21 +76794,21 @@ ${stderr}`);
   function rowKey(entry, suffix) {
     return `${entry.id ?? "?"}:${suffix}`;
   }
-  function userRows(entry, message3) {
-    let text5 = textOf4(message3.content), others = Array.isArray(message3.content) ? message3.content.filter((block) => block?.type !== "text").length : 0;
+  function userRows(entry, message4) {
+    let text5 = textOf4(message4.content), others = Array.isArray(message4.content) ? message4.content.filter((block) => block?.type !== "text").length : 0;
     return [{
       key: rowKey(entry, "user"),
       role: "user",
       text: text5,
       ...others > 0 ? { attachments: others } : {},
-      timestamp: message3.timestamp ?? null
+      timestamp: message4.timestamp ?? null
     }];
   }
-  function assistantRows(entry, message3, tools) {
+  function assistantRows(entry, message4, tools) {
     let rows = [];
-    return (Array.isArray(message3.content) ? message3.content : [{ type: "text", text: textOf4(message3.content) }]).forEach((block, index) => {
+    return (Array.isArray(message4.content) ? message4.content : [{ type: "text", text: textOf4(message4.content) }]).forEach((block, index) => {
       if (block?.type === "text") {
-        block.text?.length && rows.push({ key: rowKey(entry, `text${index}`), role: "assistant", text: block.text, timestamp: message3.timestamp ?? null });
+        block.text?.length && rows.push({ key: rowKey(entry, `text${index}`), role: "assistant", text: block.text, timestamp: message4.timestamp ?? null });
         return;
       }
       if (block?.type === "thinking") {
@@ -76756,23 +76823,23 @@ ${stderr}`);
           toolCallId: block.id ?? null,
           arguments: block.arguments === void 0 ? "" : JSON.stringify(block.arguments),
           status: TOOL_STATUS.pending,
-          timestamp: message3.timestamp ?? null
+          timestamp: message4.timestamp ?? null
         };
         rows.push(row), row.toolCallId && tools.set(row.toolCallId, row);
       }
-    }), message3.stopReason === "error" && message3.errorMessage && rows.push({ key: rowKey(entry, "error"), role: "notice", text: message3.errorMessage }), rows;
+    }), message4.stopReason === "error" && message4.errorMessage && rows.push({ key: rowKey(entry, "error"), role: "notice", text: message4.errorMessage }), rows;
   }
-  function toolResultRows(entry, message3, tools) {
-    let output = textOf4(message3.content), status = message3.isError ? TOOL_STATUS.error : TOOL_STATUS.ok, existing = message3.toolCallId ? tools.get(message3.toolCallId) : void 0;
-    return existing ? (existing.status = status, existing.output = output, existing.durationMs = message3.durationMs ?? null, []) : [{
+  function toolResultRows(entry, message4, tools) {
+    let output = textOf4(message4.content), status = message4.isError ? TOOL_STATUS.error : TOOL_STATUS.ok, existing = message4.toolCallId ? tools.get(message4.toolCallId) : void 0;
+    return existing ? (existing.status = status, existing.output = output, existing.durationMs = message4.durationMs ?? null, []) : [{
       key: rowKey(entry, "toolresult"),
       role: "tool",
-      name: message3.toolName ?? "tool",
-      toolCallId: message3.toolCallId ?? null,
+      name: message4.toolName ?? "tool",
+      toolCallId: message4.toolCallId ?? null,
       arguments: "",
       status,
       output,
-      timestamp: message3.timestamp ?? null
+      timestamp: message4.timestamp ?? null
     }];
   }
   function noticeFor(entry) {
@@ -76786,15 +76853,15 @@ ${stderr}`);
       let row = { key: rowKey(entry, "notice"), role: "notice", text: notice };
       return rows.push(row), touched.push(row.key), touched;
     }
-    for (let message3 of Array.isArray(entry.model) ? entry.model : [])
-      if (message3?.role === "user") {
-        let produced = userRows(entry, message3);
+    for (let message4 of Array.isArray(entry.model) ? entry.model : [])
+      if (message4?.role === "user") {
+        let produced = userRows(entry, message4);
         rows.push(...produced), touched.push(...produced.map((row) => row.key));
-      } else if (message3?.role === "assistant") {
-        let produced = assistantRows(entry, message3, tools);
+      } else if (message4?.role === "assistant") {
+        let produced = assistantRows(entry, message4, tools);
         rows.push(...produced), touched.push(...produced.map((row) => row.key));
-      } else if (message3?.role === "toolResult") {
-        let existing = message3.toolCallId ? tools.get(message3.toolCallId) : void 0, produced = toolResultRows(entry, message3, tools);
+      } else if (message4?.role === "toolResult") {
+        let existing = message4.toolCallId ? tools.get(message4.toolCallId) : void 0, produced = toolResultRows(entry, message4, tools);
         existing && touched.push(existing.key), rows.push(...produced), touched.push(...produced.map((row) => row.key));
       }
     return touched;
@@ -76816,9 +76883,9 @@ ${stderr}`);
     let [head, ...rest] = segments, base = node && typeof node == "object" ? { ...node } : {};
     return base[head] = appendAtPath(base[head], rest, delta), base;
   }
-  function applyChange2(message3, change) {
+  function applyChange2(message4, change) {
     if (change?.type === "message") return change.message;
-    Array.isArray(message3.content) || (message3.content = []);
+    Array.isArray(message4.content) || (message4.content = []);
     let index = change?.contentIndex;
     if (!(typeof index != "number" || index < 0))
       switch (change.type) {
@@ -76826,17 +76893,17 @@ ${stderr}`);
         case "thinking_start":
         case "toolcall_start":
         case "block":
-          message3.content[index] = change.block;
+          message4.content[index] = change.block;
           break;
         case "text_delta":
-          message3.content[index] = { ...message3.content[index] ?? { type: "text" }, type: "text", text: `${message3.content[index]?.text ?? ""}${change.delta ?? ""}` };
+          message4.content[index] = { ...message4.content[index] ?? { type: "text" }, type: "text", text: `${message4.content[index]?.text ?? ""}${change.delta ?? ""}` };
           break;
         case "thinking_delta":
-          message3.content[index] = { ...message3.content[index] ?? { type: "thinking" }, type: "thinking", thinking: `${message3.content[index]?.thinking ?? ""}${change.delta ?? ""}` };
+          message4.content[index] = { ...message4.content[index] ?? { type: "thinking" }, type: "thinking", thinking: `${message4.content[index]?.thinking ?? ""}${change.delta ?? ""}` };
           break;
         case "toolcall_delta": {
-          let block = message3.content[index] ?? { type: "toolCall", arguments: {} }, root = block.arguments && typeof block.arguments == "object" ? { ...block.arguments } : {};
-          message3.content[index] = { ...block, arguments: appendAtPath(root, Array.isArray(change.path) ? change.path : [], change.delta ?? "") };
+          let block = message4.content[index] ?? { type: "toolCall", arguments: {} }, root = block.arguments && typeof block.arguments == "object" ? { ...block.arguments } : {};
+          message4.content[index] = { ...block, arguments: appendAtPath(root, Array.isArray(change.path) ? change.path : [], change.delta ?? "") };
           break;
         }
         default:
@@ -77073,9 +77140,9 @@ ${stderr}`);
   async function lastPromptTokens(conversation, context2) {
     let view = await conversation.context(context2);
     for (let index = view.entries.length - 1; index >= 0; index -= 1)
-      for (let message3 of view.entries[index].model ?? []) {
-        if (message3?.role !== "assistant" || !message3.usage) continue;
-        let usage = message3.usage;
+      for (let message4 of view.entries[index].model ?? []) {
+        if (message4?.role !== "assistant" || !message4.usage) continue;
+        let usage = message4.usage;
         return Number(usage.input ?? 0) + Number(usage.cacheRead ?? 0) + Number(usage.cacheWrite ?? 0);
       }
     return 0;
@@ -77282,20 +77349,29 @@ ${stderr}`);
       conversation: void 0,
       events: void 0,
       projection: void 0,
-      active: !1,
+      watchGeneration: 0,
+      active: /* @__PURE__ */ new Set(),
       workspaceRoot: "/",
       /** The app-private root every bot keeps its own folder under; '' when the host was not told. */
       botsRoot: ""
     }, requireOpen = () => {
       if (!state2.conversation) throw new Error("PiNative not initialized");
     }, switchGuard = () => {
-      if (state2.active) throw new Error("Cannot switch conversation while a send is active");
+      if (state2.active.has(state2.conversation?.id)) throw new Error("Cannot modify a conversation while its send is active");
     }, conversationIdOf = (requested) => Number.isInteger(requested) ? requested : state2.conversation.id, historyFrame = (page2) => ({ ...page2, rows: projectTranscript(page2.items) }), restartEvents = async (id) => {
-      state2.events && (await state2.events.stop(), state2.events = void 0), state2.events = await watchEvents(state2.harness, id, context2), state2.projection = createTranscriptProjection(), bridge3.emit({ type: "message", value: state2.projection.apply([state2.events.snapshot]) }), state2.events.start(async (batch) => {
-        bridge3.emit({ type: "message", value: state2.projection.apply(batch) });
+      let generation = ++state2.watchGeneration, previous = state2.events;
+      state2.events = void 0, previous && await previous.stop();
+      let events = await watchEvents(state2.harness, id, context2);
+      if (generation !== state2.watchGeneration) {
+        await events.stop();
+        return;
+      }
+      let projection = createTranscriptProjection();
+      state2.events = events, state2.projection = projection, bridge3.emit({ type: "message", conversationId: id, value: projection.apply([events.snapshot]) }), events.start(async (batch) => {
+        generation === state2.watchGeneration && bridge3.emit({ type: "message", conversationId: id, value: projection.apply(batch) });
       });
     };
-    return { state: state2, requireOpen, switchGuard, conversationIdOf, historyFrame, restartEvents, activate: async (handle) => (switchGuard(), await restartEvents(handle.id), state2.conversation = handle, bridge3.emit({ type: "session", conversationId: state2.conversation.id }), handle), emitConversations: async () => {
+    return { state: state2, requireOpen, switchGuard, conversationIdOf, historyFrame, restartEvents, activate: async (handle) => (state2.conversation = handle, bridge3.emit({ type: "session", conversationId: state2.conversation.id }), await restartEvents(handle.id), handle), emitConversations: async () => {
       let value = await listSessions(state2.harness, { currentId: state2.conversation.id }, context2);
       return bridge3.emit({ type: "conversations", value }), value;
     }, resumeRequested: async (requested) => !Number.isInteger(requested) || requested === state2.conversation.id ? null : await state2.harness.conversation(requested, context2) ?? null };
@@ -77360,7 +77436,7 @@ ${stderr}`);
 
   // src/host/providers.mjs
   function createProviderSurface({ bridge: bridge3, models, credentials, catalog, catalogSync, requireOpen, autoRefresh = !0, autoRefreshIntervalMs = 900 * 1e3 } = {}) {
-    let login = null, lastKick = 0, backgroundInFlight = !1, providerOf = (id) => {
+    let login = null, lastKick = 0, backgroundInFlight = !1, pendingProviders = /* @__PURE__ */ new Set(), providerOf = (id) => {
       let providerId = typeof id == "string" ? id.trim() : "", provider2 = models.getProviders().find((entry) => entry.id === providerId);
       if (!provider2) throw new Error(providerId ? `Unknown provider: ${providerId}` : "Provider required");
       return provider2;
@@ -77486,11 +77562,13 @@ ${stderr}`);
       },
       async refresh(query = {}) {
         lastKick = Date.now();
-        let controller = new AbortController(), allowNetwork = query.allowNetwork !== !1, force = query.force === !0, providers = typeof query.provider == "string" && query.provider ? [query.provider] : void 0, result2 = await models.refresh({ allowNetwork, force, ...providers ? { providers } : {}, signal: controller.signal }), catalogResult;
-        allowNetwork ? (catalogResult = await catalogSync.refresh({ signal: controller.signal, force }), catalogResult.overlay && setCatalogOverlay(catalogResult.overlay)) : catalogResult = { status: "offline", ...catalogSync.snapshot() }, updateProviderCatalog(models, catalog);
+        let controller = new AbortController(), allowNetwork = query.allowNetwork !== !1, force = query.force === !0, providers = typeof query.provider == "string" && query.provider ? [query.provider] : void 0, catalogResult;
+        allowNetwork ? (catalogResult = await catalogSync.refresh({ signal: controller.signal, force }), catalogResult.overlay && setCatalogOverlay(catalogResult.overlay)) : catalogResult = { status: "offline", ...catalogSync.snapshot() };
+        let result2 = await models.refresh({ allowNetwork, force, ...providers ? { providers } : {}, signal: controller.signal });
+        updateProviderCatalog(models, catalog);
         let value = {
           aborted: result2.aborted === !0,
-          errors: [...result2.errors].map(([id, error]) => ({ id, message: message(error) })),
+          errors: [...result2.errors].map(([id, error]) => ({ id, message: message2(error) })),
           catalog: {
             status: catalogResult.status,
             providers: catalogResult.providers,
@@ -77560,9 +77638,11 @@ ${stderr}`);
       }
     };
     function backgroundRefresh(query = {}) {
-      return !autoRefresh || backgroundInFlight ? !1 : (backgroundInFlight = !0, api.refresh(query).catch((error) => bridge3.emit({ type: "error", operation: "models.refresh", message: message(error) })).finally(() => {
+      return autoRefresh ? backgroundInFlight ? (query.provider && pendingProviders.add(query.provider), !0) : (backgroundInFlight = !0, api.refresh(query).catch((error) => bridge3.emit({ type: "error", operation: "models.refresh", message: message2(error) })).finally(() => {
         backgroundInFlight = !1;
-      }), !0);
+        let next = pendingProviders.values().next().value;
+        next && (pendingProviders.delete(next), backgroundRefresh({ provider: next }));
+      }), !0) : !1;
     }
     function maybeBackgroundRefresh() {
       !autoRefresh || backgroundInFlight || Date.now() - lastKick < autoRefreshIntervalMs || backgroundRefresh({});
@@ -77636,9 +77716,9 @@ ${stderr}`);
       try {
         listing = await call("file.list", { path: directory });
       } catch (error) {
-        let message3 = error instanceof Error ? error.message : String(error);
-        if (/not_found|No such file|not_directory|Not a directory/i.test(message3)) continue;
-        errors.push(`${directory}: ${message3}`);
+        let message4 = error instanceof Error ? error.message : String(error);
+        if (/not_found|No such file|not_directory|Not a directory/i.test(message4)) continue;
+        errors.push(`${directory}: ${message4}`);
         continue;
       }
       let entries2 = Array.isArray(listing?.entries) ? listing.entries : [];
@@ -77744,6 +77824,19 @@ ${rest}` : block;
     }, { tag: !0 });
   }
 
+  // src/input-origin.mjs
+  init_buffer();
+  function withInputOrigin(prompt, origin) {
+    if (!origin || !["job", "message", "delegate", "broadcast"].includes(origin.kind) || typeof origin.label != "string" || !origin.label.trim()) return prompt;
+    let body = String(origin.body ?? ""), message4 = `${origin.label} asks you: ${body}
+
+Answer ${origin.label} directly; your reply is returned as-is.`, handoff = `${origin.label} handed you this work: ${body}
+
+Do the work, then answer with what you made, found or decided. Your answer is returned to ${origin.label} verbatim.`, reconstructible = origin.kind === "job" ? prompt === body : origin.kind === "delegate" ? prompt === handoff : prompt === message4, metadata = { kind: origin.kind, label: origin.label, ...reconstructible ? {} : { body } };
+    return `[[pi-origin:${JSON.stringify(metadata)}]]
+${prompt}`;
+  }
+
   // src/host/sessions.mjs
   function createSessionSurface({
     bridge: bridge3,
@@ -77764,8 +77857,8 @@ ${rest}` : block;
     return { api: {
       async history({ limit: limit3 = 100, cursor, order = "ascending" } = {}) {
         requireOpen();
-        let read2 = await state2.conversation.entries({ order: "descending" }, limit3, cursor, context2), page2 = order === "descending" ? read2 : newestFirst(read2), value = { ...page2, rows: projectTranscript(page2.items) };
-        return bridge3.emit({ type: "history", value }), value;
+        let conversation = state2.conversation, read2 = await conversation.entries({ order: "descending" }, limit3, cursor, context2), page2 = order === "descending" ? read2 : newestFirst(read2), value = { ...page2, rows: projectTranscript(page2.items) };
+        return bridge3.emit({ type: "history", conversationId: conversation.id, value }), value;
       },
       async snapshot() {
         requireOpen();
@@ -77774,30 +77867,34 @@ ${rest}` : block;
       },
       async send(config) {
         requireOpen();
-        let provider2 = providerOf(config?.provider ?? "openai"), stored = await credentials.read(provider2.id), typed = typeof config?.apiKey == "string" && config.apiKey.trim() ? config.apiKey.trim() : "";
-        if (!(typed || (stored?.type === AUTH_TYPE_API_KEY ? stored.key : void 0)) && !stored) {
-          let methods = [provider2.auth?.apiKey ? "an API key" : null, provider2.auth?.oauth ? "subscription sign-in" : null].filter(Boolean).join(" or ");
-          throw new Error(`${provider2.name} needs ${methods || "a credential"}`);
-        }
-        if (typeof config.prompt != "string" || !config.prompt.trim()) throw new Error("Prompt required");
-        if (typeof config.requestId != "string" || !config.requestId) throw new Error("requestId required");
-        let invocation = skillInvocation(config.prompt, skills());
-        if (invocation === null && /^\/[A-Za-z0-9:_-]+$/.test(config.prompt.trim())) throw new Error(`${config.prompt.trim()} is not a known command`);
-        let modelId = typeof config.modelId == "string" && config.modelId.trim() ? config.modelId.trim() : defaultModelId(provider2.id);
-        if (!modelId) throw new Error("Model required");
-        if (!models.getModel(provider2.id, modelId)) throw new Error(`Unknown ${provider2.name} model: ${modelId}`);
-        if (state2.active) throw new Error("Send already active");
-        state2.active = !0;
+        let conversationId = Number.isInteger(config?.conversationId) ? config.conversationId : state2.conversation.id;
+        if (state2.active.has(conversationId)) throw new Error("Send already active for this conversation");
+        state2.active.add(conversationId);
         try {
-          typed && await rememberKey(credentials, provider2.id, typed);
-          let agent = await state2.conversation.agent(context2), change = {};
-          (agent.model?.provider !== provider2.id || agent.model?.modelId !== modelId) && (change.model = { provider: provider2.id, modelId }), config.thinkingLevel && agent.thinkingLevel !== config.thinkingLevel && (change.thinkingLevel = config.thinkingLevel), (change.model !== void 0 || change.thinkingLevel !== void 0) && await state2.conversation.configure(change, context2);
-          let prompt = invocation === null ? autoSkillPrompt(config.prompt, skills()) : skillPrompt(invocation.skill, invocation.arguments), submission = await state2.conversation.submit({ type: "input", content: prompt, requestId: config.requestId, whenBusy: "reject" }, context2);
-          bridge3.emit({ type: "submitted", requestId: config.requestId, submissionId: submission.id });
+          let conversation = conversationId === state2.conversation.id ? state2.conversation : await state2.harness.conversation(conversationId, context2);
+          if (!conversation) throw new Error(`Unknown conversation: ${conversationId}`);
+          let provider2 = providerOf(config?.provider ?? "openai"), stored = await credentials.read(provider2.id), typed = typeof config?.apiKey == "string" && config.apiKey.trim() ? config.apiKey.trim() : "";
+          if (!(typed || (stored?.type === AUTH_TYPE_API_KEY ? stored.key : void 0)) && !stored) {
+            let methods = [provider2.auth?.apiKey ? "an API key" : null, provider2.auth?.oauth ? "subscription sign-in" : null].filter(Boolean).join(" or ");
+            throw new Error(`${provider2.name} needs ${methods || "a credential"}`);
+          }
+          if (typeof config.prompt != "string" || !config.prompt.trim()) throw new Error("Prompt required");
+          if (typeof config.requestId != "string" || !config.requestId) throw new Error("requestId required");
+          let invocation = skillInvocation(config.prompt, skills());
+          if (invocation === null && /^\/[A-Za-z0-9:_-]+$/.test(config.prompt.trim())) throw new Error(`${config.prompt.trim()} is not a known command`);
+          let modelId = typeof config.modelId == "string" && config.modelId.trim() ? config.modelId.trim() : defaultModelId(provider2.id);
+          if (!modelId) throw new Error("Model required");
+          if (!models.getModel(provider2.id, modelId)) throw new Error(`Unknown ${provider2.name} model: ${modelId}`);
+          if (typed && await rememberKey(credentials, provider2.id, typed), ((await state2.harness.inspect(context2)).tasks ?? []).some(({ record: record2 }) => record2?.conversationId === conversationId && !record2.background))
+            throw new Error("This teammate is already working.");
+          let agent = await conversation.agent(context2), change = {};
+          (agent.model?.provider !== provider2.id || agent.model?.modelId !== modelId) && (change.model = { provider: provider2.id, modelId }), config.thinkingLevel && agent.thinkingLevel !== config.thinkingLevel && (change.thinkingLevel = config.thinkingLevel), (change.model !== void 0 || change.thinkingLevel !== void 0) && await conversation.configure(change, context2);
+          let prompt = invocation === null ? autoSkillPrompt(config.prompt, skills()) : skillPrompt(invocation.skill, invocation.arguments), submission = await conversation.submit({ type: "input", content: withInputOrigin(prompt, config.origin), requestId: config.requestId, whenBusy: "reject" }, context2);
+          bridge3.emit({ type: "submitted", conversationId: conversation.id, requestId: config.requestId, submissionId: submission.id });
           let result2 = await submission.wait(context2);
-          return bridge3.emit({ type: "settled", requestId: config.requestId, value: result2 }), result2;
+          return bridge3.emit({ type: "settled", conversationId: conversation.id, requestId: config.requestId, value: result2 }), result2;
         } finally {
-          state2.active = !1;
+          state2.active.delete(conversationId);
         }
       },
       // --- Session / usage / queue / export ------------------------------------------------
@@ -77820,7 +77917,7 @@ ${rest}` : block;
         if (!opened) throw new Error(`Unknown conversation: ${id}`);
         await activate(opened.conversation);
         let page2 = { items: opened.items, ...opened.cursor ? { next: opened.cursor } : {} };
-        return bridge3.emit({ type: "history", value: historyFrame(page2) }), { conversationId: id, parent: opened.parent, owner: opened.owner, rows: opened.rows.length, next: opened.cursor ?? null };
+        return bridge3.emit({ type: "history", conversationId: id, value: historyFrame(page2) }), { conversationId: id, parent: opened.parent, owner: opened.owner, rows: opened.rows.length, next: opened.cursor ?? null };
       },
       /** Create a fresh conversation and switch to it. */
       async newSession(config = {}) {
@@ -77892,8 +77989,15 @@ ${rest}` : block;
       /** Admit input that starts the next run once the current answer lands. */
       async followUp(config = {}) {
         requireOpen();
-        let value = await enqueue(state2.conversation, { text: config?.text ?? config?.prompt, mode: "followUp", requestId: config?.requestId }, context2);
-        return bridge3.emit({ type: "queued", value }), value;
+        let id = Number.isInteger(config?.conversationId) ? config.conversationId : state2.conversation.id, conversation = id === state2.conversation.id ? state2.conversation : await state2.harness.conversation(id, context2);
+        if (!conversation) throw new Error(`Unknown conversation: ${id}`);
+        let value = await enqueue(conversation, { text: config?.text ?? config?.prompt, mode: "followUp", requestId: config?.requestId }, context2);
+        if (bridge3.emit({ type: "queued", value }), config.trackTurn === !0 && typeof config.requestId == "string" && config.requestId) {
+          let submission = await state2.harness.submission(value.id, context2);
+          if (!submission) throw new Error("Queued message is unavailable");
+          bridge3.emit({ type: "submitted", conversationId: id, requestId: config.requestId, submissionId: value.id }), submission.wait(context2).then((result2) => bridge3.emit({ type: "settled", conversationId: id, requestId: config.requestId, value: result2 })).catch((error) => bridge3.emit({ type: "error", operation: "send", conversationId: id, requestId: config.requestId, message: message(error) }));
+        }
+        return value;
       },
       /** Withdraw a queued submission; the durable outcome is returned, never assumed. */
       async withdraw(config = {}) {
@@ -78296,7 +78400,7 @@ ${rest}` : block;
        */
       async createBot(config = {}) {
         let created = await createRecord(config), page2 = await openSession(state2.harness, created.threadId, context2);
-        await activate(created.conversation), page2 && bridge3.emit({ type: "history", value: historyFrame({ items: page2.items, ...page2.cursor ? { next: page2.cursor } : {} }) }), await emitConversations().catch(() => {
+        await activate(created.conversation), page2 && bridge3.emit({ type: "history", conversationId: created.threadId, value: historyFrame({ items: page2.items, ...page2.cursor ? { next: page2.cursor } : {} }) }), await emitConversations().catch(() => {
         });
         let { conversation, ...record2 } = created;
         return record2;
@@ -78329,7 +78433,7 @@ ${rest}` : block;
           let conversation = await state2.harness.conversation(updated.threadId, context2);
           conversation && (updated.name !== current.name && await renameBotThread(state2.harness, updated, context2).catch(() => {
           }), await conversation.configure(agentChangeFor(updated), context2).catch((error) => {
-            bridge3.emit({ type: "error", operation: "updateBot", message: message(error) });
+            bridge3.emit({ type: "error", operation: "updateBot", message: message2(error) });
           }));
         }
         return await emitConversations().catch(() => {
@@ -78349,7 +78453,7 @@ ${rest}` : block;
         let opened = await botThread(state2.harness, bot, context2);
         opened.conversation.id !== bot.threadId && await save(replaceBot(registry2, { ...bot, threadId: opened.conversation.id }));
         let page2 = await openSession(state2.harness, opened.conversation.id, context2, { limit: config?.limit });
-        return await activate(opened.conversation), page2 && bridge3.emit({ type: "history", value: historyFrame({ items: page2.items, ...page2.cursor ? { next: page2.cursor } : {} }) }), await emitConversations().catch(() => {
+        return await activate(opened.conversation), page2 && bridge3.emit({ type: "history", conversationId: opened.conversation.id, value: historyFrame({ items: page2.items, ...page2.cursor ? { next: page2.cursor } : {} }) }), await emitConversations().catch(() => {
         }), { botId: bot.id, conversationId: opened.conversation.id, created: opened.created };
       },
       /**
@@ -78395,7 +78499,7 @@ ${rest}` : block;
       });
       try {
         return await Promise.race([
-          bridge3.call("approval.ask", request2).catch((error) => ({ approved: !1, reason: message(error) })),
+          bridge3.call("approval.ask", request2).catch((error) => ({ approved: !1, reason: message2(error) })),
           timeout
         ]);
       } finally {
@@ -78423,7 +78527,7 @@ ${rest}` : block;
 Ask the person for permission, or choose a different approach.` };
       }
       answer2.always === !0 && bot?.id && await rememberTool(bot.id, tool).catch((error) => {
-        bridge3.emit({ type: "error", operation: "approval.remember", message: message(error) });
+        bridge3.emit({ type: "error", operation: "approval.remember", message: message2(error) });
       }), bridge3.emit({ type: "approval.settled", requestId: request2.requestId, approved: !0 });
     } };
   }
@@ -78534,13 +78638,20 @@ Do the work, then answer with what you made, found or decided. Your answer is re
 
 Answer ${asker.name} directly; your reply is returned as-is.`;
   }
+  async function submitPeerInput(target, draft, context2) {
+    let submission = await target.submit({ type: "input", ...draft, whenBusy: "reject" }, context2);
+    if ((await submission.status(context2)).status === "queued" && await submission.abort(context2) === "aborted")
+      throw new Error("The teammate could not start because its conversation is queued. Try again after its current work finishes.");
+    return submission;
+  }
   async function lastAnswer(conversation, context2, { scan = 10 } = {}) {
     let page2 = await conversation.entries({ order: "descending" }, scan, void 0, context2);
     for (let entry of page2.items ?? []) {
-      let messages = entry.model ?? [];
-      for (let message3 of messages) {
-        if (message3?.role !== "assistant") continue;
-        let text5 = (message3.content ?? []).filter((part) => part?.type === "text" && typeof part.text == "string").map((part) => part.text).join(`
+      let messages = [...entry.model ?? []].reverse();
+      for (let message4 of messages) {
+        if (message4?.role === "user") return "";
+        if (message4?.role !== "assistant" || (message4.content ?? []).some((part) => part?.type === "toolCall")) continue;
+        let text5 = (message4.content ?? []).filter((part) => part?.type === "text" && typeof part.text == "string").map((part) => part.text).join(`
 `).trim();
         if (text5) return text5;
       }
@@ -78581,8 +78692,8 @@ Answer ${asker.name} directly; your reply is returned as-is.`;
 `);
     }, { tag: !0 });
   }
-  function createTeamTools({ harnessOf, readBots, askHuman, rememberNote, emitStatus, manageBots, skillFiles }) {
-    let self = async (conversationId) => botForConversation(readRegistry(await readBots()).bots, conversationId), noManager = (tool) => `${tool} is not available in this host: the roster is read-only here.`, SKILL_NAME_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/, skillDir = () => {
+  function createTeamTools({ harnessOf, readBots, askHuman, rememberNote, emitStatus, manageBots, skillFiles, claimPeer, releasePeer }) {
+    let self = async (conversationId) => botForConversation(readRegistry(await readBots()).bots, conversationId), peerSequence = 0, noManager = (tool) => `${tool} is not available in this host: the roster is read-only here.`, SKILL_NAME_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/, skillDir = () => {
       let root = typeof skillFiles?.workspaceRoot == "function" ? skillFiles.workspaceRoot() : skillFiles?.workspaceRoot, base = typeof root == "string" ? root.replace(/\/+$/, "") : "";
       return base ? `${base}/${COMMAND_DIRS.skill}` : "";
     }, skillPath = (name) => {
@@ -78597,17 +78708,25 @@ ${desc ? `description: ${desc}
 ` : ""}---
 ${body}
 `;
-    }, runPeerTurn = async ({ peer, prompt, context: context2, kind }) => {
-      let harness = harnessOf(), target = Number.isInteger(peer.threadId) ? await harness.conversation(peer.threadId, context2) : void 0, created = !1;
-      target || (target = await harness.createConversation({ ownership: { kind: "ownerless" } }, context2), created = !0), emitStatus && emitStatus();
+    }, runPeerTurn = async ({ peer, prompt, context: context2, kind, sender, body }) => {
+      let harness = harnessOf();
+      if (!Number.isInteger(peer.threadId))
+        throw new Error("The teammate conversation is unavailable. Open the teammate from the team screen before trying again.");
+      if (claimPeer && !claimPeer(peer.threadId)) throw new Error("The teammate is already working. Try again when it is available.");
       try {
-        let settled = await (await target.submit(
-          { type: "input", content: prompt, requestId: `team-${kind}-${peer.id}-${Date.now().toString(36)}` },
-          context2
-        )).wait(context2);
-        return { answer: await lastAnswer(target, context2), settled };
-      } finally {
+        let target = await harness.conversation(peer.threadId, context2);
+        if (!target) throw new Error("The teammate conversation is unavailable. Open the teammate from the team screen before trying again.");
         emitStatus && emitStatus();
+        let submission = await submitPeerInput(
+          target,
+          { type: "input", content: withInputOrigin(prompt, { kind: kind === "delegate-parallel" ? "delegate" : kind, label: sender.name, body }), requestId: `team-${kind}-${peer.id}-${Date.now().toString(36)}-${++peerSequence}` },
+          context2
+        );
+        emitStatus && emitStatus();
+        let settled = await submission.wait(context2);
+        return { answer: settled.status === "done" ? await lastAnswer(target, context2) : "", settled };
+      } finally {
+        releasePeer && releasePeer(peer.threadId), emitStatus && emitStatus();
       }
     }, runSubagentTurn = async ({ task, role, context: context2, requester }) => {
       let harness = harnessOf(), agent = {
@@ -78620,10 +78739,10 @@ ${body}
         let prompt = `${requester?.name ? `${requester.name} spawned this task: ` : ""}${task}
 
 Do the work, then answer with what you made, found or decided. Your answer is returned verbatim to the bot that spawned you.`, settled = await (await target.submit(
-          { type: "input", content: prompt, requestId: `team-subagent-${Date.now().toString(36)}` },
+          { type: "input", content: prompt, requestId: `team-subagent-${Date.now().toString(36)}-${++peerSequence}` },
           context2
         )).wait(context2);
-        return { answer: await lastAnswer(target, context2), settled };
+        return { answer: settled.status === "done" ? await lastAnswer(target, context2) : "", settled };
       } finally {
         emitStatus && emitStatus();
       }
@@ -78644,7 +78763,7 @@ Do the work, then answer with what you made, found or decided. Your answer is re
         execute: async ({ bot, question }, api, context2) => {
           let who = await self(api.conversationId), { bot: peer, error } = findTeammate(readRegistry(await readBots()).bots, bot, who?.id);
           if (!peer) return { content: [{ type: "text", text: error }] };
-          let { answer: answer2, settled } = await runPeerTurn({ peer, prompt: messagePrompt(who, question), context: context2, kind: "message" });
+          let { answer: answer2, settled } = await runPeerTurn({ peer, prompt: messagePrompt(who, question), context: context2, kind: "message", sender: who, body: question });
           return { content: [{ type: "text", text: answer2 || `(the teammate's turn ${settled.status} without an answer)` }] };
         }
       },
@@ -78664,7 +78783,7 @@ Do the work, then answer with what you made, found or decided. Your answer is re
           let who = await self(api.conversationId), { bot: peer, error } = findTeammate(readRegistry(await readBots()).bots, bot, who?.id);
           if (!peer) return { content: [{ type: "text", text: error }] };
           if (!briefIsStandalone(brief)) return { content: [{ type: "text", text: thinBriefReason(brief) }] };
-          let { answer: answer2, settled } = await runPeerTurn({ peer, prompt: delegationPrompt(who, brief), context: context2, kind: "delegate" });
+          let { answer: answer2, settled } = await runPeerTurn({ peer, prompt: delegationPrompt(who, brief), context: context2, kind: "delegate", sender: who, body: brief });
           return { content: [{ type: "text", text: answer2 || `(the delegation ${settled.status} without an answer)` }] };
         }
       },
@@ -78751,7 +78870,7 @@ Do the work, then answer with what you made, found or decided. Your answer is re
             resolved.push({ peer, brief: item.brief });
           }
           return { content: [{ type: "text", text: (await Promise.all(resolved.map(
-            ({ peer, brief }) => runPeerTurn({ peer, prompt: delegationPrompt(who, brief), context: context2, kind: "delegate-parallel" }).then(({ answer: answer2, settled: status }) => ({ name: peer.name, answer: answer2 || `(the delegation ${status.status} without an answer)` })).catch((error) => ({ name: peer.name, answer: `(the delegation failed: ${error instanceof Error ? error.message : String(error)})` }))
+            ({ peer, brief }) => runPeerTurn({ peer, prompt: delegationPrompt(who, brief), context: context2, kind: "delegate-parallel", sender: who, body: brief }).then(({ answer: answer2, settled: status }) => ({ name: peer.name, answer: answer2 || `(the delegation ${status.status} without an answer)` })).catch((error) => ({ name: peer.name, answer: `(the delegation failed: ${error instanceof Error ? error.message : String(error)})` }))
           ))).map((entry) => `## ${entry.name}
 ${entry.answer}`).join(`
 
@@ -78769,10 +78888,10 @@ ${entry.answer}`).join(`
           required: ["message"],
           additionalProperties: !1
         },
-        execute: async ({ message: message3 }, api, context2) => {
+        execute: async ({ message: message4 }, api, context2) => {
           let who = await self(api.conversationId), bots = readRegistry(await readBots()).bots, peers = (Array.isArray(bots) ? bots : []).filter((bot) => bot.id !== who?.id);
-          return peers.length === 0 ? { content: [{ type: "text", text: "You have no teammates to broadcast to." }] } : String(message3 ?? "").trim() ? { content: [{ type: "text", text: (await Promise.all(peers.map(
-            (peer) => runPeerTurn({ peer, prompt: messagePrompt(who, String(message3)), context: context2, kind: "broadcast" }).then(({ answer: answer2, settled: status }) => ({ name: peer.name, answer: answer2 || `(the teammate's turn ${status.status} without an answer)` })).catch((error) => ({ name: peer.name, answer: `(unreachable: ${error instanceof Error ? error.message : String(error)})` }))
+          return peers.length === 0 ? { content: [{ type: "text", text: "You have no teammates to broadcast to." }] } : String(message4 ?? "").trim() ? { content: [{ type: "text", text: (await Promise.all(peers.map(
+            (peer) => runPeerTurn({ peer, prompt: messagePrompt(who, String(message4)), context: context2, kind: "broadcast", sender: who, body: String(message4) }).then(({ answer: answer2, settled: status }) => ({ name: peer.name, answer: answer2 || `(the teammate's turn ${status.status} without an answer)` })).catch((error) => ({ name: peer.name, answer: `(unreachable: ${error instanceof Error ? error.message : String(error)})` }))
           ))).map((entry) => `## ${entry.name}
 ${entry.answer}`).join(`
 
@@ -79035,7 +79154,7 @@ ${parsed.instructions}` }] } : { content: [{ type: "text", text: `Skill "${needl
 
   // src/host/team.mjs
   var HUMAN_ASK_TIMEOUT_MS = 900 * 1e3, MAX_CHOICES = 4;
-  function createTeamSurface({ bridge: bridge3, context: context2, harnessOf, readBots, manageBots, skillFiles, advanced = () => !0 }) {
+  function createTeamSurface({ bridge: bridge3, context: context2, harnessOf, readBots, manageBots, skillFiles, claimPeer, releasePeer, advanced = () => !0 }) {
     let waitingFor = /* @__PURE__ */ new Set(), askHuman = async ({ conversationId, botId, botName, question, choices }) => {
       let requestId3 = newRequestId(askHuman.sequence = (askHuman.sequence ?? 0) + 1), options = (Array.isArray(choices) ? choices : []).map((choice) => String(choice ?? "").replace(/\s+/g, " ").trim()).filter(Boolean).slice(0, MAX_CHOICES), request2 = {
         requestId: requestId3,
@@ -79051,7 +79170,7 @@ ${parsed.instructions}` }] } : { content: [{ type: "text", text: `Skill "${needl
       });
       try {
         let answer2 = await Promise.race([
-          bridge3.call("human.ask", request2).catch((error) => ({ declined: !0, reason: message(error) })),
+          bridge3.call("human.ask", request2).catch((error) => ({ declined: !0, reason: message2(error) })),
           timeout
         ]);
         return answer2?.declined === !0 ? (bridge3.emit({ type: "human.settled", requestId: requestId3, declined: !0 }), answer2) : (bridge3.emit({ type: "human.settled", requestId: requestId3, declined: !1 }), answer2);
@@ -79074,7 +79193,7 @@ ${line}
 `;
         return await bridge3.call("file.write", { path: path4, text: next }), !0;
       } catch (error) {
-        return bridge3.emit({ type: "error", operation: "remember", message: message(error) }), !1;
+        return bridge3.emit({ type: "error", operation: "remember", message: message2(error) }), !1;
       }
     }, readNotes = async (bot) => {
       let path4 = notesPath(bot);
@@ -79110,7 +79229,9 @@ ${line}
           });
         },
         manageBots,
-        skillFiles
+        skillFiles,
+        claimPeer,
+        releasePeer
       }),
       // Persistent-memory recall: read-only, so it is free at every approval level.
       ...createMemoryTools({ readBots, recallMemory })
@@ -79353,10 +79474,10 @@ ${jobs.map((job) => jobLine(job, nameOf2(job.botId))).join(`
     "flow_not_paused",
     "flow_corrupt_checkpoint"
   ]), FlowError = class extends Error {
-    constructor(code, message3, details = {}, cause) {
-      super(message3, cause === void 0 ? void 0 : { cause }), this.name = "FlowError", this.code = code, this.details = details, typeof details.step == "string" && (this.step = details.step);
+    constructor(code, message4, details = {}, cause) {
+      super(message4, cause === void 0 ? void 0 : { cause }), this.name = "FlowError", this.code = code, this.details = details, typeof details.step == "string" && (this.step = details.step);
     }
-  }, message2 = (error) => error instanceof Error ? error.message : String(error), isPlainObject3 = (value) => {
+  }, message3 = (error) => error instanceof Error ? error.message : String(error), isPlainObject3 = (value) => {
     if (value === null || typeof value != "object" || Array.isArray(value)) return !1;
     let prototype = Object.getPrototypeOf(value);
     return prototype === Object.prototype || prototype === null;
@@ -79528,7 +79649,7 @@ ${jobs.map((job) => jobLine(job, nameOf2(job.botId))).join(`
     try {
       routed = await spec(state2, { threadId, flow, step: outcome.step, superstep, writes: outcome.result.writes });
     } catch (cause) {
-      throw new FlowError("flow_transition_failed", `${flow}: the router for ${outcome.step} failed: ${message2(cause)}`, { flow, step: outcome.step, threadId }, cause);
+      throw new FlowError("flow_transition_failed", `${flow}: the router for ${outcome.step} failed: ${message3(cause)}`, { flow, step: outcome.step, threadId }, cause);
     }
     return target(routed);
   }
@@ -79553,7 +79674,7 @@ ${jobs.map((job) => jobLine(job, nameOf2(job.botId))).join(`
         try {
           reduced = REDUCERS[spec.reducer](next[field], value);
         } catch (cause) {
-          throw new FlowError("flow_reducer_error", `${flow.name}: the ${spec.reducer} reducer for ${field} refused ${source}'s write: ${message2(cause)}`, { flow: flow.name, step: source, field, reducer: spec.reducer }, cause);
+          throw new FlowError("flow_reducer_error", `${flow.name}: the ${spec.reducer} reducer for ${field} refused ${source}'s write: ${message3(cause)}`, { flow: flow.name, step: source, field, reducer: spec.reducer }, cause);
         }
         next === state2 && (next = { ...state2 }), next[field] = reduced;
       }
@@ -79620,7 +79741,7 @@ ${jobs.map((job) => jobLine(job, nameOf2(job.botId))).join(`
       steps: [...steps],
       next: [...next],
       bytes: row.bytes
-    }), failureOf = (error) => error instanceof FlowError && error.details?.failure ? error.details.failure : { step: error?.details?.step ?? null, code: error?.code ?? "flow_step_failed", message: message2(error) };
+    }), failureOf = (error) => error instanceof FlowError && error.details?.failure ? error.details.failure : { step: error?.details?.step ?? null, code: error?.code ?? "flow_step_failed", message: message3(error) };
     return {
       /** The flows this runner can run, as a consumer renders them. */
       flows() {
@@ -79740,16 +79861,16 @@ ${jobs.map((job) => jobLine(job, nameOf2(job.botId))).join(`
           }));
           executed += outcomes.length, executedSteps = [...executedSteps, ...currentReady], executedSupersteps += 1;
           for (let outcome of outcomes)
-            outcome.ok ? emitEvent({ type: "flow.step.finished", threadId, flow: flow.name, step: outcome.step, superstep: executedSupersteps - 1, seq: currentSeq, ok: !0, durationMs: outcome.durationMs, wrote: Object.keys(outcome.result.writes) }) : emitEvent({ type: "flow.step.finished", threadId, flow: flow.name, step: outcome.step, superstep: executedSupersteps - 1, seq: currentSeq, ok: !1, durationMs: outcome.durationMs, wrote: [], code: outcome.error?.code ?? "flow_step_failed", message: message2(outcome.error) });
+            outcome.ok ? emitEvent({ type: "flow.step.finished", threadId, flow: flow.name, step: outcome.step, superstep: executedSupersteps - 1, seq: currentSeq, ok: !0, durationMs: outcome.durationMs, wrote: Object.keys(outcome.result.writes) }) : emitEvent({ type: "flow.step.finished", threadId, flow: flow.name, step: outcome.step, superstep: executedSupersteps - 1, seq: currentSeq, ok: !1, durationMs: outcome.durationMs, wrote: [], code: outcome.error?.code ?? "flow_step_failed", message: message3(outcome.error) });
           let failed = outcomes.find((outcome) => outcome.ok === !1);
           if (failed !== void 0)
-            throw new FlowError("flow_step_failed", `${flow.name} step ${failed.step} failed: ${message2(failed.error)}`, {
+            throw new FlowError("flow_step_failed", `${flow.name} step ${failed.step} failed: ${message3(failed.error)}`, {
               threadId,
               flow: flow.name,
               step: failed.step,
               superstep: executedSupersteps - 1,
               seq: currentSeq,
-              failure: { step: failed.step, code: failed.error?.code ?? "flow_step_failed", message: message2(failed.error) }
+              failure: { step: failed.step, code: failed.error?.code ?? "flow_step_failed", message: message3(failed.error) }
             }, failed.error);
           let completed = outcomes.filter((outcome) => outcome.result.interrupt === void 0), interrupted = outcomes.filter((outcome) => outcome.result.interrupt !== void 0), next = applyWrites(current, completed.map((outcome) => ({ source: outcome.step, writes: outcome.result.writes })), flow), targets = [];
           for (let outcome of completed) targets.push(...await routeStep({ flow, threadId, outcome, state: next, superstep: executedSupersteps - 1, steps: flow.steps }));
@@ -79793,8 +79914,8 @@ ${jobs.map((job) => jobLine(job, nameOf2(job.botId))).join(`
     `CREATE TABLE IF NOT EXISTS ${FLOW_CHECKPOINT_TABLE} (thread_id TEXT NOT NULL, seq INTEGER NOT NULL, flow TEXT NOT NULL, status TEXT NOT NULL, steps TEXT NOT NULL, state TEXT NOT NULL, awaiting TEXT, bytes INTEGER NOT NULL, error TEXT, created_at INTEGER NOT NULL, PRIMARY KEY (thread_id, seq))`,
     `CREATE TABLE IF NOT EXISTS ${FLOW_THREAD_TABLE} (thread_id TEXT PRIMARY KEY NOT NULL, flow TEXT NOT NULL, status TEXT NOT NULL, seq INTEGER NOT NULL, steps TEXT NOT NULL, error TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)`
   ]), FlowStoreError = class extends Error {
-    constructor(code, message3, details = {}, cause) {
-      super(message3, cause === void 0 ? void 0 : { cause }), this.name = "FlowStoreError", this.code = code, this.details = details;
+    constructor(code, message4, details = {}, cause) {
+      super(message4, cause === void 0 ? void 0 : { cause }), this.name = "FlowStoreError", this.code = code, this.details = details;
     }
   }, jsonText = (value, refuse) => {
     if (typeof value != "string" || value.trim() === "") throw refuse();
@@ -79936,8 +80057,8 @@ ${jobs.map((job) => jobLine(job, nameOf2(job.botId))).join(`
   // src/flow-capabilities.mjs
   init_buffer();
   var MAX_FETCH_BYTES = 64 * 1024, CapabilityError = class extends Error {
-    constructor(code, message3, cause) {
-      super(message3, cause === void 0 ? void 0 : { cause }), this.name = "CapabilityError", this.code = code;
+    constructor(code, message4, cause) {
+      super(message4, cause === void 0 ? void 0 : { cause }), this.name = "CapabilityError", this.code = code;
     }
   }, isPlain = (value) => {
     if (value === null || typeof value != "object" || Array.isArray(value)) return !1;
@@ -80216,14 +80337,14 @@ ${jobs.map((job) => jobLine(job, nameOf2(job.botId))).join(`
     "spec_too_large",
     "spec_engine_rejected"
   ]), SpecError = class extends Error {
-    constructor(code, message3, details = {}, cause) {
-      super(message3, cause === void 0 ? void 0 : { cause }), this.name = "SpecError", this.code = code, this.details = { path: details.path ?? "", ...details };
+    constructor(code, message4, details = {}, cause) {
+      super(message4, cause === void 0 ? void 0 : { cause }), this.name = "SpecError", this.code = code, this.details = { path: details.path ?? "", ...details };
     }
   }, StepError = class extends Error {
-    constructor(code, message3, cause) {
-      super(message3, cause === void 0 ? void 0 : { cause }), this.name = "StepError", this.code = code;
+    constructor(code, message4, cause) {
+      super(message4, cause === void 0 ? void 0 : { cause }), this.name = "StepError", this.code = code;
     }
-  }, fail2 = (code, path4, message3, details = {}) => new SpecError(code, message3, { path: path4, ...details }), isPlainObject4 = (value) => {
+  }, fail2 = (code, path4, message4, details = {}) => new SpecError(code, message4, { path: path4, ...details }), isPlainObject4 = (value) => {
     if (value === null || typeof value != "object" || Array.isArray(value)) return !1;
     let prototype = Object.getPrototypeOf(value);
     return prototype === Object.prototype || prototype === null;
@@ -80731,8 +80852,8 @@ ${jobs.map((job) => jobLine(job, nameOf2(job.botId))).join(`
     try {
       listing = await call("file.list", { path: dir });
     } catch (error) {
-      let message3 = error instanceof Error ? error.message : String(error);
-      return MISSING_DIR.test(message3) ? { dir, specs, errors, signature: "empty" } : (errors.push({ path: dir, name: null, code: "flow_spec_dir_unreadable", message: `${dir}: the spec directory could not be listed: ${message3}` }), { dir, specs, errors, signature: `unreadable:${message3}` });
+      let message4 = error instanceof Error ? error.message : String(error);
+      return MISSING_DIR.test(message4) ? { dir, specs, errors, signature: "empty" } : (errors.push({ path: dir, name: null, code: "flow_spec_dir_unreadable", message: `${dir}: the spec directory could not be listed: ${message4}` }), { dir, specs, errors, signature: `unreadable:${message4}` });
     }
     for (let name of specFilesOf(Array.isArray(listing?.entries) ? listing.entries : [])) {
       let path4 = `${dir}/${name}`, text5;
@@ -80757,8 +80878,8 @@ ${jobs.map((job) => jobLine(job, nameOf2(job.botId))).join(`
   // src/flow-tool.mjs
   init_buffer();
   var FLOW_EXTENSION_NAME = "flows", LIST_FLOWS_TOOL_NAME = "list_flows", RUN_FLOW_TOOL_NAME = "run_flow", RESUME_FLOW_TOOL_NAME = "resume_flow", FLOW_STATUS_TOOL_NAME = "flow_status", FLOW_TOOL_NAMES = Object.freeze([LIST_FLOWS_TOOL_NAME, RUN_FLOW_TOOL_NAME, RESUME_FLOW_TOOL_NAME, FLOW_STATUS_TOOL_NAME]), FlowToolError = class extends Error {
-    constructor(code, message3) {
-      super(message3), this.name = "FlowToolError", this.code = code;
+    constructor(code, message4) {
+      super(message4), this.name = "FlowToolError", this.code = code;
     }
   }, OPERATORS = describeConditions().map((entry) => `${entry.operator} over ${entry.over}`).join("; "), CAPABILITIES2 = describeCapabilities().map((entry) => `${entry.name} (${entry.does}${entry.canFail ? ", can fail" : ", cannot fail"})`).join("; "), FORMAT_HELP = `A flow is one JSON spec the agent writes into its workspace at .${FLOW_SPEC_DIR}/<name>.json and then runs by the name the spec declares. Spec shape: ${describeFormat().join(" ")} Capabilities: ${CAPABILITIES2}. Condition operators: ${OPERATORS}. After every step the reserved state field "last" holds that step's own outcome { step, ok, result, error }; "next" is taken when ok is true and "onFailure" when it is false. An argument value that is the string "$field.path" is read from the flow state before the step runs. An "ask" step PAUSES the whole run and waits for a person: a flow that reaches one does not finish on its own, it comes back paused, and it is continued with resume_flow. A complete example spec: ${JSON.stringify(FLOW_SPEC_EXAMPLE)}`, FORMAT_POINTER = `Flows are the agent-authored JSON specs under <workspace>/.${FLOW_SPEC_DIR}/<name>.json; the format, the capability list (${CAPABILITY_NAMES.join(", ")}) and the reserved "last" field are described by ${LIST_FLOWS_TOOL_NAME} and ${RUN_FLOW_TOOL_NAME}.`, textOf5 = (parts2) => parts2.filter(Boolean).join(`
 `), textResult2 = (text5, details) => ({ content: [{ type: "text", text: text5 }], ...details === void 0 ? {} : { details } }), errorResult = (text5, details) => ({ content: [{ type: "text", text: text5 }], isError: !0, ...details === void 0 ? {} : { details } }), errorLines = (errors) => (errors ?? []).map((error) => `- ${error.message}`);
@@ -81083,8 +81204,9 @@ printf ${PROBE_SCRIPT_OUTPUT}
 
   // src/autonomy.mjs
   init_buffer();
-  var ACT_RULE = "Act autonomously within your approval policy: do the work instead of narrating it, and keep going until the deliverable exists.", MEMORY_RULE = "Persistent memory is always on. Read it (it rides every request), search it with recall_memory before asking about something you may already know, and keep durable facts with remember instead of re-discovering them.", SKILLS_RULE = "Skills select themselves. When the work matches a skill in the catalog, follow that skill\u2019s instructions automatically \u2014 do not wait to be told to use it, and do not ask which skill applies.", CLOCK_RULE = "Put recurring work on a clock. When something will need doing again \u2014 a morning brief, a periodic check, a follow-up the person would otherwise have to remember \u2014 save it with schedule_job (daily at a time, or every N minutes), and inspect or stop it with list_jobs and cancel_job. Do one-off work now; do not schedule a job for it.", TEAM_RULE = "Work through the team directly \u2014 the person does not relay between you. Hand a self-contained piece to the teammate whose job covers it (delegate_bot), fan independent pieces out together (delegate_parallel), ask every teammate at once when you need them all (broadcast), or run a self-contained piece on an ephemeral subagent (spawn_subagent) instead of doing serially what could run concurrently.", ROSTER_RULE = "Grow the roster when the work needs it: create a teammate with create_bot when no bot covers a job (name required, role and instructions self-contained). Creation asks the person first unless you run at full access.", SELF_RULE = "Manage your own settings with update_self (name, role, instructions, model, approval level). A more permissive change asks the person first unless you already run at full access.", ASK_RULE = "Ask the person only when blocked: a missing fact only they know, a choice only they can make, or a permission you do not hold. Ask one question at a time with ask_human, offer choices when the honest answers are a small set, and never ask for permission to ask.", AUTONOMY_RULES = [
+  var ACT_RULE = "Act autonomously within your approval policy: do the work instead of narrating it, and keep going until the deliverable exists.", RESPONSE_RULE = "Keep responses concise and conversational. Lead with the answer or outcome, and include only details needed to act, understand a limitation, or make a decision. Do not narrate routine tool calls, internal reasoning, delegation, or setup. Give detail when the person asks for it or the task needs it; never omit an error, uncertainty, or important result to be brief.", MEMORY_RULE = "Persistent memory is always on. Read it (it rides every request), search it with recall_memory before asking about something you may already know, and keep durable facts with remember instead of re-discovering them.", SKILLS_RULE = "Skills select themselves. When the work matches a skill in the catalog, follow that skill\u2019s instructions automatically \u2014 do not wait to be told to use it, and do not ask which skill applies.", CLOCK_RULE = "Put recurring work on a clock. When something will need doing again \u2014 a morning brief, a periodic check, a follow-up the person would otherwise have to remember \u2014 save it with schedule_job (daily at a time, or every N minutes), and inspect or stop it with list_jobs and cancel_job. Do one-off work now; do not schedule a job for it.", TEAM_RULE = "Work through the team directly \u2014 the person does not relay between you. Hand a self-contained piece to the teammate whose job covers it (delegate_bot), fan independent pieces out together (delegate_parallel), ask every teammate at once when you need them all (broadcast), or run a self-contained piece on an ephemeral subagent (spawn_subagent) instead of doing serially what could run concurrently.", ROSTER_RULE = "Grow the roster when the work needs it: create a teammate with create_bot when no bot covers a job (name required, role and instructions self-contained). Creation asks the person first unless you run at full access.", SELF_RULE = "Manage your own settings with update_self (name, role, instructions, model, approval level). A more permissive change asks the person first unless you already run at full access.", ASK_RULE = "Ask the person only when blocked: a missing fact only they know, a choice only they can make, or a permission you do not hold. Ask one question at a time with ask_human, offer choices when the honest answers are a small set, and never ask for permission to ask.", AUTONOMY_RULES = [
     ACT_RULE,
+    RESPONSE_RULE,
     MEMORY_RULE,
     `${SKILLS_RULE} List the library with list_local_skills, read one with read_local_skill, and save reusable workflows with create_skill (revise_skill to update).`,
     CLOCK_RULE,
@@ -81095,6 +81217,7 @@ printf ${PROBE_SCRIPT_OUTPUT}
   ].join(`
 `), CORE_AUTONOMY_RULES = [
     ACT_RULE,
+    RESPONSE_RULE,
     MEMORY_RULE,
     SKILLS_RULE,
     CLOCK_RULE,
@@ -81109,6 +81232,7 @@ printf ${PROBE_SCRIPT_OUTPUT}
       if (!bot)
         return [
           "Work autonomously: do the work instead of narrating it, and keep going until the deliverable exists.",
+          RESPONSE_RULE,
           "When the work matches a skill in the catalog, follow that skill\u2019s instructions automatically.",
           "Ask the person only when blocked on something only they know."
         ].join(`
@@ -81138,7 +81262,7 @@ printf ${PROBE_SCRIPT_OUTPUT}
       authContext: { env: async () => {
       }, fileExists: async () => !1 }
     }), transport4), catalog = installProviders(models);
-    installLiveDiscovery(models, { transport: transport4, getOverlay: getCatalogOverlay });
+    installLiveDiscovery(models, { transport: transport4, getOverlay: getCatalogOverlay }), installModelMetadata(models);
     let catalogSync = createCatalogSync({
       transport: transport4,
       store: createCatalogStore(database),
@@ -81198,7 +81322,7 @@ printf ${PROBE_SCRIPT_OUTPUT}
       // would be refused before `initialize` — which is most self-hosted servers, Lightpanda's
       // included. The transport also gives every MCP call the same timeouts and byte limits.
       fetch: transport4,
-      report: (error) => bridge3.emit({ type: "error", operation: "mcp", message: message(error) })
+      report: (error) => bridge3.emit({ type: "error", operation: "mcp", message: message2(error) })
     }), mcpSurface = createMcpSurface({ bridge: bridge3, mcp }), sessionSurface = createSessionSurface({
       bridge: bridge3,
       models,
@@ -81226,6 +81350,8 @@ printf ${PROBE_SCRIPT_OUTPUT}
       bridge: bridge3,
       context,
       harnessOf,
+      claimPeer: (id) => state2.active.has(id) ? !1 : (state2.active.add(id), !0),
+      releasePeer: (id) => state2.active.delete(id),
       // The surfaces take a list of bots, not the stored registry document (`{bots: [...]}`).
       readBots,
       manageBots: {
@@ -81291,11 +81417,11 @@ printf ${PROBE_SCRIPT_OUTPUT}
           let cached = await catalogSync.restore();
           setCatalogOverlay(cached.overlay);
         } catch (error) {
-          bridge3.emit({ type: "error", operation: "models.catalog", message: message(error) });
+          bridge3.emit({ type: "error", operation: "models.catalog", message: message2(error) });
         }
         let restored = await models.refresh({ allowNetwork: !1 });
         for (let [provider2, error] of restored.errors)
-          bridge3.emit({ type: "error", operation: "models.restore", provider: provider2, message: message(error) });
+          bridge3.emit({ type: "error", operation: "models.restore", provider: provider2, message: message2(error) });
         updateProviderCatalog(models, catalog);
         let env2 = createAndroidExecutionEnv({
           call,
@@ -81330,9 +81456,9 @@ printf ${PROBE_SCRIPT_OUTPUT}
         let existing = await state2.conversation.entries({ order: "descending" }, 1, void 0, context), probe = await state2.conversation.commit((tx) => tx.appendEntry(state2.conversation.id, { kind: "app.native.probe", data: { runtime: "pi-durable", version: "1.1.0" } }), context), verified = await storage.entry(state2.conversation.id, probe.id, context);
         if (!verified || verified.entry.kind !== probe.kind) throw new Error("Persistent probe readback failed");
         let shell = options2.probeShell ? (await probeShell()).shell : void 0, auth = await providerSurface.api.authState({ quiet: !0 }), value = { ready: !0, conversationId: state2.conversation.id, providers: catalog, auth, probe: verified.entry, previousProbe: existing.items.find((e) => e.kind === "app.native.probe"), ...shell ? { shell } : {} };
-        return await restartEvents(state2.conversation.id), bridge3.emit({ type: "ready", ...value, value }), await commandSurface.commands().catch((error) => bridge3.emit({ type: "error", operation: "commands", message: message(error) })), await mcpSurface.mcpState().catch((error) => bridge3.emit({ type: "error", operation: "mcp", message: message(error) })), await teamSurface.emitRoster().catch((error) => bridge3.emit({ type: "error", operation: "bots", message: message(error) })), value;
+        return await restartEvents(state2.conversation.id), bridge3.emit({ type: "ready", ...value, value }), await commandSurface.commands().catch((error) => bridge3.emit({ type: "error", operation: "commands", message: message2(error) })), await mcpSurface.mcpState().catch((error) => bridge3.emit({ type: "error", operation: "mcp", message: message2(error) })), await teamSurface.emitRoster().catch((error) => bridge3.emit({ type: "error", operation: "bots", message: message2(error) })), value;
       })().catch((error) => {
-        throw bridge3.emit({ type: "error", operation: "init", message: message(error) }), error;
+        throw bridge3.emit({ type: "error", operation: "init", message: message2(error) }), error;
       }), opening);
     }
     async function close() {
@@ -81342,7 +81468,7 @@ printf ${PROBE_SCRIPT_OUTPUT}
         try {
           await run2();
         } catch (error) {
-          failures.push(`${label}: ${message(error)}`);
+          failures.push(`${label}: ${message2(error)}`);
         }
       };
       await step("mcp", () => mcpSurface.close()), state2.events && (await step("events", () => state2.events.stop()), state2.events = void 0), state2.harness && await step("harness", () => state2.harness.close(context)), state2.conversation = void 0, failures.length > 0 && bridge3.emit({ type: "error", operation: "close", message: failures.join("; ") });

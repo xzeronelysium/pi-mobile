@@ -26,10 +26,50 @@ class TranscriptGroupingTest {
   }
 
   @Test
-  fun loneToolStaysInlineAndDoesNotFold() {
+  fun loneToolIsFoldedToo() {
     val rows = TranscriptGrouping.group(listOf(user("u1"), tool("c1"), assistant("a1")))
     assertEquals(3, rows.size)
-    assertTrue(rows.all { it is TranscriptRow.Message })
+    assertEquals(listOf("c1"), (rows[1] as TranscriptRow.Work).entries.map { it.id })
+  }
+
+  @Test
+  fun conversationHidesRoutineStepsButRetainsFailuresAndMessages() {
+    val rows = TranscriptGrouping.visibleRows(listOf(
+      user(), thinking("t"), tool("ok"), assistant("a"),
+      tool("failed", status = ChatEntry.ToolStatus.Error), assistant("result"),
+    ))
+    assertEquals(listOf("u", "work-failed", "result"), rows.map { it.key })
+    assertTrue(TranscriptGrouping.hasError((rows[1] as TranscriptRow.Work).entries))
+  }
+
+  @Test
+  fun inFlightStepsStayOutOfConversation() {
+    val rows = TranscriptGrouping.visibleRows(listOf(user(), tool("running", status = ChatEntry.ToolStatus.Running)))
+    assertEquals(listOf("u"), rows.map { it.key })
+  }
+
+  @Test
+  fun showsOnlyTheFinalAnswerOfEachCompletedTurn() {
+    val entries = listOf(user("u1"), assistant("draft1"), tool("t1"), assistant("final1"),
+      user("u2"), assistant("draft2"), tool("t2"), assistant("final2"))
+    assertEquals(listOf("u1", "final1", "u2", "final2"),
+      TranscriptGrouping.visibleRows(entries).map { it.key })
+    assertEquals(listOf("u1", "final1", "u2"),
+      TranscriptGrouping.visibleRows(entries, busy = true).map { it.key })
+  }
+
+  @Test
+  fun doesNotPromoteAnInterimMessageWhenTheTurnEndsAfterATool() {
+    val entries = listOf(user(), assistant("draft"), tool("failed", status = ChatEntry.ToolStatus.Error))
+    assertEquals(listOf("u", "work-failed"), TranscriptGrouping.visibleRows(entries).map { it.key })
+  }
+
+  @Test
+  fun keepsEveryTextBlockOfTheFinalAssistantMessage() {
+    val entries = listOf(user(), assistant("11:text0"), tool("tool"),
+      assistant("20:text0"), thinking("20:think1"), assistant("20:text2"))
+    assertEquals(listOf("u", "20:text0", "20:text2"),
+      TranscriptGrouping.visibleRows(entries).map { it.key })
   }
 
   @Test
@@ -44,33 +84,13 @@ class TranscriptGroupingTest {
   }
 
   @Test
-  fun labelCountsToolsAndThinking() {
-    assertEquals("2 tools · 1 thinking", TranscriptGrouping.label(listOf(tool("a"), tool("b"), thinking("c"))))
-    assertEquals("1 tool", TranscriptGrouping.label(listOf(tool("a"))))
-    assertEquals("work", TranscriptGrouping.label(emptyList()))
-  }
-
-  @Test
-  fun errorAndRunningFlagsReflectFoldedEntries() {
+  fun errorsAreDetectedInFoldedEntries() {
     val ok = listOf(tool("a"), tool("b"))
     assertFalse(TranscriptGrouping.hasError(ok))
-    assertFalse(TranscriptGrouping.isRunning(ok))
 
     val bad = listOf(tool("a"), tool("b", status = ChatEntry.ToolStatus.Error))
     assertTrue(TranscriptGrouping.hasError(bad))
 
-    // Adapted to the durable model: ChatEntry.Thinking carries no streaming flag, so an in-flight
-    // run is detected from tool status (Pending/Running) only.
-    val live = listOf(thinking("t"), tool("c", status = ChatEntry.ToolStatus.Running))
-    assertTrue(TranscriptGrouping.isRunning(live))
-    assertFalse(TranscriptGrouping.isRunning(listOf(thinking("t"))))
-  }
-
-  @Test
-  fun toolPreviewListsNamesAndTruncates() {
-    val entries = listOf(tool("a", "bash"), tool("b", "read"), tool("c", "write"), tool("d", "grep"), tool("e", "ls"))
-    assertEquals("bash, read, write, grep +1", TranscriptGrouping.toolPreview(entries))
-    assertEquals("", TranscriptGrouping.toolPreview(listOf(thinking("t"))))
   }
 
   @Test

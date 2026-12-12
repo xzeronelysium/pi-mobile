@@ -80,7 +80,8 @@ class DurableRuntime(
   fun newSession() = host.evaluate(DurableRuntimeScripts.newSession())
 
   /** Admit input that starts the next run once the current answer lands. */
-  fun followUp(text: String) = host.evaluate(DurableRuntimeScripts.followUp(text))
+  fun followUp(text: String, conversationId: Long, requestId: String) =
+    host.evaluate(DurableRuntimeScripts.followUp(text, conversationId, requestId))
 
   // --------------------------------------------------------- bots
   //

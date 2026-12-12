@@ -25,8 +25,6 @@ object PiGeometry {
   val Avatar = 40.dp
   /** The masthead / empty-room Pi mark. */
   val Mark = 40.dp
-  /** The team masthead's mark: a touch larger, so the mark carries the screen. */
-  val MarkLarge = 52.dp
   /** Activity dot on an avatar or list row. */
   val Dot = 8.dp
   /** Status tag square. */
@@ -42,13 +40,13 @@ object PiGeometry {
   /** The accent rail's length; its width is [PiSpace.RailWidth]. */
   val Rail = 24.dp
   /** A grouped card's corner. */
-  val CardRadius = 12.dp
+  val CardRadius = 20.dp
   /** A floating layer's corner: an alert, a sheet, a field. */
   val FloatingRadius = 16.dp
   /** The filled send circle. */
   val SendCircle = 32.dp
   /** A circular glass control on a bar. */
-  val GlassButton = 36.dp
+  val GlassButton = 44.dp
   /** A chat bubble's corner. */
   val BubbleRadius = 18.dp
   /** The composer field's pill. */

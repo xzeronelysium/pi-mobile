@@ -130,7 +130,7 @@ const errorText = error => (error instanceof Error ? error.message : String(erro
  * when to apply it to the catalogue, so a failed or aborted refresh leaves the previous overlay in
  * place and the picker unchanged.
  */
-export function createCatalogSync({ transport, store, url = MODELS_DEV_URL, providerIds } = {}) {
+export function createCatalogSync({ transport, store, url = MODELS_DEV_URL, providerIds, timeoutMs = 20_000 } = {}) {
   let overlay = null;
   let meta = { etag: null, fetchedAt: null };
   const ids = Array.isArray(providerIds) ? [...providerIds] : undefined;
@@ -156,44 +156,69 @@ export function createCatalogSync({ transport, store, url = MODELS_DEV_URL, prov
      */
     async refresh({ signal, force = false, allowNetwork = true } = {}) {
       if (!allowNetwork) return { status: 'offline', ...snapshot() };
-      const headers = { accept: 'application/json' };
-      if (meta.etag && !force) headers['if-none-match'] = meta.etag;
-      let response;
+      if (signal?.aborted) return { status: 'aborted', ...snapshot() };
+      const outerSignal = signal;
+      const controller = new AbortController();
+      signal = controller.signal;
+      let timer;
+      let onAbort;
+      const deadline = new Promise(resolve => {
+        timer = setTimeout(() => {
+          controller.abort();
+          resolve({ status: 'failed', ...snapshot(), error: 'models.dev request timed out' });
+        }, timeoutMs);
+        onAbort = () => { controller.abort(); resolve({ status: 'aborted', ...snapshot() }); };
+        if (outerSignal?.aborted) onAbort();
+        else outerSignal?.addEventListener('abort', onAbort, { once: true });
+      });
+      const work = async () => {
+        const headers = { accept: 'application/json' };
+        if (meta.etag && !force) headers['if-none-match'] = meta.etag;
+        let response;
+        try {
+          response = await transport(url, { method: 'GET', headers, ...(signal ? { signal } : {}) });
+        } catch (error) {
+          return { status: signal?.aborted ? 'aborted' : 'failed', ...snapshot(), error: errorText(error) };
+        }
+        if (response?.status === 304) return { status: 'not-modified', ...snapshot() };
+        if (!response?.ok) {
+          return { status: 'failed', ...snapshot(), error: `models.dev returned HTTP ${response?.status ?? 'unknown'}` };
+        }
+        let text;
+        try {
+          text = await response.text();
+        } catch (error) {
+          return { status: 'failed', ...snapshot(), error: errorText(error) };
+        }
+        if (typeof text !== 'string' || text.length > MAX_CATALOG_BYTES) {
+          return { status: 'failed', ...snapshot(), error: 'models.dev catalogue is too large' };
+        }
+        if (signal.aborted) return { status: 'aborted', ...snapshot() };
+        let document;
+        try {
+          document = JSON.parse(text);
+        } catch {
+          return { status: 'failed', ...snapshot(), error: 'models.dev catalogue is not valid JSON' };
+        }
+        const next = projectModelsDev(document, { providerIds: ids });
+        const fetchedAt = new Date().toISOString();
+        const etag = response.headers?.get?.('etag') ?? null;
+        try {
+          await store.save({ overlay: next, etag, fetchedAt, signal });
+        } catch (error) {
+          return { status: 'failed', ...snapshot(), error: errorText(error) };
+        }
+        if (signal.aborted) return { status: 'aborted', ...snapshot() };
+        overlay = next;
+        meta = { etag, fetchedAt };
+        return { status: 'updated', ...snapshot(), overlay };
+      };
       try {
-        response = await transport(url, { method: 'GET', headers, ...(signal ? { signal } : {}) });
-      } catch (error) {
-        return { status: signal?.aborted ? 'aborted' : 'failed', ...snapshot(), error: errorText(error) };
+        return await Promise.race([work(), deadline]);
+      } finally {
+        clearTimeout(timer);
+        outerSignal?.removeEventListener('abort', onAbort);
       }
-      if (response?.status === 304) return { status: 'not-modified', ...snapshot() };
-      if (!response?.ok) {
-        return { status: 'failed', ...snapshot(), error: `models.dev returned HTTP ${response?.status ?? 'unknown'}` };
-      }
-      let text;
-      try {
-        text = await response.text();
-      } catch (error) {
-        return { status: 'failed', ...snapshot(), error: errorText(error) };
-      }
-      if (typeof text !== 'string' || text.length > MAX_CATALOG_BYTES) {
-        return { status: 'failed', ...snapshot(), error: 'models.dev catalogue is too large' };
-      }
-      let document;
-      try {
-        document = JSON.parse(text);
-      } catch {
-        return { status: 'failed', ...snapshot(), error: 'models.dev catalogue is not valid JSON' };
-      }
-      const next = projectModelsDev(document, { providerIds: ids });
-      const fetchedAt = new Date().toISOString();
-      const etag = response.headers?.get?.('etag') ?? null;
-      try {
-        await store.save({ overlay: next, etag, fetchedAt, signal });
-      } catch (error) {
-        return { status: 'failed', ...snapshot(), error: errorText(error) };
-      }
-      overlay = next;
-      meta = { etag, fetchedAt };
-      return { status: 'updated', ...snapshot(), overlay };
     },
 
     /** What the last successful restore/refresh knows, for the refresh event. */

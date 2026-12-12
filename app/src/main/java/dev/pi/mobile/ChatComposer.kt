@@ -8,7 +8,6 @@ import dev.pi.mobile.chat.AttachmentKind
 import dev.pi.mobile.chat.AttachmentStaging
 import dev.pi.mobile.chat.ChatAttachmentReducer
 import dev.pi.mobile.chat.ChatEntry
-import dev.pi.mobile.chat.ChatModelOption
 import dev.pi.mobile.chat.CommandRow
 import dev.pi.mobile.chat.ComposerDraft
 import dev.pi.mobile.chat.ModelCatalogReducer
@@ -16,9 +15,12 @@ import dev.pi.mobile.chat.PendingAttachment
 import dev.pi.mobile.chat.PickerSheet
 import dev.pi.mobile.chat.PromptAttachments
 import dev.pi.mobile.chat.SettingsUiReducer
+import dev.pi.mobile.backend.RuntimeOwner
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -38,12 +40,23 @@ internal fun MainActivity.sendToBot() {
   if (!ready) return
   val text = draft.trim()
   if (busy) {
+    if (activeConversationId?.let(preparingSends::containsKey) == true) {
+      noticeDialog = getString(R.string.notice_preparing_send)
+      return
+    }
     if (text.isEmpty()) return
-    runtime?.followUp(text)
+    val conversationId = activeConversationId ?: return
+    val targetRuntime = runtime ?: return
+    val requestId = UUID.randomUUID().toString()
+    pendingFollowUps[requestId] = conversationId to text
+    RuntimeOwner.markTurnStarting(requestId, conversationId)
+    targetRuntime.followUp(text, conversationId, requestId)
     draft = ""
     return
   }
   if (text.isEmpty() && attachments.isEmpty()) return
+  val conversationId = activeConversationId ?: return
+  val targetRuntime = runtime ?: return
   // The model is decided once, here, and travels with the send: it is the same answer the header
   // and the footnote give, so a turn never runs on a model the screen did not name.
   val model = turnModel()
@@ -52,11 +65,71 @@ internal fun MainActivity.sendToBot() {
     settings = SettingsUiReducer.openSheet(settings, PickerSheet.Model)
     return
   }
-  val staged = attachments
-  lifecycleScope.launch {
-    val prompt = if (staged.isEmpty()) text else withContext(Dispatchers.IO) { buildPrompt(text, staged) }
-    dispatchSend(prompt = prompt, draftText = text, staged = staged, model = model)
+  val staged = attachments.toList()
+  val requestId = UUID.randomUUID().toString()
+  if (!pendingSends.start(conversationId, requestId, ComposerDraft(text, staged))) return
+  val epoch = runtimeEpoch
+  val effort = ModelCatalogReducer.clampEffort(model, settings.effort)
+  RuntimeOwner.markTurnStarting(requestId, conversationId)
+  attachmentLifecycle.markAccepted(staged)
+  draft = ""
+  busy = true
+  val preview = listOf(text).filter { it.isNotBlank() } + staged.map {
+    PromptAttachments.fileTag(it.displayName, it.absolutePath, PromptAttachments.kindLabel(it.kind), it.mimeType, null)
   }
+  val optimistic = ChatEntry.User(text = preview.joinToString("\n\n"))
+  optimisticRowIds = optimisticRowIds + optimistic.id
+  transcript = transcript + optimistic
+  val preparation = lifecycleScope.launch(start = CoroutineStart.LAZY) {
+    try {
+      val prompt = if (staged.isEmpty()) text else withContext(Dispatchers.IO) { buildPrompt(text, staged) }
+      if (epoch != runtimeEpoch || runtime !== targetRuntime) {
+        RuntimeOwner.cancelTurnStarting(requestId)
+        pendingSends.finish(conversationId, requestId)
+        attachmentLifecycle.unmarkAccepted(staged)
+        return@launch
+      }
+      preparingSends.remove(conversationId)
+      targetRuntime.send(
+        JSONObject().put("provider", model.provider).put("prompt", prompt)
+          .put("requestId", requestId).put("conversationId", conversationId)
+          .put("modelId", model.modelId).put("thinkingLevel", effort),
+      )
+    } catch (cancelled: CancellationException) {
+      RuntimeOwner.cancelTurnStarting(requestId)
+      if (epoch == runtimeEpoch) {
+        settlePendingSend(failed = true, conversationId = conversationId, requestId = requestId)
+        if (conversationId == activeConversationId) {
+          busy = conversationIsWorking(conversationId)
+          transcript = transcript.filterNot { it.id == optimistic.id }
+          optimisticRowIds = optimisticRowIds - optimistic.id
+        }
+      } else {
+        pendingSends.finish(conversationId, requestId)
+        attachmentLifecycle.unmarkAccepted(staged)
+      }
+      throw cancelled
+    } catch (error: Exception) {
+      RuntimeOwner.cancelTurnStarting(requestId)
+      if (epoch == runtimeEpoch) {
+        handle(dev.pi.mobile.chat.DurableEvent.Failure(
+          error.message ?: "Could not prepare the message.", "send", requestId, conversationId,
+        ))
+      } else {
+        pendingSends.finish(conversationId, requestId)
+        attachmentLifecycle.unmarkAccepted(staged)
+      }
+    } finally {
+      preparingSends.remove(conversationId)
+    }
+  }
+  preparingSends[conversationId] = preparation
+  preparation.start()
+}
+
+internal fun MainActivity.stopCurrentTurn() {
+  val preparation = activeConversationId?.let { preparingSends[it] }
+  if (preparation != null) preparation.cancel() else runtime?.abort()
 }
 
 /**
@@ -88,39 +161,6 @@ internal fun MainActivity.buildPrompt(text: String, staged: List<PendingAttachme
       PromptAttachments.Staged(attachment, content)
     },
   )
-
-/**
- * Dispatch one prompt. The pending snapshot holds the user's own text and chips — never the
- * tag-wrapped prompt — so a failed send restores a clean draft the next send can wrap again
- * instead of double-wrapping the file blocks.
- */
-internal fun MainActivity.dispatchSend(
-  prompt: String,
-  draftText: String,
-  staged: List<PendingAttachment>,
-  model: ChatModelOption,
-) {
-  pendingSend = ComposerDraft(text = draftText, attachments = staged)
-  draft = ""
-  // The bubble shows the sender's own words plus real cards for the files they picked. It is
-  // optimistic: the durable user row that follows supersedes it.
-  val optimistic = ChatEntry.User(text = prompt)
-  optimisticRowIds = optimisticRowIds + optimistic.id
-  transcript = transcript + optimistic
-  busy = true
-  // The files must survive the run and any history that still references them.
-  attachmentLifecycle.markAccepted(staged)
-  runtime?.send(
-    JSONObject()
-      .put("provider", model.provider)
-      .put("prompt", prompt)
-      .put("requestId", UUID.randomUUID().toString())
-      .put("modelId", model.modelId)
-      // An effort this model cannot run is sent as the nearest level it can, which is also what
-      // the footnote shows.
-      .put("thinkingLevel", ModelCatalogReducer.clampEffort(model, settings.effort)),
-  )
-}
 
 /** Drop one chip; its staged file is deleted only when nothing else owns it. */
 internal fun MainActivity.removeAttachment(id: String) {

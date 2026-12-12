@@ -40,7 +40,14 @@ object DurableRuntimeScripts {
 
   fun history(): String = guard("window.PiNative.history()")
 
-  fun send(config: JSONObject): String = guard("window.PiNative.send($config)")
+  private fun guardedTurn(call: String, config: JSONObject): String {
+    val context = JSONObject().put("event", "error").put("operation", "send")
+    if (config.has("requestId")) context.put("requestId", config.optString("requestId"))
+    if (config.has("conversationId")) context.put("conversationId", config.optLong("conversationId"))
+    return "$call.catch(e=>AndroidNative.postMessage(JSON.stringify(Object.assign($context,{message:String(e&&e.message||e)}))))"
+  }
+
+  fun send(config: JSONObject): String = guardedTurn("window.PiNative.send($config)", config)
 
   /** Chat, image or classifier models of one provider (all providers when [provider] is blank). */
   fun models(provider: String?, type: String = "chat"): String {
@@ -86,13 +93,11 @@ object DurableRuntimeScripts {
   fun newSession(): String = guard("window.PiNative.newSession()")
 
   /** Admit input that starts the next run once the current answer lands. */
-  fun followUp(text: String): String = guard("window.PiNative.followUp(${submit(text)})")
-
-  /** A queued submission carries its text and the request id its outcome is reported under. */
-  private fun submit(text: String): String = JSONObject()
-    .put("text", text)
-    .put("requestId", UUID.randomUUID().toString())
-    .toString()
+  fun followUp(text: String, conversationId: Long? = null, requestId: String = UUID.randomUUID().toString()): String {
+    val config = JSONObject().put("text", text).put("requestId", requestId).put("trackTurn", true)
+    if (conversationId != null) config.put("conversationId", conversationId)
+    return guardedTurn("window.PiNative.followUp($config)", config)
+  }
 
   /**
    * Re-read the app-owned command documents. The host reads them through the bridge itself, parses

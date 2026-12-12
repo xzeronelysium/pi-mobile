@@ -68,6 +68,21 @@ val Typography = Typography(
  * grouped section header; [Nano] is a tab label.
  */
 object PiType {
+  val EditorialTitle = TextStyle(
+    fontFamily = FontFamily.Serif,
+    fontWeight = FontWeight.Normal,
+    fontSize = 25.sp,
+    lineHeight = 32.sp,
+    letterSpacing = (-0.2).sp,
+  )
+  /** A quiet serif used sparingly for names, alongside the app's sans-serif interface. */
+  val EditorialName = TextStyle(
+    fontFamily = FontFamily.Serif,
+    fontWeight = FontWeight.Normal,
+    fontSize = 19.sp,
+    lineHeight = 24.sp,
+    letterSpacing = 0.sp,
+  )
   /** A navigation screen's large title. */
   val LargeTitle = sans(34, FontWeight.Bold, 41, -0.4f)
   /** The quiet voice of an empty screen. */

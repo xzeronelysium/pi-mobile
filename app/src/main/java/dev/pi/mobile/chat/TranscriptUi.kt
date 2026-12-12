@@ -59,6 +59,7 @@ import dev.pi.mobile.PiIcons
 import dev.pi.mobile.R
 import dev.pi.mobile.theme.PiAccent
 import dev.pi.mobile.theme.PiBubbleIncoming
+import dev.pi.mobile.theme.PiCard
 import dev.pi.mobile.theme.PiCodeSurface
 import dev.pi.mobile.theme.PiDialogShape
 import dev.pi.mobile.theme.PiError
@@ -68,9 +69,10 @@ import dev.pi.mobile.theme.PiGlassButton
 import dev.pi.mobile.theme.PiIconButton
 import dev.pi.mobile.theme.PiLabel
 import dev.pi.mobile.theme.PiMotion
+import dev.pi.mobile.theme.PiMessageBlue
+import dev.pi.mobile.theme.PiMessageText
+import dev.pi.mobile.theme.PiMessageSecondary
 import dev.pi.mobile.theme.PiMuted
-import dev.pi.mobile.theme.PiOnAccent
-import dev.pi.mobile.theme.PiOnAccentSecondary
 import dev.pi.mobile.theme.PiSecondary
 import dev.pi.mobile.theme.PiSpace
 import dev.pi.mobile.theme.PiType
@@ -115,8 +117,9 @@ internal fun Transcript(
   topOverlayHeightPx: Int = 0,
   /** True once the person has sent and the first token of a reply has not arrived yet. */
   typing: Boolean = false,
+  busy: Boolean = false,
 ) {
-  val rows = remember(entries) { TranscriptGrouping.group(entries) }
+  val rows = remember(entries, busy) { TranscriptGrouping.visibleRows(entries, busy) }
   val listState = rememberLazyListState()
   val density = LocalDensity.current
   // Sticky auto-follow: only while the reader is near the bottom; content growth re-triggers it.
@@ -380,10 +383,6 @@ internal fun WorkGroup(
   onToggle: () -> Unit,
   onToggleTool: (String) -> Unit,
 ) {
-  val label = TranscriptGrouping.label(entries)
-  val preview = TranscriptGrouping.toolPreview(entries)
-  val failed = TranscriptGrouping.hasError(entries)
-  val running = TranscriptGrouping.isRunning(entries)
   Column(Modifier.fillMaxWidth()) {
     Row(
       Modifier
@@ -394,26 +393,10 @@ internal fun WorkGroup(
     ) {
       FoldChevron(expanded, PiMuted)
       Text(
-        label,
+        stringResource(R.string.activity_needs_attention),
         style = PiType.UiSmall,
-        color = if (failed) PiError else if (running) PiAccent else PiSecondary,
+        color = PiError,
       )
-      if (failed) {
-        Text(stringResource(R.string.work_error), style = PiType.UiSmall, color = PiError)
-      } else if (running) {
-        Text(stringResource(R.string.work_running), style = PiType.UiSmall, color = PiAccent)
-      } else if (preview.isNotBlank()) {
-        Text(
-          " $preview",
-          style = PiType.UiSmall,
-          color = PiMuted,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-          modifier = Modifier.weight(1f),
-        )
-      } else {
-        Spacer(Modifier.weight(1f))
-      }
     }
     if (expanded) {
       Column(
@@ -439,26 +422,33 @@ internal fun UserMessageBubble(
   skills: List<CommandRow> = emptyList(),
   tail: Boolean = false,
 ) {
+  val automated = remember(entry.text) { AutomatedInputPresenter.parse(entry.text) }
+  if (automated != null) {
+    AutomatedInputCard(automated)
+    return
+  }
   val presentation = remember(entry.text) { UserMessagePresenter.present(entry.text) }
   val badge = remember(entry.text, skills) {
     if (presentation.skills.isEmpty()) ComposerSkillUiPolicy.skillBadge(entry.text, skills) else null
   }
   val shape = rememberPiBubbleShape(tail = tail, outgoing = true)
+  var expanded by remember(entry.text) { mutableStateOf(false) }
+  var truncated by remember(entry.text) { mutableStateOf(false) }
   Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
     Column(
       Modifier
         .widthIn(max = PiSpace.BubbleMax)
         .clip(shape)
-        .background(PiAccent)
+        .background(PiMessageBlue)
         .padding(horizontal = PiSpace.x3, vertical = PiSpace.x2),
       verticalArrangement = Arrangement.spacedBy(PiSpace.x1),
     ) {
-      badge?.let { SkillBadgeLine(it.invocation, color = PiOnAccentSecondary) }
+      badge?.let { SkillBadgeLine(it.invocation, color = PiMessageSecondary) }
       presentation.skills.forEach { skill ->
         Text(
           stringResource(R.string.skill_badge, skill.name),
           style = PiType.Meta,
-          color = PiOnAccentSecondary,
+          color = PiMessageSecondary,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
         )
@@ -471,9 +461,56 @@ internal fun UserMessageBubble(
         Text(
           body,
           style = PiType.Prose,
-          color = PiOnAccent,
-          modifier = Modifier.fillMaxWidth(),
+          color = PiMessageText,
+          maxLines = if (expanded) Int.MAX_VALUE else 8,
+          overflow = TextOverflow.Ellipsis,
+          onTextLayout = { if (!expanded) truncated = it.hasVisualOverflow },
         )
+        if (truncated || expanded) {
+          Text(
+            stringResource(if (expanded) R.string.show_less else R.string.show_more),
+            style = PiType.MicroStrong,
+            color = PiMessageText,
+            modifier = Modifier.piPressable(onClick = { expanded = !expanded })
+              .padding(vertical = PiSpace.x2),
+          )
+        }
+      }
+    }
+  }
+}
+
+/** An automated turn is a timeline event, not a message from the person. */
+@Composable
+private fun AutomatedInputCard(input: AutomatedInput) {
+  var expanded by remember(input) { mutableStateOf(false) }
+  val label = when (input.kind) {
+    "job" -> stringResource(R.string.timeline_job, input.label)
+    "delegate" -> stringResource(R.string.timeline_handoff, input.label)
+    "broadcast" -> stringResource(R.string.timeline_broadcast, input.label)
+    else -> stringResource(R.string.timeline_message, input.label)
+  }
+  Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+    PiCard(Modifier.widthIn(max = PiSpace.BubbleMax)) {
+      Row(
+        Modifier.fillMaxWidth().piPressable(onClick = { expanded = !expanded })
+          .padding(horizontal = PiSpace.x3, vertical = PiSpace.x3),
+        verticalAlignment = Alignment.Top,
+      ) {
+        Icon(
+          painterResource(if (input.kind == "job") PiIcons.history else PiIcons.team),
+          contentDescription = null,
+          tint = PiAccent,
+          modifier = Modifier.size(PiGeometry.Icon),
+        )
+        Spacer(Modifier.width(PiSpace.x2))
+        Column(Modifier.weight(1f)) {
+          Text(label, style = PiType.MicroStrong, color = PiForeground)
+          if (input.body.isNotBlank()) {
+            Text(input.body, style = PiType.Meta, color = PiSecondary,
+              maxLines = if (expanded) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis)
+          }
+        }
       }
     }
   }
@@ -495,7 +532,7 @@ internal fun TranscriptFileCard(file: AttachedFileRef, onOpen: () -> Unit, onAcc
     Text(
       stringResource(R.string.file_card, file.name),
       style = PiType.BodySmall,
-      color = if (onAccent) PiOnAccent else PiForeground,
+      color = if (onAccent) PiMessageText else PiForeground,
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,
       modifier = Modifier.weight(1f),
@@ -503,7 +540,7 @@ internal fun TranscriptFileCard(file: AttachedFileRef, onOpen: () -> Unit, onAcc
     Text(
       fileMetaLine(file, stringResource(R.string.path_only)),
       style = PiType.Meta,
-      color = if (onAccent) PiOnAccentSecondary else PiSecondary,
+      color = if (onAccent) PiMessageSecondary else PiSecondary,
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,
       modifier = Modifier.padding(start = PiSpace.x2),

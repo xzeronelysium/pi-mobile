@@ -7,6 +7,7 @@
 // capability the host cannot supply is labelled instead of silently failing.
 
 import { builtinProviders } from '@earendil-works/pi-ai/providers/all';
+import { getSupportedThinkingLevels } from '@earendil-works/pi-ai/models';
 import { THINKING_LEVELS } from './thinking.mjs';
 import { providerAlias } from './catalog-sync.mjs';
 
@@ -102,6 +103,32 @@ function overlayEntry(providerId, modelId) {
   return entry && typeof entry === 'object' ? entry : undefined;
 }
 
+/** Apply explicit published effort options to the same model the runtime sends to the provider. */
+export function applyModelMetadata(model) {
+  const entry = overlayEntry(model.provider, model.id);
+  if (!entry) return model;
+  const levels = entry.thinkingLevels;
+  if (!Array.isArray(levels) || levels.length === 0) {
+    return entry.reasoning === true && model.reasoning !== true ? { ...model, reasoning: true } : model;
+  }
+  const map = Object.fromEntries(ALL_LEVELS.map(level => {
+    if (!levels.includes(level)) return [level, null];
+    const known = model.thinkingLevelMap?.[level];
+    return [level, known === null ? null : (known ?? (level === 'off' ? 'none' : level))];
+  }));
+  return { ...model, reasoning: entry.reasoning === true || model.reasoning === true || levels.some(level => level !== 'off'), thinkingLevelMap: map };
+}
+
+/** Apply metadata to all providers, including providers with their own refresh implementation. */
+export function installModelMetadata(models) {
+  for (const provider of models.getProviders()) {
+    const getModels = provider.getModels.bind(provider);
+    const getAll = typeof provider.getAllModels === 'function' ? provider.getAllModels.bind(provider) : getModels;
+    provider.getModels = () => getModels().map(applyModelMetadata);
+    provider.getAllModels = () => getAll().map(applyModelMetadata);
+  }
+}
+
 /**
  * Apply the overlay to one project row.
  *
@@ -119,7 +146,6 @@ function withOverlay(row, entry) {
   if ((!row.input || row.input.length === 0) && Array.isArray(entry.input) && entry.input.length > 0) row.input = entry.input;
   if ((!row.output || row.output.length === 0) && Array.isArray(entry.output) && entry.output.length > 0) row.output = entry.output;
   if (entry.reasoning === true) row.reasoning = true;
-  if (Array.isArray(entry.thinkingLevels) && entry.thinkingLevels.length > 0) row.thinkingLevels = entry.thinkingLevels;
   return row;
 }
 
@@ -132,25 +158,30 @@ function withOverlay(row, entry) {
  * `thinkingLevelMap` means "provider defaults apply", which is not the same as "no levels".
  */
 export function modelRows(list) {
-  return list.map(model => {
-    const levels = model.thinkingLevelMap
-      ? ALL_LEVELS.filter(level => model.thinkingLevelMap[level] !== null)
-      : undefined;
+  return list.map(source => {
+    const model = applyModelMetadata(source);
+    const entry = overlayEntry(model.provider, model.id);
+    const reasoningKnown = !model.piDiscovered || typeof entry?.reasoning === 'boolean' || Array.isArray(entry?.thinkingLevels);
+    const levels = reasoningKnown ? getSupportedThinkingLevels(model) : undefined;
+    // Discovered rows need a provider template to run, but its prices, limits and modalities
+    // describe a different model. Only show those fields when this model has its own metadata.
+    const detail = model.piDiscovered ? (entry ?? {}) : model;
     const row = {
       provider: model.provider,
       id: model.id,
       name: model.name ?? model.id,
       reasoning: model.reasoning === true,
+      reasoningKnown,
       type: model.type ?? 'chat',
       api: model.api ?? null,
-      ...(typeof model.contextWindow === 'number' ? { contextWindow: model.contextWindow } : {}),
-      ...(typeof model.maxTokens === 'number' ? { maxTokens: model.maxTokens } : {}),
-      ...(Array.isArray(model.input) ? { input: model.input } : {}),
-      ...(Array.isArray(model.output) ? { output: model.output } : {}),
-      ...(model.cost && typeof model.cost === 'object' ? { cost: model.cost } : {}),
+      ...(typeof detail.contextWindow === 'number' ? { contextWindow: detail.contextWindow } : {}),
+      ...(typeof detail.maxTokens === 'number' ? { maxTokens: detail.maxTokens } : {}),
+      ...(Array.isArray(detail.input) ? { input: detail.input } : {}),
+      ...(Array.isArray(detail.output) ? { output: detail.output } : {}),
+      ...(detail.cost && typeof detail.cost === 'object' ? { cost: detail.cost } : {}),
       ...(levels ? { thinkingLevels: levels } : {}),
     };
-    return withOverlay(row, overlayEntry(model.provider, model.id));
+    return withOverlay(row, entry);
   });
 }
 

@@ -412,9 +412,9 @@ internal fun EffortSheet(selected: ChatModelOption?, effort: String, onEffort: (
         PopupChoice(level, level == effort) { onEffort(level) }
       }
     }
-    if (selected != null && selected.thinkingLevels.isEmpty()) {
+    if (selected != null && (!selected.reasoningKnown || selected.thinkingLevels.isEmpty())) {
       Text(
-        stringResource(R.string.no_level_map),
+        stringResource(if (selected.reasoningKnown) R.string.no_level_map else R.string.reasoning_unknown),
         style = PiType.Meta,
         color = PiSecondary,
         modifier = Modifier.padding(top = PiSpace.x2),

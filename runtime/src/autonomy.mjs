@@ -25,6 +25,7 @@ import { readRegistry } from './bots.mjs';
 // memory, skills, the clock, teamwork, the roster or asking. The power pack adds the two clauses
 // that name its own tools (skill authoring and update_self).
 const ACT_RULE = 'Act autonomously within your approval policy: do the work instead of narrating it, and keep going until the deliverable exists.';
+const RESPONSE_RULE = 'Keep responses concise and conversational. Lead with the answer or outcome, and include only details needed to act, understand a limitation, or make a decision. Do not narrate routine tool calls, internal reasoning, delegation, or setup. Give detail when the person asks for it or the task needs it; never omit an error, uncertainty, or important result to be brief.';
 const MEMORY_RULE = 'Persistent memory is always on. Read it (it rides every request), search it with recall_memory before asking about something you may already know, and keep durable facts with remember instead of re-discovering them.';
 const SKILLS_RULE = 'Skills select themselves. When the work matches a skill in the catalog, follow that skill\u2019s instructions automatically — do not wait to be told to use it, and do not ask which skill applies.';
 const CLOCK_RULE = 'Put recurring work on a clock. When something will need doing again — a morning brief, a periodic check, a follow-up the person would otherwise have to remember — save it with schedule_job (daily at a time, or every N minutes), and inspect or stop it with list_jobs and cancel_job. Do one-off work now; do not schedule a job for it.';
@@ -36,6 +37,7 @@ const ASK_RULE = 'Ask the person only when blocked: a missing fact only they kno
 /** The power-pack rules: everything, including skill authoring and self-management. */
 export const AUTONOMY_RULES = [
   ACT_RULE,
+  RESPONSE_RULE,
   MEMORY_RULE,
   `${SKILLS_RULE} List the library with list_local_skills, read one with read_local_skill, and save reusable workflows with create_skill (revise_skill to update).`,
   CLOCK_RULE,
@@ -48,6 +50,7 @@ export const AUTONOMY_RULES = [
 /** The core rules when the power pack is off: act, remember, use skills, keep the clock, work as a team, grow the roster, ask. */
 export const CORE_AUTONOMY_RULES = [
   ACT_RULE,
+  RESPONSE_RULE,
   MEMORY_RULE,
   SKILLS_RULE,
   CLOCK_RULE,
@@ -70,6 +73,7 @@ export function autonomySection({ readBots, advanced = () => true }) {
     if (!bot) {
       return [
         'Work autonomously: do the work instead of narrating it, and keep going until the deliverable exists.',
+        RESPONSE_RULE,
         'When the work matches a skill in the catalog, follow that skill\u2019s instructions automatically.',
         'Ask the person only when blocked on something only they know.',
       ].join('\n');

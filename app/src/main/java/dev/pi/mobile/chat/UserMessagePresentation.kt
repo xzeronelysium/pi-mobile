@@ -1,5 +1,46 @@
 package dev.pi.mobile.chat
 
+import org.json.JSONObject
+import org.json.JSONException
+
+data class AutomatedInput(val kind: String, val label: String, val body: String)
+
+/** Display provenance stored with automated inputs; never infer a job from prompt text. */
+object AutomatedInputPresenter {
+  private const val PREFIX = "[[pi-origin:"
+  private val kinds = setOf("job", "message", "delegate", "broadcast")
+  private val messagePattern = Regex("^([^\\n:]+) asks you: ([\\s\\S]*)\\n\\nAnswer \\1 directly; your reply is returned as-is\\.$")
+  private val handoffPattern = Regex("^([^\\n:]+) handed you this work: ([\\s\\S]*)\\n\\nDo the work, then answer with what you made, found or decided\\. Your answer is returned to \\1 verbatim\\.$")
+
+  fun parse(raw: String): AutomatedInput? {
+    if (raw.startsWith(PREFIX)) {
+      val header = raw.substringBefore('\n')
+      if (!header.endsWith("]]")) return null
+      return try {
+        val json = JSONObject(header.substring(PREFIX.length, header.length - 2))
+        val kind = json.optString("kind")
+        val label = json.optString("label").trim()
+        if (kind !in kinds || label.isBlank()) null
+        else {
+          val prompt = raw.substringAfter('\n', "")
+          val body = if (json.has("body")) json.optString("body")
+            else if (kind == "job") prompt else legacy(prompt)?.body ?: prompt
+          AutomatedInput(kind, label, body)
+        }
+      } catch (_: JSONException) { null }
+    }
+    return legacy(raw)
+  }
+
+  private fun legacy(raw: String): AutomatedInput? {
+    // Older handoffs carry a distinctive, complete wrapper written by the team runtime.
+    val message = messagePattern.matchEntire(raw)
+    if (message != null) return AutomatedInput("message", message.groupValues[1], message.groupValues[2])
+    val handoff = handoffPattern.matchEntire(raw)
+    return handoff?.let { AutomatedInput("delegate", it.groupValues[1], it.groupValues[2]) }
+  }
+}
+
 /**
  * Presentation-layer projection of a raw user prompt.
  *

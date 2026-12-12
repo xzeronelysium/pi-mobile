@@ -55,7 +55,7 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun PiScreenFrame(content: @Composable () -> Unit) {
   Box(
-    Modifier.fillMaxSize().background(PiBackground),
+    Modifier.fillMaxSize().background(PiBackdrop),
     contentAlignment = Alignment.TopCenter,
   ) {
     Box(Modifier.fillMaxWidth().widthIn(max = PiSpace.ContentMax).fillMaxHeight()) {
@@ -70,7 +70,23 @@ fun PiScreenFrame(content: @Composable () -> Unit) {
  */
 @Composable
 fun PiCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-  Column(modifier.fillMaxWidth().clip(PiCardShape).background(PiSurface), content = content)
+  Column(
+    modifier.fillMaxWidth().clip(PiCardShape).background(PiGlassSurface)
+      .border(PiSpace.Hairline, PiGlassEdge, PiCardShape),
+    content = content,
+  )
+}
+
+/** A teammate is represented consistently by its own initials, never an invented photograph. */
+@Composable
+fun PiAvatar(initials: String, identity: String, size: Dp, modifier: Modifier = Modifier) {
+  Box(
+    modifier.size(size).clip(CircleShape).background(piAvatarBrush(identity))
+      .border(PiSpace.Hairline, PiGlassBorder, CircleShape),
+    contentAlignment = Alignment.Center,
+  ) {
+    Text(initials, style = if (size <= PiGeometry.AvatarSm) PiType.MicroStrong else PiType.Header, color = PiForeground)
+  }
 }
 
 /** A separator between two rows, inset to the row's text, never a full-bleed slab. */
@@ -114,10 +130,10 @@ fun PiSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Mod
     onCheckedChange = onCheckedChange,
     modifier = modifier,
     colors = SwitchDefaults.colors(
-      checkedThumbColor = PiOnAccent,
+      checkedThumbColor = PiForeground,
       checkedTrackColor = PiSuccess,
       checkedBorderColor = Color.Transparent,
-      uncheckedThumbColor = PiOnAccent,
+      uncheckedThumbColor = PiForeground,
       uncheckedTrackColor = PiPressed,
       uncheckedBorderColor = Color.Transparent,
     ),

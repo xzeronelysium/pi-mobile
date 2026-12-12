@@ -1,6 +1,7 @@
 package dev.pi.mobile.chat
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -72,6 +73,12 @@ class ModelCatalogReducerTest {
     val plain = option("openai", "gpt-5-mini")
     assertEquals(listOf("Off", "Minimal", "Low", "Medium", "High", "Xhigh", "Max"), ModelCatalogReducer.effortsFor(plain))
     assertEquals(ModelCatalogReducer.effortsFor(plain), ModelCatalogReducer.effortsFor(null))
+  }
+
+  @Test fun unknownReasoningDoesNotInventEffortChoices() {
+    val unknown = option("p", "new").copy(reasoningKnown = false)
+    assertTrue(ModelCatalogReducer.effortsFor(unknown).isEmpty())
+    assertFalse(ModelCatalogReducer.infoLine(unknown).contains("no reasoning"))
   }
 
   @Test fun anUnsupportedEffortClampsToTheNearestRealLevel() {

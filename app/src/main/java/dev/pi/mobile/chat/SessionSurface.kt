@@ -27,9 +27,9 @@ import dev.pi.mobile.ComposerAction
 import dev.pi.mobile.R
 import dev.pi.mobile.theme.PiAccent
 import dev.pi.mobile.theme.PiAlertAction
-import dev.pi.mobile.theme.PiBackground
 import dev.pi.mobile.theme.PiGlassBorder
 import dev.pi.mobile.theme.PiGlassFill
+import dev.pi.mobile.theme.PiGlass
 import dev.pi.mobile.theme.PiComposerShape
 import dev.pi.mobile.theme.PiDialog
 import dev.pi.mobile.theme.PiForeground
@@ -83,7 +83,7 @@ internal fun ComposerDock(
   Column(
     modifier
       .fillMaxWidth()
-      .background(PiBackground)
+      .background(PiGlass)
       .onSizeChanged { onSizeChanged(it.height) }
       .imePadding()
       .navigationBarsPadding()

@@ -131,11 +131,6 @@ internal fun MainActivity.openBot(row: BotRow): Boolean {
   // The conversation the runtime is already reading needs no switch: stepping back into a chat
   // that is working is a navigation, not a second turn.
   if (row.threadId != null && row.threadId == activeConversationId?.toString()) return true
-  if (busy) {
-    // One turn at a time is the runtime's rule. Saying so beats a row that does nothing.
-    noticeDialog = getString(R.string.notice_turn_in_flight)
-    return false
-  }
   if (!requireRuntime()) return false
   resetForSessionChange()
   runtime?.openBot(row.id)
@@ -158,7 +153,9 @@ internal fun MainActivity.openBot(row: BotRow): Boolean {
 internal fun MainActivity.answerApproval(approved: Boolean, always: Boolean) {
   val card = approval.card ?: return
   if (!ApprovalReducer.canAnswer(approval, card.requestId, busy = false)) return
+  pendingInteractions.remove(card.requestId)
   approval = ApprovalReducer.settled(approval, card.requestId)
+  showNextInteraction()
   runtime?.answerApproval(card.requestId, approved, always)
 }
 
@@ -170,6 +167,8 @@ internal fun MainActivity.answerApproval(approved: Boolean, always: Boolean) {
  */
 internal fun MainActivity.answerHuman(text: String?) {
   val card = humanAsk.card ?: return
+  pendingInteractions.remove(card.requestId)
   humanAsk = HumanAskReducer.settled(humanAsk, card.requestId)
+  showNextInteraction()
   runtime?.answerHuman(card.requestId, text)
 }

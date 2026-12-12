@@ -30,6 +30,15 @@
     <string name="open">open</string>
     <string name="working_queue">Working · your message will queue</string>
     <string name="starting_runtime">Starting the runtime…</string>
+    <string name="loading_team">Getting your team ready.</string>
+    <string name="notice_preparing_send">Preparing your message. Try again in a moment.</string>
+    <string name="show_more">Show more</string>
+    <string name="show_less">Show less</string>
+    <string name="activity_needs_attention">Activity · error</string>
+    <string name="timeline_job">Scheduled · %1$s</string>
+    <string name="timeline_message">Message from %1$s</string>
+    <string name="timeline_handoff">Handoff from %1$s</string>
+    <string name="timeline_broadcast">Broadcast from %1$s</string>
     <string name="state_streaming">STREAMING</string>
     <string name="no_model">No model</string>
     <string name="notice">Notice</string>
@@ -39,8 +48,6 @@
     <string name="chat_empty_detail">Type below to start this chat.</string>
     <string name="say_hello">Say hello</string>
     <string name="hello_name">Hello, %1$s.</string>
-    <string name="work_error">" · error"</string>
-    <string name="work_running">" · running"</string>
     <string name="thinking">Thinking</string>
     <string name="arguments">Arguments</string>
     <string name="none_value">(none)</string>
@@ -115,6 +122,7 @@
     <string name="no_model_match">No model matches that search.</string>
     <string name="edit">Edit</string>
     <string name="no_level_map">This model publishes no level map; the provider clamps the request.</string>
+    <string name="reasoning_unknown">Reasoning options aren’t available for this model yet.</string>
     <string name="connect">Connect</string>
     <string name="providers">Providers</string>
     <string name="search_providers">Search providers</string>

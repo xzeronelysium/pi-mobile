@@ -2,6 +2,46 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 
+test('a second conversation can run while the first is waiting on its provider', async () => {
+  const { createPiNative } = await import('../src/host.mjs');
+  const native = fakeNative();
+  const calls = [];
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const host = createPiNative(native.bridge, { autoRefresh: false, fetch: async () => {
+    calls.push(true);
+    await gate;
+    throw new Error('test provider stopped');
+  } });
+  let first, second;
+  try {
+    const firstId = (await host.init()).conversationId;
+    first = host.send({ apiKey: 'test-key', modelId: 'gpt-4.1', prompt: 'first', requestId: 'one' });
+    for (let i = 0; i < 100 && calls.length < 1; i++) await new Promise(resolve => setTimeout(resolve, 10));
+    assert.equal(calls.length, 1, 'first request starts');
+    await assert.rejects(host.send({ apiKey: 'test-key', modelId: 'gpt-4.1', prompt: 'duplicate', requestId: 'same' }), /already active/);
+    const secondId = (await host.newSession()).conversationId;
+    second = host.send({ apiKey: 'test-key', modelId: 'gpt-4.1', prompt: 'second', requestId: 'two' });
+    for (let i = 0; i < 100 && calls.length < 2; i++) await new Promise(resolve => setTimeout(resolve, 10));
+    assert.equal(calls.length, 2, 'second request starts independently');
+    await host.openSession({ conversationId: firstId });
+    await host.history();
+    assert.equal(native.events.filter(e => e.event === 'history').at(-1).conversationId, firstId);
+    await host.openSession({ conversationId: secondId });
+    await host.history();
+    assert.equal(native.events.filter(e => e.event === 'history').at(-1).conversationId, secondId);
+    release();
+    await Promise.all([first, second]);
+    assert.equal(native.events.find(e => e.event === 'settled' && e.requestId === 'one').conversationId, firstId);
+    assert.equal(native.events.find(e => e.event === 'settled' && e.requestId === 'two').conversationId, secondId);
+  } finally {
+    release();
+    await Promise.allSettled([first, second].filter(Boolean));
+    await host.close();
+    native.db.close();
+  }
+});
+
 function fakeNative(db = new DatabaseSync(':memory:')) {
   const events = [], requests = [];
   // Stand-in for the Android Keystore vault (KeystoreCredentialStore.kt): sealed payloads keyed by
@@ -184,9 +224,8 @@ test('provider catalog is the built-in pi-ai set and a key is scoped to that pro
     assert.equal(chat.maxTokens > 0, true);
     assert.equal(Array.isArray(chat.input), true);
     assert.equal(typeof chat.cost.input, 'number');
-    // GPT-4.1 declares no level map, so no level list is invented for it; a model that does
-    // declare one carries it.
-    assert.equal('thinkingLevels' in chat, false);
+    // The picker mirrors the runtime: this non-reasoning model supports only off.
+    assert.deepEqual(chat.thinkingLevels, ['off']);
     assert.equal(listed.models.some(model => Array.isArray(model.thinkingLevels)), true);
     const images = await host.generateImages({ provider: 'openai', modelId: 'not-an-image-model', prompt: 'x' });
     assert.match(images.error, /image model/);

@@ -88,6 +88,7 @@ export function idsFromGoogleDocument(body) {
   const ids = new Set();
   for (const entry of list) {
     if (!entry || typeof entry !== 'object') continue;
+    if (Array.isArray(entry.supportedGenerationMethods) && !entry.supportedGenerationMethods.includes('generateContent')) continue;
     const raw = typeof entry.name === 'string' ? entry.name.split('/').pop() : entry.id;
     const id = cleanModelId(raw);
     if (id) ids.add(id);
@@ -207,7 +208,29 @@ export async function fetchLiveIds({ providerId, baseUrl, credential, transport,
         continue;
       }
       if (!result || result.status === 404 || result.status === 405) continue;
-      return { ids: lister.parse(result.json), listed: result.ok };
+      if (!result.ok) return { ids: [], listed: false };
+      if (!Array.isArray(result.json?.data) && !Array.isArray(result.json?.models)) return { ids: [], listed: false };
+      const ids = new Set(lister.parse(result.json));
+      let page = result.json;
+      const seen = new Set();
+      for (let count = 0; count < 20 && ids.size < MAX_DYNAMIC_PER_PROVIDER; count++) {
+        const token = strategy === 'google' ? page?.nextPageToken
+          : strategy === 'anthropic' && page?.has_more ? page?.last_id : undefined;
+        if (typeof token !== 'string' || !token) return { ids: [...ids], listed: true };
+        if (seen.has(token)) return { ids: [...ids], listed: false };
+        seen.add(token);
+        const next = new URL(url);
+        next.searchParams.set(strategy === 'google' ? 'pageToken' : 'after_id', token);
+        try {
+          const response = await getJson(transport, next.toString(), { headers, signal });
+          if (!response?.ok || (!Array.isArray(response.json?.data) && !Array.isArray(response.json?.models))) return { ids: [...ids], listed: false };
+          page = response.json;
+          for (const id of lister.parse(page)) ids.add(id);
+        } catch {
+          return { ids: [...ids], listed: false };
+        }
+      }
+      return { ids: [...ids].slice(0, MAX_DYNAMIC_PER_PROVIDER), listed: true };
     }
   } catch {
     // Fall through to "not listed".
@@ -274,7 +297,8 @@ export function buildExtras({ providerId, baseline, ids, baseUrl } = {}) {
   for (const id of Array.isArray(ids) ? ids : []) {
     if (typeof id !== 'string' || known.has(id)) continue;
     known.add(id);
-    extras.push(completeExtra({ provider: providerId, id, name: id, api: template.api }, template, baseUrl));
+    extras.push(completeExtra({ provider: providerId, id, name: id, api: template.api,
+      reasoning: false, thinkingLevelMap: undefined, piDiscovered: true }, template, baseUrl));
   }
   return extras;
 }
@@ -305,7 +329,9 @@ function patchProvider(provider, baseline, { transport, getOverlay }) {
     if (context.stored && Array.isArray(context.stored.models)) {
       const restored = context.stored.models
         .filter(model => model && model.provider === provider.id && typeof model.id === 'string' && !baselineIds.has(model.id))
-        .map(model => completeExtra(model, template, baseUrl));
+        // Old cached extras also inherited their template's reasoning map; that map described a
+        // different model and cannot serve as evidence about this one.
+        .map(model => completeExtra({ ...model, reasoning: false, thinkingLevelMap: undefined, piDiscovered: true }, template, baseUrl));
       if (!(await context.publish({ update: () => { extra = restored.slice(0, MAX_DYNAMIC_PER_PROVIDER); } }))) return;
     }
     if (!context.allowNetwork || context.signal?.aborted) return;

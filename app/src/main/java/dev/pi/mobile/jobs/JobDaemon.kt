@@ -216,7 +216,9 @@ class JobDaemon(
       JSONObject()
         .put("provider", provider)
         .put("prompt", wait.pending.job.prompt)
+        .put("origin", JSONObject().put("kind", "job").put("label", wait.pending.job.name).put("body", wait.pending.job.prompt))
         .put("requestId", requestId)
+        .put("conversationId", RuntimeOwner.activeConversationId)
         .put("modelId", modelId)
         .put("thinkingLevel", settings.effort.ifBlank { DEFAULT_EFFORT }),
     )
@@ -285,13 +287,17 @@ class JobDaemon(
       }
       is DurableEvent.Settled -> {
         val run = running ?: return
-        if (run.requestId == event.requestId) finish(JobStatus.DONE, "")
+        if (run.requestId == event.requestId) {
+          if (event.status == "unanswered") finish(JobStatus.FAILED, "The bot did not return an answer.")
+          else finish(JobStatus.DONE, "")
+        }
       }
       is DurableEvent.Failure -> {
         val run = running ?: return
         // A rejected send surfaces as a bridge `error` with no operation. Errors from other layers
         // (catalog, MCP) during a live turn are not this run's outcome.
-        if (!run.submitted && (event.operation == null || event.operation == "send")) {
+        if (!run.submitted && (event.operation == null || event.operation == "send") &&
+          (event.requestId == null || event.requestId == run.requestId)) {
           finish(JobStatus.FAILED, event.message.ifBlank { "The send failed." })
         }
       }

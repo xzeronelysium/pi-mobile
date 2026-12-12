@@ -30,6 +30,8 @@ object PiSpace {
   val Header = 44.dp
   /** The bottom tab bar. */
   val Nav = 49.dp
+  /** A compact floating navigation control on wide and narrow screens. */
+  val NavMax = 280.dp
   /** The large-title block on the team screen. */
   val Masthead = 96.dp
   /** The short accent rail that marks the current row, as a width. Its length is [PiGeometry.Rail]. */

@@ -24,7 +24,7 @@ sealed class DurableEvent {
   data class Ready(val conversationId: Long?, val providers: List<CatalogProvider> = emptyList()) : DurableEvent()
 
   /** Answer to an explicit `history` request. */
-  data class History(val rows: List<ChatEntry>, val complete: Boolean = true) : DurableEvent()
+  data class History(val rows: List<ChatEntry>, val complete: Boolean = true, val conversationId: Long? = null) : DurableEvent()
 
   /**
    * The conversation changed (a durable commit landed) and [rows] are the transcript rows that
@@ -38,16 +38,17 @@ sealed class DurableEvent {
     val removed: List<String> = emptyList(),
     val full: Boolean = false,
     val snapshot: Boolean = false,
+    val conversationId: Long? = null,
   ) : DurableEvent()
 
   /** A submitted input was durably admitted. */
-  data class Submitted(val requestId: String, val submissionId: Long?) : DurableEvent()
+  data class Submitted(val requestId: String, val submissionId: Long?, val conversationId: Long? = null) : DurableEvent()
 
   /** A submitted run settled. [status] is "done" or "unanswered". Rows are stale. */
-  data class Settled(val requestId: String, val status: String) : DurableEvent()
+  data class Settled(val requestId: String, val status: String, val conversationId: Long? = null) : DurableEvent()
 
   /** A failure. [operation] is set when the host knows which call failed. */
-  data class Failure(val message: String, val operation: String?) : DurableEvent()
+  data class Failure(val message: String, val operation: String?, val requestId: String? = null, val conversationId: Long? = null) : DurableEvent()
 
   /** One built-in provider and everything the UI needs to describe it honestly. */
   data class CatalogProvider(
@@ -206,7 +207,7 @@ sealed class DurableEvent {
         // A read that carries a continuation (`next`) did not reach the conversation's first entry:
         // it is a page of a longer conversation and must be merged, never used to delete rows it
         // does not carry.
-        History(rowsOf(value), complete = !value.has("next"))
+        History(rowsOf(value), complete = !value.has("next"), conversationId = json.optLong("conversationId").takeIf { json.has("conversationId") })
       } ?: History(emptyList())
       "message" -> json.optJSONObject("value")?.let { value ->
         // A frame with no `value` carries nothing to apply, so it is not an event at all: the raw
@@ -216,19 +217,24 @@ sealed class DurableEvent {
           removed = stringsOf(value.optJSONArray("removed")),
           full = value.optBoolean("full"),
           snapshot = value.optBoolean("snapshot"),
+          conversationId = json.optLong("conversationId").takeIf { json.has("conversationId") },
         )
       }
       "submitted" -> Submitted(
         requestId = json.optString("requestId"),
         submissionId = json.optLong("submissionId").takeIf { json.has("submissionId") },
+        conversationId = json.optLong("conversationId").takeIf { json.has("conversationId") },
       )
       "settled" -> Settled(
         requestId = json.optString("requestId"),
         status = json.optJSONObject("value")?.optString("status").orEmpty(),
+        conversationId = json.optLong("conversationId").takeIf { json.has("conversationId") },
       )
       "error" -> Failure(
         message = json.optString("message"),
         operation = json.optString("operation").takeIf { it.isNotBlank() },
+        requestId = json.optString("requestId").takeIf { it.isNotBlank() },
+        conversationId = json.optLong("conversationId").takeIf { json.has("conversationId") },
       )
       "models" -> Models(
         provider = json.optJSONObject("value")?.optString("provider")?.takeIf { it.isNotBlank() && it != "null" },
@@ -381,6 +387,7 @@ sealed class DurableEvent {
               contextWindow = row.optLong("contextWindow").takeIf { row.has("contextWindow") },
               maxTokens = row.optLong("maxTokens").takeIf { row.has("maxTokens") },
               reasoning = row.optBoolean("reasoning"),
+              reasoningKnown = row.optBoolean("reasoningKnown", true),
               input = stringsOf(row.optJSONArray("input")).ifEmpty { listOf("text") },
               output = stringsOf(row.optJSONArray("output")),
               costIn = cost?.takeIf { it.has("input") }?.optDouble("input"),

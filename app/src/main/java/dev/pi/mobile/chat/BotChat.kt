@@ -122,8 +122,8 @@ internal fun BotChatScreen(
   // The measured heights of the two glass bars: the transcript scrolls beneath both.
   var bottomOverlayHeightPx by remember { mutableIntStateOf(0) }
   var topOverlayHeightPx by remember { mutableIntStateOf(0) }
-  // The first token of a reply has not landed yet: the bot is "typing".
-  val typing = busy && transcript.lastOrNull() is ChatEntry.User
+  // Keep a quiet indication while the bot works between visible messages.
+  val typing = busy
   val name = bot?.name ?: stringResource(R.string.new_bot)
   val status = bot?.let { BotListReducer.statusLine(it) }.orEmpty()
   val job = bot?.let { BotListReducer.subtitle(it) }.orEmpty()
@@ -169,11 +169,13 @@ internal fun BotChatScreen(
           bottomOverlayHeightPx = bottomOverlayHeightPx,
           topOverlayHeightPx = topOverlayHeightPx,
           typing = typing,
+          busy = busy,
         )
       }
       if (!panel) {
         ChatHeader(
           title = name,
+          avatarInitials = bot?.initials,
           subtitle = subtitle.takeIf { it.isNotBlank() },
           subtitleColor = subtitleColor,
           backLabel = stringResource(R.string.tab_team),

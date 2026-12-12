@@ -23,6 +23,7 @@ import { skillInvocation, skillPrompt, autoSkillPrompt } from '../skills.mjs';
 import { projectTranscript } from '../ui.mjs';
 import { resolve as resolvePath } from '../path.mjs';
 import { AUTH_TYPE_API_KEY, newestFirst } from './util.mjs';
+import { withInputOrigin } from '../input-origin.mjs';
 
 export function createSessionSurface({
   bridge,
@@ -43,16 +44,17 @@ export function createSessionSurface({
   const api = {
     async history({ limit = 100, cursor, order = 'ascending' } = {}) {
       requireOpen();
+      const conversation = state.conversation;
       // The reader is looking at the conversation's TAIL, so the read that backs their transcript is
       // the tail too: the newest entries, handed back oldest-first. A head page would arrive as rows
       // the reader is not looking at and, applied as a whole-conversation read, delete the newest
       // rows from the screen — the reported "the previous message and its answer vanish when the next
       // message is sent". A page that does not reach the conversation's first entry carries `next`,
       // which is what tells the UI it is a page and must be merged rather than replace anything.
-      const read = await state.conversation.entries({ order: 'descending' }, limit, cursor, context);
+      const read = await conversation.entries({ order: 'descending' }, limit, cursor, context);
       const page = order === 'descending' ? read : newestFirst(read);
       const value = { ...page, rows: projectTranscript(page.items) };
-      bridge.emit({ type: 'history', value });
+      bridge.emit({ type: 'history', conversationId: conversation.id, value });
       return value;
     },
 
@@ -66,40 +68,50 @@ export function createSessionSurface({
 
     async send(config) {
       requireOpen();
-      const provider = providerOf(config?.provider ?? 'openai');
-      const stored = await credentials.read(provider.id);
-      const typed = typeof config?.apiKey === 'string' && config.apiKey.trim() ? config.apiKey.trim() : '';
-      const key = typed || (stored?.type === AUTH_TYPE_API_KEY ? stored.key : undefined);
-      // An OAuth credential needs no key here: `Models.getAuth` resolves and refreshes it from the
-      // store under the provider lock when the turn is dispatched.
-      if (!key && !stored) {
-        const methods = [provider.auth?.apiKey ? 'an API key' : null, provider.auth?.oauth ? 'subscription sign-in' : null].filter(Boolean).join(' or ');
-        throw new Error(`${provider.name} needs ${methods || 'a credential'}`);
-      }
-      if (typeof config.prompt !== 'string' || !config.prompt.trim()) throw new Error('Prompt required');
-      if (typeof config.requestId !== 'string' || !config.requestId) throw new Error('requestId required');
-      // A slash command is resolved before anything is dispatched. A skill's instructions are
-      // expanded into the invoking turn's own prompt (`skills.mjs`), and a slash command naming
-      // nothing is refused here rather than sent to the model. Prose that merely begins with a
-      // slash path is left alone: only a lone `/token` is a command that could not be expanded.
-      // Automatic skill selection runs when no explicit invocation matched: plain language that
-      // clearly wants a skill is expanded with that skill's instructions, so skills stay active
-      // without the user typing `/name`.
-      const invocation = skillInvocation(config.prompt, skills());
-      if (invocation === null && /^\/[A-Za-z0-9:_-]+$/.test(config.prompt.trim())) throw new Error(`${config.prompt.trim()} is not a known command`);
-      const modelId = typeof config.modelId === 'string' && config.modelId.trim() ? config.modelId.trim() : defaultModelId(provider.id);
-      if (!modelId) throw new Error('Model required');
-      if (!models.getModel(provider.id, modelId)) throw new Error(`Unknown ${provider.name} model: ${modelId}`);
-      if (state.active) throw new Error('Send already active');
-      state.active = true;
+      const conversationId = Number.isInteger(config?.conversationId) ? config.conversationId : state.conversation.id;
+      if (state.active.has(conversationId)) throw new Error('Send already active for this conversation');
+      state.active.add(conversationId);
       try {
+        const conversation = conversationId === state.conversation.id
+          ? state.conversation : await state.harness.conversation(conversationId, context);
+        if (!conversation) throw new Error(`Unknown conversation: ${conversationId}`);
+        const provider = providerOf(config?.provider ?? 'openai');
+        const stored = await credentials.read(provider.id);
+        const typed = typeof config?.apiKey === 'string' && config.apiKey.trim() ? config.apiKey.trim() : '';
+        const key = typed || (stored?.type === AUTH_TYPE_API_KEY ? stored.key : undefined);
+        // An OAuth credential needs no key here: `Models.getAuth` resolves and refreshes it from the
+        // store under the provider lock when the turn is dispatched.
+        if (!key && !stored) {
+          const methods = [provider.auth?.apiKey ? 'an API key' : null, provider.auth?.oauth ? 'subscription sign-in' : null].filter(Boolean).join(' or ');
+          throw new Error(`${provider.name} needs ${methods || 'a credential'}`);
+        }
+        if (typeof config.prompt !== 'string' || !config.prompt.trim()) throw new Error('Prompt required');
+        if (typeof config.requestId !== 'string' || !config.requestId) throw new Error('requestId required');
+        // A slash command is resolved before anything is dispatched. A skill's instructions are
+        // expanded into the invoking turn's own prompt (`skills.mjs`), and a slash command naming
+        // nothing is refused here rather than sent to the model. Prose that merely begins with a
+        // slash path is left alone: only a lone `/token` is a command that could not be expanded.
+        // Automatic skill selection runs when no explicit invocation matched: plain language that
+        // clearly wants a skill is expanded with that skill's instructions, so skills stay active
+        // without the user typing `/name`.
+        const invocation = skillInvocation(config.prompt, skills());
+        if (invocation === null && /^\/[A-Za-z0-9:_-]+$/.test(config.prompt.trim())) throw new Error(`${config.prompt.trim()} is not a known command`);
+        const modelId = typeof config.modelId === 'string' && config.modelId.trim() ? config.modelId.trim() : defaultModelId(provider.id);
+        if (!modelId) throw new Error('Model required');
+        if (!models.getModel(provider.id, modelId)) throw new Error(`Unknown ${provider.name} model: ${modelId}`);
         // Persisting the key is what makes it survive a runtime restart; a key that came from the
         // store is already there.
         if (typed) await rememberKey(credentials, provider.id, typed);
+        // A peer or recovered turn may not have originated from this host's send method. Check
+        // live tasks before changing the agent configuration for this conversation.
+        const inspection = await state.harness.inspect(context);
+        if ((inspection.tasks ?? []).some(({ record }) => record?.conversationId === conversationId && !record.background)) {
+          throw new Error('This teammate is already working.');
+        }
         // The agent is re-pointed only when the turn actually changes it: every `configure` writes a
         // durable document checkpoint, so a send that repeats the stored model and effort would
         // cost a write per message for nothing.
-        const agent = await state.conversation.agent(context);
+        const agent = await conversation.agent(context);
         const change = {};
         if (agent.model?.provider !== provider.id || agent.model?.modelId !== modelId) {
           change.model = { provider: provider.id, modelId };
@@ -108,7 +120,7 @@ export function createSessionSurface({
           change.thinkingLevel = config.thinkingLevel;
         }
         if (change.model !== undefined || change.thinkingLevel !== undefined) {
-          await state.conversation.configure(change, context);
+          await conversation.configure(change, context);
         }
         // The skill's instructions travel with the turn's own prompt (`skills.mjs` explains why they
         // must not rewrite the system prompt), so the transcript grows at its tail and the provider
@@ -116,13 +128,13 @@ export function createSessionSurface({
         // auto-expand when they clearly match one skill (`autoSkillPrompt` is conservative — below
         // its threshold the prompt rides unchanged and the model still sees the catalog section).
         const prompt = invocation === null ? autoSkillPrompt(config.prompt, skills()) : skillPrompt(invocation.skill, invocation.arguments);
-        const submission = await state.conversation.submit({ type: 'input', content: prompt, requestId: config.requestId, whenBusy: 'reject' }, context);
-        bridge.emit({ type: 'submitted', requestId: config.requestId, submissionId: submission.id });
+        const submission = await conversation.submit({ type: 'input', content: withInputOrigin(prompt, config.origin), requestId: config.requestId, whenBusy: 'reject' }, context);
+        bridge.emit({ type: 'submitted', conversationId: conversation.id, requestId: config.requestId, submissionId: submission.id });
         const result = await submission.wait(context);
-        bridge.emit({ type: 'settled', requestId: config.requestId, value: result });
+        bridge.emit({ type: 'settled', conversationId: conversation.id, requestId: config.requestId, value: result });
         return result;
       } finally {
-        state.active = false;
+        state.active.delete(conversationId);
       }
     },
 
@@ -151,7 +163,7 @@ export function createSessionSurface({
       if (!opened) throw new Error(`Unknown conversation: ${id}`);
       await activate(opened.conversation);
       const page = { items: opened.items, ...(opened.cursor ? { next: opened.cursor } : {}) };
-      bridge.emit({ type: 'history', value: historyFrame(page) });
+      bridge.emit({ type: 'history', conversationId: id, value: historyFrame(page) });
       return { conversationId: id, parent: opened.parent, owner: opened.owner, rows: opened.rows.length, next: opened.cursor ?? null };
     },
 
@@ -258,8 +270,19 @@ export function createSessionSurface({
     /** Admit input that starts the next run once the current answer lands. */
     async followUp(config = {}) {
       requireOpen();
-      const value = await enqueue(state.conversation, { text: config?.text ?? config?.prompt, mode: 'followUp', requestId: config?.requestId }, context);
+      const id = Number.isInteger(config?.conversationId) ? config.conversationId : state.conversation.id;
+      const conversation = id === state.conversation.id ? state.conversation : await state.harness.conversation(id, context);
+      if (!conversation) throw new Error(`Unknown conversation: ${id}`);
+      const value = await enqueue(conversation, { text: config?.text ?? config?.prompt, mode: 'followUp', requestId: config?.requestId }, context);
       bridge.emit({ type: 'queued', value });
+      if (config.trackTurn === true && typeof config.requestId === 'string' && config.requestId) {
+        const submission = await state.harness.submission(value.id, context);
+        if (!submission) throw new Error('Queued message is unavailable');
+        bridge.emit({ type: 'submitted', conversationId: id, requestId: config.requestId, submissionId: value.id });
+        void submission.wait(context)
+          .then(result => bridge.emit({ type: 'settled', conversationId: id, requestId: config.requestId, value: result }))
+          .catch(error => bridge.emit({ type: 'error', operation: 'send', conversationId: id, requestId: config.requestId, message: message(error) }));
+      }
       return value;
     },
 

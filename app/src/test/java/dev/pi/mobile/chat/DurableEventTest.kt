@@ -6,6 +6,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DurableEventTest {
+  @Test fun lifecycleAndTranscriptFramesRetainTheirConversation() {
+    val message = DurableEvent.parse(JSONObject().put("event", "message").put("conversationId", 21)
+      .put("value", JSONObject().put("rows", JSONArray()))) as DurableEvent.Message
+    val settled = DurableEvent.parse(JSONObject().put("event", "settled").put("conversationId", 22)
+      .put("requestId", "r2").put("value", JSONObject().put("status", "done"))) as DurableEvent.Settled
+    val failure = DurableEvent.parse(JSONObject().put("event", "error").put("conversationId", 23)
+      .put("requestId", "r3").put("operation", "send").put("message", "failed")) as DurableEvent.Failure
+    assertEquals(21L, message.conversationId)
+    assertEquals(22L, settled.conversationId)
+    assertEquals(23L, failure.conversationId)
+    assertEquals("r3", failure.requestId)
+  }
   private fun rows() = JSONArray()
     .put(JSONObject().put("role", "user").put("key", "1:user").put("text", "hi"))
     .put(

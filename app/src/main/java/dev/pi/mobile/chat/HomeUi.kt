@@ -26,16 +26,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import dev.pi.mobile.AppVersion
 import dev.pi.mobile.PiIcons
 import dev.pi.mobile.R
 import dev.pi.mobile.theme.PiAccent
+import dev.pi.mobile.theme.PiAvatar
 import dev.pi.mobile.theme.PiCard
 import dev.pi.mobile.theme.PiEmptyState
 import dev.pi.mobile.theme.PiForeground
@@ -43,12 +46,12 @@ import dev.pi.mobile.theme.PiGeometry
 import dev.pi.mobile.theme.PiInsetDivider
 import dev.pi.mobile.theme.PiLiveRule
 import dev.pi.mobile.theme.PiMuted
+import dev.pi.mobile.theme.PiOnAccent
 import dev.pi.mobile.theme.PiScreenFrame
 import dev.pi.mobile.theme.PiSecondary
 import dev.pi.mobile.theme.PiSpace
 import dev.pi.mobile.theme.PiSuccess
 import dev.pi.mobile.theme.PiType
-import dev.pi.mobile.theme.PiCodeSurface
 import dev.pi.mobile.theme.PiWarning
 import dev.pi.mobile.theme.piPressable
 
@@ -56,8 +59,7 @@ import dev.pi.mobile.theme.piPressable
  * The front of the app: the team, as a grouped list under a large title.
  *
  * A row is a teammate — name, job, and whether it is working or waiting — and the tap opens that
- * teammate's chat. Anyone who needs a person comes first. The large title names the place; the tab
- * bar says where you are.
+ * teammate's chat. Anyone who needs a person comes first.
  */
 @Composable
 internal fun BotsHome(
@@ -85,7 +87,10 @@ internal fun BotsHome(
   var moreOpen by remember { mutableStateOf(false) }
   PiScreenFrame {
     Column(Modifier.fillMaxSize()) {
-      HomeMasthead(status = statusColor)
+      HomeMasthead(
+        status = statusColor,
+        summary = if (rows.isNotEmpty()) summary else null,
+      )
       // A quiet screen draws no line at all; the bar appears only while something is live.
       if (!ready || rows.any { it.isWorking }) {
         PiLiveRule(live = true)
@@ -93,11 +98,19 @@ internal fun BotsHome(
         Spacer(Modifier.height(PiGeometry.Rule))
       }
       LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
-        if (rows.isEmpty()) {
+        if (rows.isEmpty() && !ready) {
+          item(key = "starting") {
+            PiEmptyState(
+              headline = stringResource(R.string.starting_runtime),
+              detail = stringResource(R.string.loading_team),
+              modifier = Modifier.padding(start = PiSpace.x8, end = PiSpace.x8, top = PiSpace.x16),
+            )
+          }
+        } else if (rows.isEmpty()) {
           item(key = "no-bots") {
             // The front door is the first step, not an empty roster. A model is the app; without
             // one there is nothing a teammate could do, so that is the only action offered.
-            PiEmptyState(
+            HomeEmptyState(
               headline = stringResource(
                 if (hasModel) R.string.empty_roster_headline else R.string.empty_setup_headline,
               ),
@@ -106,11 +119,6 @@ internal fun BotsHome(
               ),
               actionLabel = stringResource(if (hasModel) R.string.new_bot else R.string.choose_model),
               onAction = if (hasModel) onNewBot else onOpenModels,
-              modifier = Modifier.padding(
-                start = PiSpace.x8,
-                end = PiSpace.x8,
-                top = PiSpace.x16,
-              ),
             )
           }
         } else {
@@ -125,6 +133,7 @@ internal fun BotsHome(
               }
             }
           }
+          item(key = "add") { AddContactRow(onNewBot) }
           item(key = "air") { Spacer(Modifier.padding(top = PiSpace.x6)) }
         }
       }
@@ -164,22 +173,61 @@ internal fun BotsHome(
   }
 }
 
+/** The first action gets a clear place without filling an otherwise quiet screen. */
+@Composable
+private fun HomeEmptyState(headline: String, detail: String, actionLabel: String, onAction: () -> Unit) {
+  Column(
+    Modifier.fillMaxWidth().padding(start = PiSpace.x8, end = PiSpace.x8, top = PiSpace.x16),
+    horizontalAlignment = Alignment.CenterHorizontally,
+  ) {
+    Text(headline, style = PiType.EditorialTitle, color = PiForeground, textAlign = TextAlign.Center)
+    Spacer(Modifier.height(PiSpace.x2))
+    Text(detail, style = PiType.BodySmall, color = PiSecondary, textAlign = TextAlign.Center)
+    Spacer(Modifier.height(PiSpace.x6))
+    Box(
+      Modifier.clip(CircleShape).background(PiAccent).heightIn(min = PiSpace.Touch)
+        .piPressable(onClick = onAction).padding(horizontal = PiSpace.x6, vertical = PiSpace.x2),
+      contentAlignment = Alignment.Center,
+    ) {
+      Text(actionLabel, style = PiType.BodyStrong, color = PiOnAccent)
+    }
+  }
+}
+
 /**
- * The masthead: the mark alone, centred, with the team's state as one dot. The tab bar already
- * says which place this is, so the screen does not repeat it in words.
+ * A centered mark and quiet summary keep the roster as the focus.
  */
 @Composable
-private fun HomeMasthead(status: Color?) {
-  Box(
+private fun HomeMasthead(status: Color?, summary: String?) {
+  Column(
     Modifier
       .fillMaxWidth()
       .padding(
         top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + PiSpace.x6,
-        bottom = PiSpace.x4,
+        bottom = PiSpace.x6,
       ),
-    contentAlignment = Alignment.Center,
+    horizontalAlignment = Alignment.CenterHorizontally,
   ) {
-    PiMark(size = PiGeometry.MarkLarge, status = status)
+    PiMark(size = PiGeometry.Mark, status = status)
+    if (summary != null) {
+      Spacer(Modifier.height(PiSpace.x2))
+      Text(summary, style = PiType.Meta, color = PiSecondary)
+    }
+  }
+}
+
+@Composable
+private fun AddContactRow(onClick: () -> Unit) {
+  Row(
+    Modifier.fillMaxWidth().heightIn(min = PiSpace.Touch).piPressable(onClick = onClick)
+      .padding(horizontal = PiSpace.Screen, vertical = PiSpace.x2),
+    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Icon(painterResource(PiIcons.plus), contentDescription = null, tint = PiAccent,
+      modifier = Modifier.size(PiGeometry.IconMd))
+    Spacer(Modifier.width(PiSpace.x2))
+    Text(stringResource(R.string.new_bot), style = PiType.BodyStrong, color = PiAccent)
   }
 }
 
@@ -197,23 +245,18 @@ private fun ContactRow(row: BotRow, onOpen: () -> Unit) {
       .padding(horizontal = PiSpace.Screen, vertical = PiSpace.x2),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    Box(
-      Modifier.size(PiGeometry.Avatar).background(PiCodeSurface, CircleShape),
-      contentAlignment = Alignment.Center,
-    ) {
-      Text(row.initials, style = PiType.Ui, color = PiForeground)
-    }
+    PiAvatar(initials = row.initials, identity = row.name, size = PiGeometry.Avatar)
     Spacer(Modifier.width(PiSpace.x3))
     Column(Modifier.weight(1f)) {
-      Text(row.name, style = PiType.Ui, color = PiForeground, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      Text(row.name, style = PiType.EditorialName, color = PiForeground, maxLines = 1, overflow = TextOverflow.Ellipsis)
       val job = BotListReducer.subtitle(row)
       if (job.isNotEmpty()) {
         Text(job, style = PiType.UiSmall, color = PiSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
       }
-    }
-    when {
-      row.isWaiting -> StatusTag(stringResource(R.string.status_needs_you), PiWarning, Modifier.padding(start = PiSpace.x2))
-      row.isWorking -> StatusTag(stringResource(R.string.status_working), PiSuccess, Modifier.padding(start = PiSpace.x2))
+      when {
+        row.isWaiting -> StatusTag(stringResource(R.string.status_needs_you), PiWarning)
+        row.isWorking -> StatusTag(stringResource(R.string.status_working), PiSuccess)
+      }
     }
     Icon(
       painter = painterResource(PiIcons.chevron),

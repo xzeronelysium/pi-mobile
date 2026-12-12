@@ -12,6 +12,22 @@ import org.junit.Test
  * transcript can show a compact badge and real file cards without rewriting history.
  */
 class UserMessagePresentationTest {
+  @Test
+  fun automatedOriginsAndLegacyHandoffsAreDistinctFromHumanMessages() {
+    val marked = "[[pi-origin:{\"kind\":\"job\",\"label\":\"Morning\",\"body\":\"Check in\\nToday\"}]]\nmodel prompt"
+    assertEquals(AutomatedInput("job", "Morning", "Check in\nToday"), AutomatedInputPresenter.parse(marked))
+    assertEquals(AutomatedInput("message", "Nova", "How is it?"), AutomatedInputPresenter.parse(
+      "Nova asks you: How is it?\n\nAnswer Nova directly; your reply is returned as-is.",
+    ))
+    assertEquals(AutomatedInput("message", "Nova", "How is it?"), AutomatedInputPresenter.parse(
+      "[[pi-origin:{\"kind\":\"message\",\"label\":\"Nova\"}]]\nNova asks you: How is it?\n\nAnswer Nova directly; your reply is returned as-is.",
+    ))
+    assertEquals(AutomatedInput("job", "Morning", "Check in"), AutomatedInputPresenter.parse(
+      "[[pi-origin:{\"kind\":\"job\",\"label\":\"Morning\"}]]\nCheck in",
+    ))
+    assertNull(AutomatedInputPresenter.parse("Nova asks you: How is it?"))
+    assertNull(AutomatedInputPresenter.parse("[[pi-origin:bad]]\nhello"))
+  }
   private val skillBlock =
     "<skill name=\"pdf-tools\" location=\"/home/pi/skills/pdf-tools/SKILL.md\">\n" +
       "References are relative to /home/pi/skills/pdf-tools.\n\n" +

@@ -7,6 +7,7 @@ import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import { createModels } from '@earendil-works/pi-ai/models';
 import { fauxAssistantMessage, fauxProvider, fauxToolCall } from '@earendil-works/pi-ai/providers/faux';
 import { Harness, MemoryStorage, createRegistry, defineExtension } from '@earendil-works/pi-durable';
+import { projectTranscript } from '../src/ui.mjs';
 import {
   MIN_BRIEF_CHARS,
   botStatuses,
@@ -15,6 +16,8 @@ import {
   findTeammate,
   messagePrompt,
   noteLine,
+  lastAnswer,
+  submitPeerInput,
   notesPath,
   teamSection,
   thinBriefReason,
@@ -24,6 +27,39 @@ const BOTS = [
   { id: 'bot_a', name: 'Nova', role: 'prices', folder: '/bots/bot_a', threadId: 11, approvalMode: 'full' },
   { id: 'bot_b', name: 'Echo', role: 'inbox', folder: '/bots/bot_b', threadId: 12, approvalMode: 'full' },
 ];
+
+test('a failed peer turn never reuses a previous answer', async () => {
+  const peer = { entries: async () => ({ items: [
+    { id: 20, model: [{ role: 'user', content: 'new question' }] },
+    { id: 10, model: [{ role: 'assistant', content: [{ type: 'text', text: 'old answer' }] }] },
+  ] }) };
+  assert.equal(await lastAnswer(peer, BACKGROUND_CONTEXT), '');
+});
+
+test('tool-call narration is not a peer final answer', async () => {
+  const peer = { entries: async () => ({ items: [
+    { id: 21, model: [{ role: 'assistant', content: [{ type: 'text', text: 'working' }, { type: 'toolCall', id: 't' }] }] },
+    { id: 20, model: [{ role: 'user', content: 'new question' }] },
+  ] }) };
+  assert.equal(await lastAnswer(peer, BACKGROUND_CONTEXT), '');
+});
+
+test('a teammate handoff rejects a busy target instead of silently queuing forever', async () => {
+  let draft;
+  const target = { submit: async value => { draft = value; throw new Error('ConversationBusy'); } };
+  await assert.rejects(submitPeerInput(target, { content: 'hello', requestId: 'r' }, {}), /ConversationBusy/);
+  assert.equal(draft.whenBusy, 'reject');
+});
+
+test('a handoff withdraws an orphaned queued input instead of waiting for it', async () => {
+  let withdrawn = false;
+  const target = { submit: async () => ({
+    status: async () => ({ status: 'queued' }),
+    abort: async () => { withdrawn = true; return 'aborted'; },
+  }) };
+  await assert.rejects(submitPeerInput(target, { content: 'hello', requestId: 'r' }, {}), /queued/);
+  assert.equal(withdrawn, true);
+});
 
 test('a note is one dated line in the bot\'s own folder, where a person can edit it', () => {
   assert.equal(notesPath(BOTS[0]), '/bots/bot_a/NOTES.md');
@@ -111,7 +147,7 @@ test('statuses come from the task list: working while a turn runs, waiting while
 // are, proven against Pi Durable instead of asserted.
 // ---------------------------------------------------------------------------------------------
 
-async function withTeamHarness(run, { peerAnswer = 'The mug prices are charted in prices.csv.' } = {}) {
+async function withTeamHarness(run, { peerAnswer = 'The mug prices are charted in prices.csv.', claimPeer } = {}) {
   const context = BACKGROUND_CONTEXT;
   const faux = fauxProvider();
   const models = createModels();
@@ -135,6 +171,7 @@ async function withTeamHarness(run, { peerAnswer = 'The mug prices are charted i
       return true;
     },
     emitStatus: () => {},
+    claimPeer,
   });
   registry.install(defineExtension({ name: 'team', tools }));
 
@@ -178,11 +215,40 @@ test('delegate_bot runs the teammate\'s own turn and returns its answer', async 
     assert.ok(echoKinds.includes('pi.assistant'), `Echo's turn ran: ${echoKinds}`);
     const echoUser = JSON.stringify(echoPage.items).includes('Nova handed you this work');
     assert.ok(echoUser, 'the brief reached Echo as its own user input');
+    const handoff = projectTranscript(echoPage.items).find(row => row.role === 'user');
+    assert.ok(handoff.text.startsWith('[[pi-origin:{"kind":"delegate","label":"Nova"'));
 
     // And Nova's transcript carries the tool result with Echo's answer.
     const novaPage = await nova.entries({ order: 'ascending' }, 20, undefined, context);
     assert.ok(JSON.stringify(novaPage.items).includes('The mug prices are charted in prices.csv.'), 'Echo\'s answer returned to Nova');
     assert.deepEqual(asks, []);
+  });
+});
+
+test('a claimed teammate is not submitted to by a second caller', async () => {
+  await withTeamHarness(async ({ context, faux, nova, echo }) => {
+    faux.setResponses([
+      fauxAssistantMessage([fauxToolCall('message_bot', { bot: 'Echo', question: 'Hello?' })], { stopReason: 'toolUse' }),
+      fauxAssistantMessage('Echo is busy.'),
+    ]);
+    const submission = await nova.submit({ type: 'input', content: 'ask Echo', requestId: 'busy-peer' }, context);
+    await submission.wait(context);
+    const page = await echo.entries({ order: 'ascending' }, 20, undefined, context);
+    assert.equal(page.items.some(entry => entry.kind === 'pi.user'), false);
+  }, { claimPeer: () => false });
+});
+
+test('a missing teammate conversation is not replaced with an unconfigured agent', async () => {
+  await withTeamHarness(async ({ context, faux, nova, botsRef }) => {
+    botsRef.bots[1] = { ...botsRef.bots[1], threadId: 999999 };
+    faux.setResponses([
+      fauxAssistantMessage([fauxToolCall('message_bot', { bot: 'Echo', question: 'Hello?' })], { stopReason: 'toolUse' }),
+      fauxAssistantMessage('Echo is unavailable.'),
+    ]);
+    const submission = await nova.submit({ type: 'input', content: 'ask Echo', requestId: 'missing-peer' }, context);
+    await submission.wait(context);
+    const page = await nova.entries({ order: 'ascending' }, 20, undefined, context);
+    assert.match(JSON.stringify(page.items), /teammate conversation is unavailable/i);
   });
 });
 
@@ -214,6 +280,8 @@ test('message_bot consults a teammate in one reply', async () => {
     // The question is the teammate's own input, so it is the teammate's transcript that holds it.
     const echoPage = await echo.entries({ order: 'ascending' }, 20, undefined, context);
     assert.ok(JSON.stringify(echoPage.items).includes('Nova asks you: How many unread?'), 'Echo read the question');
+    const question = projectTranscript(echoPage.items).find(row => row.role === 'user');
+    assert.ok(question.text.startsWith('[[pi-origin:{"kind":"message","label":"Nova"'));
     const novaPage = await nova.entries({ order: 'ascending' }, 20, undefined, context);
     assert.ok(JSON.stringify(novaPage.items).includes('Twelve unread.'), 'the reply came back to Nova');
   });

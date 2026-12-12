@@ -33,7 +33,7 @@ import { createJsTools } from './js-tools.mjs';
 import { createPyTools } from './py-tools.mjs';
 import { createSandboxInfo } from './sandbox-info.mjs';
 import { createRunScriptTools } from './run-script-tool.mjs';
-import { installProviders, setCatalogOverlay, getCatalogOverlay, updateProviderCatalog } from './providers.mjs';
+import { installProviders, installModelMetadata, setCatalogOverlay, getCatalogOverlay, updateProviderCatalog } from './providers.mjs';
 import { createCatalogStore } from './catalog-store.mjs';
 import { createCatalogSync } from './catalog-sync.mjs';
 import { installLiveDiscovery } from './live-catalog.mjs';
@@ -106,6 +106,7 @@ export function createPiNative(bridge, options = {}) {
   // Every static provider becomes dynamic (live list endpoint or models.dev union); the persisted
   // rows restore offline in `init()` and refresh on the same path `radius` already uses.
   installLiveDiscovery(models, { transport, getOverlay: getCatalogOverlay });
+  installModelMetadata(models);
   // Provider model rows stay pi-ai's (that catalogue is what can actually run); models.dev supplies
   // the metadata those rows lack and the explicit effort ladder. The cache is restored offline in
   // `init()`; the network is touched by the explicit refresh and, when enabled, by automatic
@@ -277,6 +278,12 @@ export function createPiNative(bridge, options = {}) {
     bridge,
     context,
     harnessOf,
+    claimPeer: id => {
+      if (state.active.has(id)) return false;
+      state.active.add(id);
+      return true;
+    },
+    releasePeer: id => state.active.delete(id),
     // The surfaces take a list of bots, not the stored registry document (`{bots: [...]}`).
     readBots,
     manageBots: {

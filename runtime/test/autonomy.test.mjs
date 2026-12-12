@@ -42,7 +42,9 @@ test('the autonomy section renders for bot chats and ordinary sessions alike', a
   assert.equal(typeof mine, 'string');
   assert.ok(mine.includes('You are Nova'));
   assert.ok(mine.includes('Act autonomously'));
+  assert.ok(mine.includes('Keep responses concise'));
   const session = await section.render({ conversationId: 999 }, BACKGROUND_CONTEXT);
   assert.equal(typeof session, 'string');
   assert.ok(session.includes('Work autonomously'));
+  assert.ok(session.includes('Keep responses concise'));
 });

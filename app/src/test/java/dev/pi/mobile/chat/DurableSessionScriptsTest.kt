@@ -26,7 +26,11 @@ class DurableSessionScriptsTest {
       DurableRuntimeScripts.followUp("hello"),
     )
     scripts.forEach { assertTrue(it, it.contains("catch(e=>AndroidNative.postMessage")) }
-    scripts.forEach { assertTrue(it, it.contains("event:'error'")) }
+    // A turn guard builds its error event from JSON, so the failure can carry its request and
+    // conversation; the other guards spell it as an object literal.
+    scripts.forEach {
+      assertTrue(it, it.contains("event:'error'") || it.contains("\"event\":\"error\""))
+    }
   }
 
   /** The runtime refuses a non-integer id, so a numeric string has to arrive as a number. */

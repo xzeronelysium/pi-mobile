@@ -9,6 +9,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,6 +40,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -53,12 +55,16 @@ import dev.pi.mobile.PiIcons
 import dev.pi.mobile.PiLogo
 import dev.pi.mobile.R
 import dev.pi.mobile.theme.PiAccent
-import dev.pi.mobile.theme.PiBackground
+import dev.pi.mobile.theme.PiAvatar
 import dev.pi.mobile.theme.PiCard
 import dev.pi.mobile.theme.PiForeground
 import dev.pi.mobile.theme.PiGlass
 import dev.pi.mobile.theme.PiGlassBorder
 import dev.pi.mobile.theme.PiGlassButton
+import dev.pi.mobile.theme.PiGlassSurface
+import dev.pi.mobile.theme.PiGlassEdge
+import dev.pi.mobile.theme.PiGlassFill
+import dev.pi.mobile.theme.PiCardShape
 import dev.pi.mobile.theme.PiGeometry
 import dev.pi.mobile.theme.PiIconButton
 import dev.pi.mobile.theme.PiIconTile
@@ -93,6 +99,7 @@ internal fun ChatHeader(
   modifier: Modifier = Modifier,
   subtitle: String? = null,
   subtitleColor: Color = PiSecondary,
+  avatarInitials: String? = null,
   onBack: (() -> Unit)? = null,
   backLabel: String? = null,
   actionLabel: String? = null,
@@ -123,12 +130,16 @@ internal fun ChatHeader(
       Column(
         Modifier
           .align(Alignment.Center)
-          .padding(horizontal = PiSpace.x16),
+          .padding(horizontal = PiSpace.x16, vertical = PiSpace.x2),
         horizontalAlignment = Alignment.CenterHorizontally,
       ) {
+        if (!avatarInitials.isNullOrBlank()) {
+          PiAvatar(initials = avatarInitials, identity = title, size = PiGeometry.AvatarSm)
+          Spacer(Modifier.height(PiSpace.x1))
+        }
         Text(
           title,
-          style = PiType.Header,
+          style = if (avatarInitials != null) PiType.EditorialName else PiType.Header,
           color = PiForeground,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
@@ -210,13 +221,18 @@ internal fun PiBottomNav(
   onTeam: () -> Unit,
   onMore: () -> Unit,
 ) {
-  Column(Modifier.navigationBarsPadding()) {
-    GlassHairline()
+  Column(
+    Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = PiSpace.Screen, vertical = PiSpace.x2),
+    horizontalAlignment = Alignment.CenterHorizontally,
+  ) {
     Row(
       Modifier
+        .widthIn(max = PiSpace.NavMax)
         .fillMaxWidth()
         .height(PiSpace.Nav)
-        .background(PiGlass),
+        .clip(PiCardShape)
+        .background(PiGlassSurface)
+        .border(PiSpace.Hairline, PiGlassEdge, PiCardShape),
       verticalAlignment = Alignment.CenterVertically,
     ) {
       NavTab(stringResource(R.string.tab_team), PiIcons.team, teamSelected, onTeam, Modifier.weight(1f))
@@ -233,6 +249,9 @@ private fun NavTab(label: String, icon: Int, selected: Boolean, onClick: () -> U
   Column(
     modifier
       .height(PiSpace.Nav)
+      .padding(horizontal = PiSpace.x1)
+      .clip(PiCardShape)
+      .background(if (selected) PiGlassFill else Color.Transparent)
       .semantics {
         this.selected = selected
         stateDescription = if (selected) currentTab else otherTab

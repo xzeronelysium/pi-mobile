@@ -4,6 +4,30 @@ Notable changes to pi-bot are documented here. Entries are grouped by release; d
 
 ## Unreleased
 
+- Conversations can run independently: switching teammates keeps turns running, retains per-chat
+  drafts, and routes completion and approval events without changing another chat's state.
+- Refined the empty team screen and floating navigation with clearer proportions and a more
+  prominent first action.
+- Provider discovery applies fresh model metadata before listing, queues sign-in refreshes that
+  overlap another refresh, and uses the same reasoning-effort capabilities for the picker and
+  runtime. New models with unknown reasoning options no longer inherit another model's levels.
+- Added a restrained editorial palette and serif name treatment across the roster and chat header.
+- Refined the team and chat surfaces with softer neutral glass, matching teammate initials,
+  quieter edges, and a separate add action below the roster.
+- Teammate handoffs refuse a busy conversation and withdraw an input that remains queued, instead
+  of leaving the calling bot waiting indefinitely for a run that did not start.
+- Teammate messages, handoffs and scheduled runs carry their origin into the timeline and appear
+  as compact event cards instead of looking like messages typed by the person.
+- Bots are instructed to answer concisely and skip routine process narration. The timeline hides
+  routine tool and thinking steps and interim bot messages, showing only each completed turn's
+  final answer; failures remain visible.
+- Conversations use blue outgoing bubbles with white text, a centered contact avatar, and compact
+  previews for long messages that expand on request. Short outgoing bubbles fit their contents.
+- The team screen and shared surfaces use a layered, cool-toned glass treatment, with a centered
+  mark, an add row in the roster and floating navigation.
+- The team screen now shows its activity summary and offers a direct add button when a roster
+  exists. Startup has its own state, and activity labels sit beneath each teammate's job so names
+  have more room on narrow screens.
 - The chat is iMessage to the edge: blue outgoing bubbles and grey incoming bubbles with tails,
   grouped runs with tight spacing, a typing bubble while a reply's first token is on its way, a
   glass navigation bar with one round chevron and no wordmark beside it, a glass composer with a

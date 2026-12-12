@@ -5,6 +5,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import dev.pi.mobile.chat.DurableEvent
+import dev.pi.mobile.chat.ActiveTurns
 import java.io.File
 
 /**
@@ -45,16 +46,16 @@ object RuntimeOwner {
   /** Dispatched to a screen that attaches after the runtime is already up. */
   private var readyEvent: DurableEvent.Ready? = null
 
-  /** The submission in flight, if any: the runtime refuses a second send while this is set. */
-  private var activeRequestId: String? = null
+  /** Admitted or preparing requests, tracked independently for each conversation. */
+  private val activeTurns = ActiveTurns()
 
   /**
    * The cards a run is blocked on. A screen that attaches late — the app opened from an approval
    * notification, say — must see the card the runtime is already waiting on, or the run looks stuck
    * with nothing to answer.
    */
-  private var pendingApproval: DurableEvent.ApprovalAsk? = null
-  private var pendingHuman: DurableEvent.HumanAsk? = null
+  private val pendingApprovals = linkedMapOf<String, DurableEvent.ApprovalAsk>()
+  private val pendingHumans = linkedMapOf<String, DurableEvent.HumanAsk>()
 
   /** The conversation the runtime is reading; what a job restores after it borrows the runtime. */
   @Volatile
@@ -79,7 +80,14 @@ object RuntimeOwner {
 
   /** True while a turn is in flight, whoever started it. */
   val turnActive: Boolean
-    get() = activeRequestId != null
+    get() = activeTurns.any
+
+  fun isConversationActive(id: Long?): Boolean = activeTurns.contains(id)
+
+  /** Reserve immediately, before the asynchronous admission event arrives. */
+  fun markTurnStarting(requestId: String, conversationId: Long?) = activeTurns.start(requestId, conversationId)
+
+  fun cancelTurnStarting(requestId: String) = activeTurns.finish(requestId)
 
   /** True when a screen is attached, whether or not it is visible. */
   val hasScreen: Boolean
@@ -176,17 +184,17 @@ object RuntimeOwner {
   private fun replay(client: Any, listener: (DurableEvent) -> Unit) {
     main.post {
       if (clients[client] !== listener) return@post
-      readyEvent?.let(listener)
-      pendingApproval?.let(listener)
-      pendingHuman?.let(listener)
+      readyEvent?.let { listener(it.copy(conversationId = activeConversationId ?: it.conversationId)) }
+      pendingApprovals.values.forEach(listener)
+      pendingHumans.values.forEach(listener)
     }
   }
 
   private fun reset() {
     readyEvent = null
-    activeRequestId = null
-    pendingApproval = null
-    pendingHuman = null
+    activeTurns.clear()
+    pendingApprovals.clear()
+    pendingHumans.clear()
     activeConversationId = null
   }
 
@@ -197,19 +205,16 @@ object RuntimeOwner {
         event.conversationId?.let { activeConversationId = it }
       }
       is DurableEvent.Switched -> event.id.toLongOrNull()?.let { activeConversationId = it }
-      is DurableEvent.Submitted -> activeRequestId = event.requestId
-      is DurableEvent.Settled ->
-        if (event.requestId == activeRequestId) activeRequestId = null
+      is DurableEvent.Submitted -> activeTurns.start(event.requestId, event.conversationId ?: activeConversationId)
+      is DurableEvent.Settled -> activeTurns.finish(event.requestId)
       // A failed send never settles; clearing here is what keeps the composer usable after the
       // provider refused the call. Other failures (catalog, MCP) leave a live turn alone.
       is DurableEvent.Failure ->
-        if (event.operation == null || event.operation == "send") activeRequestId = null
-      is DurableEvent.ApprovalAsk -> pendingApproval = event
-      is DurableEvent.ApprovalSettled ->
-        if (pendingApproval?.state?.card?.requestId == event.requestId) pendingApproval = null
-      is DurableEvent.HumanAsk -> pendingHuman = event
-      is DurableEvent.HumanSettled ->
-        if (pendingHuman?.state?.card?.requestId == event.requestId) pendingHuman = null
+        if (event.operation == "send") activeTurns.finish(event.requestId)
+      is DurableEvent.ApprovalAsk -> event.state.card?.requestId?.let { pendingApprovals[it] = event }
+      is DurableEvent.ApprovalSettled -> pendingApprovals.remove(event.requestId)
+      is DurableEvent.HumanAsk -> event.state.card?.requestId?.let { pendingHumans[it] = event }
+      is DurableEvent.HumanSettled -> pendingHumans.remove(event.requestId)
       else -> Unit
     }
     for (listener in clients.values.toList()) {

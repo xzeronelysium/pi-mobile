@@ -121,8 +121,8 @@ test('modelRows fills gaps, keeps curated values and applies the explicit effort
     assert.equal(base.maxTokens, 128_000, 'missing maxTokens is filled');
     assert.deepEqual(base.input, ['text'], 'a present modality list is kept');
     assert.deepEqual(base.output, ['text'], 'a missing output modality is filled');
-    assert.deepEqual(base.thinkingLevels, ['off', 'low', 'medium', 'high', 'xhigh', 'max'],
-      'the explicit models.dev ladder wins over the map projection');
+    assert.deepEqual(base.thinkingLevels, ['low', 'medium', 'high', 'xhigh', 'max'],
+      'metadata respects the adapter’s explicit off restriction');
 
     // The alias path: a pi-ai provider row is enriched by the models.dev spelling.
     const aliased = modelRows([{ provider: 'fireworks', id: 'fw-model', name: 'FW' }])[0];
@@ -132,7 +132,7 @@ test('modelRows fills gaps, keeps curated values and applies the explicit effort
     // No overlay entry: the row is untouched.
     const untouched = modelRows([{ provider: 'anthropic', id: 'unknown-model', name: 'Unknown' }])[0];
     assert.equal(untouched.contextWindow, undefined);
-    assert.equal(untouched.thinkingLevels, undefined);
+    assert.deepEqual(untouched.thinkingLevels, ['off']);
   } finally {
     setCatalogOverlay({});
   }
@@ -210,6 +210,19 @@ test('restore returns the cached overlay without touching the network', async ()
   assert.deepEqual(restored.overlay, overlay);
   assert.equal(restored.fetchedAt, '2026-11-12T00:00:00.000Z');
   assert.equal(restored.models, 2);
+});
+
+test('a stalled catalog does not block discovery or publish after its deadline', async () => {
+  const store = memoryStore();
+  let release;
+  const sync = createCatalogSync({ store, timeoutMs: 20,
+    transport: () => new Promise(resolve => { release = resolve; }) });
+  const result = await sync.refresh();
+  assert.equal(result.status, 'failed');
+  assert.match(result.error, /timed out/i);
+  release(jsonResponse(FIXTURE));
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(store.state.saves, 0);
 });
 
 test('the SQLite store round-trips the overlay and its validators', async () => {

@@ -33,11 +33,13 @@ internal fun MainActivity.requestRoster() {
  * the conversation it actually switched to, and asking earlier would render the old rows.
  */
 internal fun MainActivity.resetForSessionChange() {
+  activeConversationId?.let { draftsByConversation[it] = dev.pi.mobile.chat.ComposerDraft(draft, attachments) }
   applyTranscript(emptyList())
   optimisticRowIds = emptySet()
   busy = false
   activeConversationId = null
-  dropStagedForReset()
+  draft = ""
+  attachments = emptyList()
 }
 
 /**
@@ -46,7 +48,18 @@ internal fun MainActivity.resetForSessionChange() {
  * previous workspace's conversation rows while the new database is still opening.
  */
 internal fun MainActivity.resetForWorkspaceChange() {
+  preparingSends.values.toList().forEach { it.cancel() }
+  preparingSends.clear()
   resetForSessionChange()
+  for (saved in draftsByConversation.values) {
+    for (attachment in saved.attachments) attachmentLifecycle.tryDeleteIfIdle(attachment, stagingRoot())
+  }
+  draftsByConversation.clear()
+  pendingSends.clear()
+  pendingFollowUps.clear()
+  pendingInteractions.clear()
+  approval = dev.pi.mobile.chat.ApprovalState()
+  humanAsk = dev.pi.mobile.chat.HumanAskState()
   commands = CommandCatalog(loading = true)
   mcp = McpState()
 }

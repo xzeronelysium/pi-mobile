@@ -18,6 +18,8 @@ data class ChatModelOption(
   val contextWindow: Long? = null,
   val maxTokens: Long? = null,
   val reasoning: Boolean = false,
+  /** False when a newly listed model has no trustworthy reasoning metadata yet. */
+  val reasoningKnown: Boolean = true,
   val input: List<String> = listOf("text"),
   val output: List<String> = emptyList(),
   val costIn: Double? = null,
@@ -65,6 +67,7 @@ object ModelCatalogReducer {
    * not mark `null`), else the provider-wide ladder. Upstream clamps a request-time level anyway.
    */
   fun effortsFor(option: ChatModelOption?): List<String> {
+    if (option != null && !option.reasoningKnown) return emptyList()
     val levels = option?.thinkingLevels?.takeIf { it.isNotEmpty() } ?: effortLadder
     return levels.map { it.label() }
   }
@@ -147,7 +150,7 @@ object ModelCatalogReducer {
       parts.add("${costIn.ifEmpty { "?" }} in · ${costOut.ifEmpty { "?" }} out per M tok")
     }
     if (option.input.contains("image")) parts.add("image input")
-    if (!option.reasoning) parts.add("no reasoning")
+    if (option.reasoningKnown && !option.reasoning) parts.add("no reasoning")
     return parts.joinToString(" · ")
   }
 }

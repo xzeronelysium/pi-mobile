@@ -26,6 +26,7 @@ import { botForConversation } from './approval.mjs';
 import { memoryPath } from './memory.mjs';
 import { BOT_LIMITS, readRegistry } from './bots.mjs';
 import { COMMAND_DIRS, discoverCommands, parseCommandDocument } from './commands.mjs';
+import { withInputOrigin } from './input-origin.mjs';
 
 /** A bot that orchestrates the team rather than only doing its own job. */
 export const COS_NAME_PATTERN = /chief\s*of\s*staff|\bcos\b/i;
@@ -116,13 +117,26 @@ export function messagePrompt(asker, question) {
   return `${asker.name} asks you: ${question}\n\nAnswer ${asker.name} directly; your reply is returned as-is.`;
 }
 
+/** Never wait indefinitely behind a target conversation's existing or orphaned run. */
+export async function submitPeerInput(target, draft, context) {
+  const submission = await target.submit({ type: 'input', ...draft, whenBusy: 'reject' }, context);
+  if ((await submission.status(context)).status === 'queued') {
+    const result = await submission.abort(context);
+    if (result === 'aborted') throw new Error('The teammate could not start because its conversation is queued. Try again after its current work finishes.');
+  }
+  return submission;
+}
+
 /** The last committed assistant text of a conversation, newest first — the delegatee's own words. */
 export async function lastAnswer(conversation, context, { scan = 10 } = {}) {
   const page = await conversation.entries({ order: 'descending' }, scan, undefined, context);
   for (const entry of page.items ?? []) {
-    const messages = entry.model ?? [];
+    const messages = [...(entry.model ?? [])].reverse();
     for (const message of messages) {
+      // A user input marks the beginning of this turn; older answers are unrelated.
+      if (message?.role === 'user') return '';
       if (message?.role !== 'assistant') continue;
+      if ((message.content ?? []).some(part => part?.type === 'toolCall')) continue;
       const text = (message.content ?? [])
         .filter(part => part?.type === 'text' && typeof part.text === 'string')
         .map(part => part.text)
@@ -229,8 +243,9 @@ export function teamSection({ readBots, readNotes, readMemory, advanced = () => 
  * `list_local_skills` / `read_local_skill` are free reads over the app-owned `.pi-skills` library,
  * while `create_skill` / `revise_skill` write that library (a file write, so `auto` allows it).
  */
-export function createTeamTools({ harnessOf, readBots, askHuman, rememberNote, emitStatus, manageBots, skillFiles }) {
+export function createTeamTools({ harnessOf, readBots, askHuman, rememberNote, emitStatus, manageBots, skillFiles, claimPeer, releasePeer }) {
   const self = async conversationId => botForConversation(readRegistry(await readBots()).bots, conversationId);
+  let peerSequence = 0;
   const noManager = tool => `${tool} is not available in this host: the roster is read-only here.`;
 
   const SKILL_NAME_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/;
@@ -257,28 +272,27 @@ export function createTeamTools({ harnessOf, readBots, askHuman, rememberNote, e
    * everywhere else. The turn is a real one: its tool calls go through the same approval gate, so
    * the work a delegating bot hands over runs at the DELEGATEE's policy, not the delegator's.
    */
-  const runPeerTurn = async ({ peer, prompt, context, kind }) => {
+  const runPeerTurn = async ({ peer, prompt, context, kind, sender, body }) => {
     const harness = harnessOf();
-    let target = Number.isInteger(peer.threadId) ? await harness.conversation(peer.threadId, context) : undefined;
-    let created = false;
-    if (!target) {
-      target = await harness.createConversation({ ownership: { kind: 'ownerless' } }, context);
-      created = true;
+    if (!Number.isInteger(peer.threadId)) {
+      throw new Error('The teammate conversation is unavailable. Open the teammate from the team screen before trying again.');
     }
-    if (emitStatus) emitStatus();
+    if (claimPeer && !claimPeer(peer.threadId)) throw new Error('The teammate is already working. Try again when it is available.');
     try {
-      const submission = await target.submit(
-        { type: 'input', content: prompt, requestId: `team-${kind}-${peer.id}-${Date.now().toString(36)}` },
+      const target = await harness.conversation(peer.threadId, context);
+      if (!target) throw new Error('The teammate conversation is unavailable. Open the teammate from the team screen before trying again.');
+      if (emitStatus) emitStatus();
+      const submission = await submitPeerInput(target,
+        { type: 'input', content: withInputOrigin(prompt, { kind: kind === 'delegate-parallel' ? 'delegate' : kind, label: sender.name, body }), requestId: `team-${kind}-${peer.id}-${Date.now().toString(36)}-${++peerSequence}` },
         context,
       );
+      if (emitStatus) emitStatus();
       const settled = await submission.wait(context);
-      const answer = await lastAnswer(target, context);
+      const answer = settled.status === 'done' ? await lastAnswer(target, context) : '';
       return { answer, settled };
     } finally {
+      if (releasePeer) releasePeer(peer.threadId);
       if (emitStatus) emitStatus();
-      // A conversation created by delegation is remembered on the record, so the roster's status
-      // can follow it and a person opening the bot finds the same thread.
-      if (created) void harness;
     }
   };
 
@@ -303,11 +317,11 @@ export function createTeamTools({ harnessOf, readBots, askHuman, rememberNote, e
       const prompt = `${requester?.name ? `${requester.name} spawned this task: ` : ''}${task}\n\n`
         + 'Do the work, then answer with what you made, found or decided. Your answer is returned verbatim to the bot that spawned you.';
       const submission = await target.submit(
-        { type: 'input', content: prompt, requestId: `team-subagent-${Date.now().toString(36)}` },
+        { type: 'input', content: prompt, requestId: `team-subagent-${Date.now().toString(36)}-${++peerSequence}` },
         context,
       );
       const settled = await submission.wait(context);
-      const answer = await lastAnswer(target, context);
+      const answer = settled.status === 'done' ? await lastAnswer(target, context) : '';
       return { answer, settled };
     } finally {
       if (emitStatus) emitStatus();
@@ -333,7 +347,7 @@ export function createTeamTools({ harnessOf, readBots, askHuman, rememberNote, e
         const who = await self(api.conversationId);
         const { bot: peer, error } = findTeammate(readRegistry(await readBots()).bots, bot, who?.id);
         if (!peer) return { content: [{ type: 'text', text: error }] };
-        const { answer, settled } = await runPeerTurn({ peer, prompt: messagePrompt(who, question), context, kind: 'message' });
+        const { answer, settled } = await runPeerTurn({ peer, prompt: messagePrompt(who, question), context, kind: 'message', sender: who, body: question });
         return { content: [{ type: 'text', text: answer || `(the teammate's turn ${settled.status} without an answer)` }] };
       },
     }),
@@ -357,7 +371,7 @@ export function createTeamTools({ harnessOf, readBots, askHuman, rememberNote, e
         const { bot: peer, error } = findTeammate(readRegistry(await readBots()).bots, bot, who?.id);
         if (!peer) return { content: [{ type: 'text', text: error }] };
         if (!briefIsStandalone(brief)) return { content: [{ type: 'text', text: thinBriefReason(brief) }] };
-        const { answer, settled } = await runPeerTurn({ peer, prompt: delegationPrompt(who, brief), context, kind: 'delegate' });
+        const { answer, settled } = await runPeerTurn({ peer, prompt: delegationPrompt(who, brief), context, kind: 'delegate', sender: who, body: brief });
         return { content: [{ type: 'text', text: answer || `(the delegation ${settled.status} without an answer)` }] };
       },
     }),
@@ -460,7 +474,7 @@ export function createTeamTools({ harnessOf, readBots, askHuman, rememberNote, e
           resolved.push({ peer, brief: item.brief });
         }
         const settled = await Promise.all(resolved.map(({ peer, brief }) =>
-          runPeerTurn({ peer, prompt: delegationPrompt(who, brief), context, kind: 'delegate-parallel' })
+          runPeerTurn({ peer, prompt: delegationPrompt(who, brief), context, kind: 'delegate-parallel', sender: who, body: brief })
             .then(({ answer, settled: status }) => ({ name: peer.name, answer: answer || `(the delegation ${status.status} without an answer)` }))
             .catch(error => ({ name: peer.name, answer: `(the delegation failed: ${error instanceof Error ? error.message : String(error)})` })),
         ));
@@ -487,7 +501,7 @@ export function createTeamTools({ harnessOf, readBots, askHuman, rememberNote, e
         if (peers.length === 0) return { content: [{ type: 'text', text: 'You have no teammates to broadcast to.' }] };
         if (!String(message ?? '').trim()) return { content: [{ type: 'text', text: 'Give the message every teammate should read.' }] };
         const settled = await Promise.all(peers.map(peer =>
-          runPeerTurn({ peer, prompt: messagePrompt(who, String(message)), context, kind: 'broadcast' })
+          runPeerTurn({ peer, prompt: messagePrompt(who, String(message)), context, kind: 'broadcast', sender: who, body: String(message) })
             .then(({ answer, settled: status }) => ({ name: peer.name, answer: answer || `(the teammate's turn ${status.status} without an answer)` }))
             .catch(error => ({ name: peer.name, answer: `(unreachable: ${error instanceof Error ? error.message : String(error)})` })),
         ));

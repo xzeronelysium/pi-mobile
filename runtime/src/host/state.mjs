@@ -16,14 +16,15 @@ export function createHostState({ bridge, context }) {
     conversation: undefined,
     events: undefined,
     projection: undefined,
-    active: false,
+    watchGeneration: 0,
+    active: new Set(),
     workspaceRoot: '/',
     /** The app-private root every bot keeps its own folder under; '' when the host was not told. */
     botsRoot: '',
   };
 
   const requireOpen = () => { if (!state.conversation) throw new Error('PiNative not initialized'); };
-  const switchGuard = () => { if (state.active) throw new Error('Cannot switch conversation while a send is active'); };
+  const switchGuard = () => { if (state.active.has(state.conversation?.id)) throw new Error('Cannot modify a conversation while its send is active'); };
   const conversationIdOf = requested => (Number.isInteger(requested) ? requested : state.conversation.id);
   const historyFrame = page => ({ ...page, rows: projectTranscript(page.items) });
 
@@ -37,21 +38,28 @@ export function createHostState({ bridge, context }) {
    * reconciliation read on load, settle, abort, session switch and error, so nothing can drift.
    */
   const restartEvents = async id => {
-    if (state.events) { await state.events.stop(); state.events = undefined; }
-    state.events = await watchEvents(state.harness, id, context);
-    state.projection = createTranscriptProjection();
+    const generation = ++state.watchGeneration;
+    const previous = state.events;
+    state.events = undefined;
+    if (previous) await previous.stop();
+    const events = await watchEvents(state.harness, id, context);
+    if (generation !== state.watchGeneration) { await events.stop(); return; }
+    const projection = createTranscriptProjection();
+    state.events = events;
+    state.projection = projection;
     // The projection IS the payload: the raw durable events used to ride along too, which sent the
     // same content twice (and, for this seed frame, the whole conversation as durable entries).
     // Nothing consumed them, so only the projected rows cross now.
-    bridge.emit({ type: 'message', value: state.projection.apply([state.events.snapshot]) });
-    state.events.start(async batch => { bridge.emit({ type: 'message', value: state.projection.apply(batch) }); });
+    bridge.emit({ type: 'message', conversationId: id, value: projection.apply([events.snapshot]) });
+    events.start(async batch => {
+      if (generation === state.watchGeneration) bridge.emit({ type: 'message', conversationId: id, value: projection.apply(batch) });
+    });
   };
 
   const activate = async handle => {
-    switchGuard();
-    await restartEvents(handle.id);
     state.conversation = handle;
     bridge.emit({ type: 'session', conversationId: state.conversation.id });
+    await restartEvents(handle.id);
     return handle;
   };
 

@@ -27,6 +27,7 @@ export function createProviderSurface({ bridge, models, credentials, catalog, ca
    */
   let lastKick = 0;
   let backgroundInFlight = false;
+  const pendingProviders = new Set();
 
   const providerOf = id => {
     const providerId = typeof id === 'string' ? id.trim() : '';
@@ -203,10 +204,8 @@ export function createProviderSurface({ bridge, models, credentials, catalog, ca
       const allowNetwork = query.allowNetwork !== false;
       const force = query.force === true;
       const providers = typeof query.provider === 'string' && query.provider ? [query.provider] : undefined;
-      const result = await models.refresh({ allowNetwork, force, ...(providers ? { providers } : {}), signal: controller.signal });
-      // The provider-owned catalogs are refreshed above; this fills the metadata pi-ai does not own.
-      // A failure here is reported beside the provider errors, never instead of them, and never
-      // removes the overlay already loaded from cache.
+      // Refresh metadata first: providers without a list endpoint use this same snapshot as their
+      // fallback, including on the first refresh after installation.
       let catalogResult;
       if (allowNetwork) {
         catalogResult = await catalogSync.refresh({ signal: controller.signal, force });
@@ -214,6 +213,7 @@ export function createProviderSurface({ bridge, models, credentials, catalog, ca
       } else {
         catalogResult = { status: 'offline', ...catalogSync.snapshot() };
       }
+      const result = await models.refresh({ allowNetwork, force, ...(providers ? { providers } : {}), signal: controller.signal });
       updateProviderCatalog(models, catalog);
       const value = {
         aborted: result.aborted === true,
@@ -325,12 +325,23 @@ export function createProviderSurface({ bridge, models, credentials, catalog, ca
 
   /** Fire-and-forget discovery: a failure rides the `refresh` event, never the caller. */
   function backgroundRefresh(query = {}) {
-    if (!autoRefresh || backgroundInFlight) return false;
+    if (!autoRefresh) return false;
+    if (backgroundInFlight) {
+      if (query.provider) pendingProviders.add(query.provider);
+      return true;
+    }
     backgroundInFlight = true;
     // `api.refresh` resets the throttle clock on entry, manual or background alike.
     void api.refresh(query)
       .catch(error => bridge.emit({ type: 'error', operation: 'models.refresh', message: message(error) }))
-      .finally(() => { backgroundInFlight = false; });
+      .finally(() => {
+        backgroundInFlight = false;
+        const next = pendingProviders.values().next().value;
+        if (next) {
+          pendingProviders.delete(next);
+          backgroundRefresh({ provider: next });
+        }
+      });
     return true;
   }
 

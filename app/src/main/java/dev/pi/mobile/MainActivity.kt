@@ -92,7 +92,7 @@ class MainActivity : ComponentActivity() {
   internal var busy by mutableStateOf(false)
   internal var transcript by mutableStateOf<List<ChatEntry>>(emptyList())
   /**
-   * Ids of the rows [dispatchSend] staged optimistically (the user's own bubble, shown before the
+   * Ids of rows staged optimistically (the user's own bubble, shown before the
    * host confirms it). A durable row for the turn replaces them, exactly as a whole-history rebuild
    * already drops them, so an incremental frame never leaves a second copy on screen.
    */
@@ -110,12 +110,11 @@ class MainActivity : ComponentActivity() {
   /** Which folded agent-work runs are open; pruned to the runs actually on screen. */
   internal var transcriptFold by mutableStateOf(TranscriptFoldState())
 
-  /**
-   * The exact text and chips that left the composer on the last send, held until the run settles.
-   * A failed send restores them only while the composer is still blank and the chips still match;
-   * newer input always wins.
-   */
-  internal var pendingSend by mutableStateOf<ComposerDraft?>(null)
+  internal val pendingSends = dev.pi.mobile.chat.PendingSends()
+  internal val preparingSends = mutableMapOf<Long, kotlinx.coroutines.Job>()
+  internal val pendingFollowUps = mutableMapOf<String, Pair<Long, String>>()
+  internal val draftsByConversation = mutableMapOf<Long, ComposerDraft>()
+  internal val pendingInteractions = linkedMapOf<String, dev.pi.mobile.chat.DurableEvent>()
 
   /** Staged files stay on disk for tools and history; this owns when an idle chip may be deleted. */
   internal val attachmentLifecycle = AttachmentLifecycle()
@@ -323,7 +322,7 @@ class MainActivity : ComponentActivity() {
               workspaceLabel = workspaceLabel(workspace),
               onDraft = { draft = it },
               onSend = ::sendToBot,
-              onStop = { runtime?.abort() },
+              onStop = ::stopCurrentTurn,
               onAttach = { attachmentPicker.launch(arrayOf("*/*")) },
               onRemoveAttachment = ::removeAttachment,
               onToggleWork = { key -> transcriptFold = TranscriptFoldReducer.toggleWork(transcriptFold, key) },
@@ -403,10 +402,15 @@ class MainActivity : ComponentActivity() {
   override fun onStart() {
     super.onStart()
     RuntimeOwner.setUiVisible(true)
-    activeConversationId = RuntimeOwner.activeConversationId ?: activeConversationId
+    RuntimeOwner.activeConversationId?.let { id ->
+      if (id != activeConversationId) {
+        resetForSessionChange()
+        recordActiveConversation(id)
+      }
+    }
     // A job may have taken the runtime while this screen was away; the composer must not pretend
     // it can send into a live turn.
-    busy = RuntimeOwner.turnActive
+    busy = conversationIsWorking(activeConversationId)
     refreshJobs()
   }
 

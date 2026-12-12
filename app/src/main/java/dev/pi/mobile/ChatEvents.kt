@@ -31,7 +31,7 @@ internal fun MainActivity.handle(event: DurableEvent) {
   is DurableEvent.Ready -> {
     ready = true
     // A job may already own the runtime when this screen attaches to it.
-    busy = RuntimeOwner.turnActive
+    busy = RuntimeOwner.isConversationActive(event.conversationId)
     providers = event.providers
     // Whatever the host actually opened is the conversation this app comes back to next launch:
     // the id it resumed when there was one, and the honest fallback when the recorded one was gone.
@@ -45,48 +45,60 @@ internal fun MainActivity.handle(event: DurableEvent) {
   }
   // A whole-history read rebuilds the transcript; a page of a longer conversation is merged, so the
   // read can never delete the rows it does not carry (the settle/load/switch reconcile).
-  is DurableEvent.History -> applyTranscript(reconcileOptimistic(DurableTranscriptReducer.applyHistory(transcript, event.rows, event.complete)))
+  is DurableEvent.History -> if (event.conversationId == null || event.conversationId == activeConversationId)
+    applyTranscript(reconcileOptimistic(DurableTranscriptReducer.applyHistory(transcript, event.rows, event.complete)))
   // The frame carries the rows the UI renders, so it merges them by id instead of re-requesting
   // the whole transcript. `history()` stays the reconciliation read on settle/switch/error.
-  is DurableEvent.Message -> mergeMessage(event)
+  is DurableEvent.Message -> if (event.conversationId == null || event.conversationId == activeConversationId) mergeMessage(event)
   is DurableEvent.Submitted -> {
-    busy = true
+    if (event.conversationId == null || event.conversationId == activeConversationId) busy = true
+    requestRoster()
     // The daemon marks the job running in the same turn; the agent's schedule line shows that
     // state now instead of waiting for a timer.
     refreshJobs()
   }
   is DurableEvent.Settled -> {
-    busy = false
+    pendingFollowUps.remove(event.requestId)
+    if (event.conversationId == null || event.conversationId == activeConversationId)
+      busy = RuntimeOwner.isConversationActive(activeConversationId)
     // A manual job run finishes in the service, which owns the record; re-read it so the agent's
     // schedule line stops saying "Running" the moment it is not.
     refreshJobs()
     // The run consumed the sent chips; text is cleared only if the field still matches what went
     // out, and a chip the user added after sending is kept.
-    settlePendingSend(failed = false)
-    runtime?.history()
+    settlePendingSend(failed = false, conversationId = event.conversationId ?: activeConversationId, requestId = event.requestId)
+    if (event.conversationId == null || event.conversationId == activeConversationId) runtime?.history()
     requestRoster()
   }
   is DurableEvent.Failure -> {
     // A turn that failed mid-stream can leave an optimistic bubble or a half-rendered row behind;
     // the whole-history read is the reconciliation path, so the transcript never drifts for good.
-    val inFlight = busy
-    busy = false
+    val currentSend = event.operation == "send" && (event.conversationId == null || event.conversationId == activeConversationId)
+    val inFlight = currentSend && busy
+    if (currentSend) busy = RuntimeOwner.isConversationActive(activeConversationId)
     refreshJobs()
     // A failed send puts the exact text and chips back, but newer input wins.
-    settlePendingSend(failed = true)
+    if (event.operation == "send") {
+      val followUp = event.requestId?.let { pendingFollowUps.remove(it) }
+      if (followUp != null) restoreFollowUp(followUp.first, followUp.second)
+      else settlePendingSend(failed = true, conversationId = event.conversationId ?: activeConversationId, requestId = event.requestId)
+    }
     noticeDialog = event.message.ifBlank { "Backend error" }
     if (inFlight && ready) runtime?.history()
   }
   // The roster. Marked against the conversation that is open, which the runtime reports —
   // a bot's record does not know whether it is the one on screen.
-  is DurableEvent.Bots -> bots = BotListReducer.select(event.list, activeConversationId?.toString())
+  is DurableEvent.Bots -> {
+    bots = BotListReducer.select(event.list, activeConversationId?.toString())
+    busy = conversationIsWorking(activeConversationId)
+  }
   is DurableEvent.HiddenBots -> hiddenBots = event.list
   // The gate is blocked on this card until it is answered, so it takes the screen.
-  is DurableEvent.ApprovalAsk -> approval = event.state
-  is DurableEvent.ApprovalSettled -> approval = ApprovalReducer.settled(approval, event.requestId)
+  is DurableEvent.ApprovalAsk -> event.state.card?.requestId?.let { pendingInteractions[it] = event; showNextInteraction() }
+  is DurableEvent.ApprovalSettled -> { pendingInteractions.remove(event.requestId); approval = ApprovalReducer.settled(approval, event.requestId); showNextInteraction() }
   // A question card takes the screen the same way an approval does: the run is stopped on it.
-  is DurableEvent.HumanAsk -> humanAsk = event.state
-  is DurableEvent.HumanSettled -> humanAsk = HumanAskReducer.settled(humanAsk, event.requestId)
+  is DurableEvent.HumanAsk -> event.state.card?.requestId?.let { pendingInteractions[it] = event; showNextInteraction() }
+  is DurableEvent.HumanSettled -> { pendingInteractions.remove(event.requestId); humanAsk = HumanAskReducer.settled(humanAsk, event.requestId); showNextInteraction() }
   // The app-owned commands: the composer's skills-only autocomplete and the Resources sheet read
   // these rows. Nothing here expands a skill — the host expands it into the invoking turn's prompt.
   is DurableEvent.Commands -> commands = event.catalog.copy(loading = false)
@@ -188,7 +200,13 @@ internal fun MainActivity.mergeMessage(event: DurableEvent.Message) {
 
 /** The host named the conversation it is reading: keep it for this workspace's next launch. */
 internal fun MainActivity.recordActiveConversation(id: Long) {
+  if (activeConversationId != id) {
+    val saved = draftsByConversation.remove(id) ?: ComposerDraft("")
+    draft = saved.text
+    attachments = saved.attachments
+  }
   activeConversationId = id
+  busy = conversationIsWorking(id)
   workspace?.let { activeSession.record(WorkspaceIdentity.key(it.root.path), id) }
 }
 
@@ -200,14 +218,6 @@ internal fun MainActivity.reconcileOptimistic(entries: List<ChatEntry>): List<Ch
   return entries.filterNot { it.id in staged }
 }
 
-/** Chips and the pending snapshot belong to the conversation and workspace they were staged in. */
-internal fun MainActivity.dropStagedForReset() {
-  val staged = attachments
-  attachments = emptyList()
-  pendingSend = null
-  for (attachment in staged) attachmentLifecycle.tryDeleteIfIdle(attachment, stagingRoot())
-}
-
 /**
  * Reconcile the composer once a send settles.
  *
@@ -216,21 +226,53 @@ internal fun MainActivity.dropStagedForReset() {
  * chips come back, but only while the field is still blank and the chips still equal the sent set;
  * anything typed since wins.
  */
-internal fun MainActivity.settlePendingSend(failed: Boolean) {
-  val sent = pendingSend ?: return
-  val current = ComposerDraft(text = draft, attachments = attachments)
+internal fun MainActivity.settlePendingSend(failed: Boolean, conversationId: Long?, requestId: String?) {
+  val id = conversationId ?: return
+  val sent = pendingSends.finish(id, requestId) ?: return
+  val onScreen = id == activeConversationId
+  val current = if (onScreen) ComposerDraft(text = draft, attachments = attachments)
+    else draftsByConversation[id] ?: ComposerDraft("")
   val next = if (failed) {
     ComposerSnapshotReconciler.afterError(sent, current)
   } else {
     ComposerSnapshotReconciler.afterSettle(sent, current)
   }
-  draft = next.text
-  attachments = next.attachments
+  if (onScreen) { draft = next.text; attachments = next.attachments }
+  else draftsByConversation[id] = ComposerDraft(next.text, next.attachments)
   if (failed) {
     // The turn never ran, so the files belong to the composer again, not to history.
     attachmentLifecycle.unmarkAccepted(sent.attachments)
   } else {
     attachmentLifecycle.consumeAccepted(next.consumedAttachmentIds)
   }
-  pendingSend = null
+}
+
+internal fun MainActivity.conversationIsWorking(id: Long?): Boolean =
+  RuntimeOwner.isConversationActive(id) || (id != null && bots.rows.any {
+    it.threadId == id.toString() && (it.isWorking || it.isWaiting)
+  })
+
+/** Keep a rejected queued message alongside newer text rather than silently losing either. */
+internal fun MainActivity.restoreFollowUp(id: Long, text: String) {
+  val current = if (id == activeConversationId) ComposerDraft(draft, attachments)
+    else draftsByConversation[id] ?: ComposerDraft("")
+  val restored = listOf(text, current.text).filter { it.isNotBlank() }.joinToString("\n\n")
+  if (id == activeConversationId) draft = restored
+  else draftsByConversation[id] = ComposerDraft(restored, current.attachments)
+}
+
+/** Keep concurrent questions and approvals in order so none is hidden behind another dialog. */
+internal fun MainActivity.showNextInteraction() {
+  val first = pendingInteractions.values.firstOrNull()
+  when (first) {
+    is DurableEvent.ApprovalAsk -> {
+      if (approval.card?.requestId != first.state.card?.requestId) approval = first.state
+      humanAsk = dev.pi.mobile.chat.HumanAskState()
+    }
+    is DurableEvent.HumanAsk -> {
+      if (humanAsk.card?.requestId != first.state.card?.requestId) humanAsk = first.state
+      approval = dev.pi.mobile.chat.ApprovalState()
+    }
+    else -> { approval = dev.pi.mobile.chat.ApprovalState(); humanAsk = dev.pi.mobile.chat.HumanAskState() }
+  }
 }

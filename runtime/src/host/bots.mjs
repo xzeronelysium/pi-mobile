@@ -104,7 +104,7 @@ export function createBotSurface({ bridge, context, state, requireOpen, activate
       // the next message have to be this bot's, not the conversation that was on screen before.
       const page = await openDurableSession(state.harness, created.threadId, context);
       await activate(created.conversation);
-      if (page) bridge.emit({ type: 'history', value: historyFrame({ items: page.items, ...(page.cursor ? { next: page.cursor } : {}) }) });
+      if (page) bridge.emit({ type: 'history', conversationId: created.threadId, value: historyFrame({ items: page.items, ...(page.cursor ? { next: page.cursor } : {}) }) });
       await emitConversations().catch(() => undefined);
       const { conversation, ...record } = created;
       return record;
@@ -172,7 +172,7 @@ export function createBotSurface({ bridge, context, state, requireOpen, activate
       // transcript reducer merges.
       const page = await openDurableSession(state.harness, opened.conversation.id, context, { limit: config?.limit });
       await activate(opened.conversation);
-      if (page) bridge.emit({ type: 'history', value: historyFrame({ items: page.items, ...(page.cursor ? { next: page.cursor } : {}) }) });
+      if (page) bridge.emit({ type: 'history', conversationId: opened.conversation.id, value: historyFrame({ items: page.items, ...(page.cursor ? { next: page.cursor } : {}) }) });
       await emitConversations().catch(() => undefined);
       return { botId: bot.id, conversationId: opened.conversation.id, created: opened.created };
     },

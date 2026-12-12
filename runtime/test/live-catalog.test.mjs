@@ -55,6 +55,16 @@ test('list parsers read both shapes, dedupe and skip non-chat rows', () => {
   assert.deepEqual(idsFromGoogleDocument({}), []);
 });
 
+test('list discovery ignores a malformed success response and non-chat Google models', async () => {
+  const result = await fetchLiveIds({ providerId: 'xai', baseUrl: 'https://example.test/v1',
+    transport: async () => jsonResponse({ message: 'login required' }) });
+  assert.equal(result.listed, false);
+  assert.deepEqual(idsFromGoogleDocument({ models: [
+    { name: 'models/gemini', supportedGenerationMethods: ['generateContent'] },
+    { name: 'models/veo', supportedGenerationMethods: ['predict'] },
+  ] }), ['gemini']);
+});
+
 test('liveStrategy speaks the special protocols and skips the unlistable', () => {
   assert.equal(liveStrategy('anthropic'), 'anthropic');
   assert.equal(liveStrategy('google'), 'google');
@@ -72,7 +82,7 @@ test('buildExtras adds only unknown ids on the most common chat api', () => {
     { provider: 'p', id: 'c', api: 'api-one' },
   ];
   assert.deepEqual(buildExtras({ providerId: 'p', baseline, ids: ['a', 'new-1', 'new-1'] }), [
-    { provider: 'p', id: 'new-1', name: 'new-1', api: 'api-one', input: ['text'] },
+    { provider: 'p', id: 'new-1', name: 'new-1', api: 'api-one', input: ['text'], reasoning: false, thinkingLevelMap: undefined, piDiscovered: true },
   ]);
   assert.deepEqual(buildExtras({ providerId: 'p', baseline: [], ids: ['x'] }), []);
   assert.deepEqual(buildExtras({ providerId: 'p', baseline, ids: [] }), []);
@@ -99,6 +109,14 @@ test('completeExtra gives a discovered id the model fields pi-ai needs to build 
   assert.equal(kept.baseUrl, 'https://own.example');
 });
 
+test('a newly discovered model does not inherit another model’s reasoning levels', () => {
+  const baseline = [{ provider: 'p', id: 'old', api: 'openai-completions', reasoning: true,
+    thinkingLevelMap: { low: 'low', high: 'high', max: 'max' } }];
+  const [row] = buildExtras({ providerId: 'p', baseline, ids: ['new'] });
+  assert.equal(row.reasoning, false);
+  assert.equal(row.thinkingLevelMap, undefined);
+});
+
 test('overlayIdsFor reads both provider spellings through the plausibility filter', () => {
   const overlay = {
     'fireworks-ai': { 'fw-new': {}, 'whisper-1': {} },
@@ -118,7 +136,7 @@ test('discoverProvider trusts a successful listing and ignores the overlay besid
     baseUrl: 'https://api.x.ai/v1', transport, overlay,
   });
   assert.deepEqual(extras, [
-    { provider: 'xai', id: 'grok-5', name: 'grok-5', api: 'openai-responses', baseUrl: 'https://api.x.ai/v1', input: ['text'] },
+    { provider: 'xai', id: 'grok-5', name: 'grok-5', api: 'openai-responses', baseUrl: 'https://api.x.ai/v1', input: ['text'], reasoning: false, thinkingLevelMap: undefined, piDiscovered: true },
   ]);
 });
 
@@ -154,6 +172,25 @@ test('fetchLiveIds tries the origin fallback and stops on a refused key', async 
 
   const denied = async () => jsonResponse({ message: 'bad key' }, { status: 401 });
   assert.deepEqual(await fetchLiveIds({ providerId: 'xai', baseUrl: 'https://api.x.ai/v1', credential: { type: 'api_key', key: 'bad' }, transport: denied }), { ids: [], listed: false });
+});
+
+test('provider discovery follows Google and Anthropic pagination', async () => {
+  for (const providerId of ['google', 'anthropic']) {
+    const urls = [];
+    const transport = async url => {
+      urls.push(String(url));
+      if (providerId === 'google') return jsonResponse(urls.length === 1
+        ? { models: [{ name: 'models/first' }], nextPageToken: 'next+token' }
+        : { models: [{ name: 'models/second' }] });
+      return jsonResponse(urls.length === 1
+        ? { data: [{ id: 'first' }], has_more: true, last_id: 'next+id' }
+        : { data: [{ id: 'second' }], has_more: false });
+    };
+    const result = await fetchLiveIds({ providerId, baseUrl: 'https://example.test/v1', transport });
+    assert.deepEqual(result.ids, ['first', 'second']);
+    assert.equal(urls.length, 2);
+    assert.match(urls[1], providerId === 'google' ? /pageToken=next%2Btoken/ : /after_id=next%2Bid/);
+  }
 });
 
 test('installLiveDiscovery patches static providers and leaves radius alone', async () => {
@@ -242,7 +279,7 @@ test('a provider launch appears on refresh and survives a restart offline', asyn
     const row = after.models.find(m => m.id === 'grok-9');
     assert.equal(row.provider, 'xai');
     assert.ok(typeof row.api === 'string' && row.api.length > 0, 'discovered rows dispatch through a real api');
-    assert.ok(Array.isArray(row.input) && row.input.length > 0, 'discovered rows can build a request without a modal TypeError');
+    assert.equal(row.input, undefined, 'unverified template modalities are not shown as model facts');
     await host.close();
     // Restart with no network: the discovered row restores from the store before ready.
     host = createPiNative(native.bridge, {

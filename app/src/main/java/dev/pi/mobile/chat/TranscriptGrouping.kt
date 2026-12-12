@@ -23,6 +23,39 @@ sealed interface TranscriptRow {
 
 /** Pure transcript → display-row folding. No Android dependencies so it stays unit-testable. */
 object TranscriptGrouping {
+  private val textBlockSuffix = Regex(":text[0-9]+$")
+  /** Show only the last answer in each turn, after the current turn has finished. */
+  fun visibleRows(entries: List<ChatEntry>, busy: Boolean = false): List<TranscriptRow> {
+    val rows = group(entries)
+    val finalAnswers = mutableSetOf<Int>()
+    val currentAnswer = mutableListOf<Int>()
+    var currentMessage: String? = null
+    rows.forEachIndexed { index, row ->
+      val entry = (row as? TranscriptRow.Message)?.entry
+      if (entry is ChatEntry.User) {
+        finalAnswers.addAll(currentAnswer)
+        currentAnswer.clear()
+        currentMessage = null
+      } else if (row is TranscriptRow.Work && row.entries.any { it is ChatEntry.Tool }) {
+        // Text before a tool call was part of the agent's process, not a final answer.
+        currentAnswer.clear()
+        currentMessage = null
+      } else if (entry is ChatEntry.Assistant) {
+        val message = entry.id.replace(textBlockSuffix, "")
+        if (message != currentMessage) currentAnswer.clear()
+        currentMessage = message
+        currentAnswer.add(index)
+      }
+    }
+    if (!busy) finalAnswers.addAll(currentAnswer)
+    return rows.filterIndexed { index, row ->
+      when (row) {
+        is TranscriptRow.Work -> hasError(row.entries)
+        is TranscriptRow.Message -> row.entry !is ChatEntry.Assistant || index in finalAnswers
+      }
+    }
+  }
+
   /** Rows that count as agent machinery and fold into a [TranscriptRow.Work]. */
   private fun isWork(entry: ChatEntry): Boolean =
     entry is ChatEntry.Thinking || entry is ChatEntry.Tool
@@ -30,11 +63,9 @@ object TranscriptGrouping {
   fun group(entries: List<ChatEntry>): List<TranscriptRow> {
     val rows = ArrayList<TranscriptRow>(entries.size)
     var run = ArrayList<ChatEntry>()
-    // A work run only folds when it holds more than one row; a lone tool reads better inline.
     fun flush() {
       if (run.isEmpty()) return
-      if (run.size == 1) rows.add(TranscriptRow.Message(run.first()))
-      else rows.add(TranscriptRow.Work(id = run.first().id, entries = run))
+      rows.add(TranscriptRow.Work(id = run.first().id, entries = run))
       run = ArrayList()
     }
     for (entry in entries) {
@@ -49,38 +80,8 @@ object TranscriptGrouping {
     return rows
   }
 
-  /** Counts for the collapsed header, e.g. `3 tools · 2 thinking`. */
-  fun label(entries: List<ChatEntry>): String {
-    if (entries.isEmpty()) return "work"
-    val tools = entries.count { it is ChatEntry.Tool }
-    val thinking = entries.count { it is ChatEntry.Thinking }
-    val parts = ArrayList<String>(2)
-    if (tools > 0) parts.add(if (tools == 1) "1 tool" else "$tools tools")
-    if (thinking > 0) parts.add(if (thinking == 1) "1 thinking" else "$thinking thinking")
-    return parts.joinToString(" · ").ifEmpty { "work" }
-  }
-
   /** True when any folded tool failed, so the collapsed header can flag it without expanding. */
   fun hasError(entries: List<ChatEntry>): Boolean =
     entries.any { it is ChatEntry.Tool && it.status == ChatEntry.ToolStatus.Error }
 
-  /**
-   * True while the folded run still has work in flight.
-   *
-   * Adapted to the durable model: [ChatEntry.Thinking] carries no streaming flag today, so
-   * in-flight work is detected from tool status (Pending/Running) only.
-   */
-  fun isRunning(entries: List<ChatEntry>): Boolean =
-    entries.any {
-      it is ChatEntry.Tool &&
-        (it.status == ChatEntry.ToolStatus.Pending || it.status == ChatEntry.ToolStatus.Running)
-    }
-
-  /** Tool names only, in order, for the collapsed preview line. */
-  fun toolPreview(entries: List<ChatEntry>, max: Int = 4): String {
-    val names = entries.filterIsInstance<ChatEntry.Tool>().map { it.name }.filter { it.isNotBlank() }
-    if (names.isEmpty()) return ""
-    val head = names.take(max).joinToString(", ")
-    return if (names.size > max) "$head +${names.size - max}" else head
-  }
 }

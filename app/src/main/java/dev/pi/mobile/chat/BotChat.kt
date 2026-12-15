@@ -60,7 +60,6 @@ import dev.pi.mobile.theme.PiSectionHeader
 import dev.pi.mobile.theme.PiSecondary
 import dev.pi.mobile.theme.PiSpace
 import dev.pi.mobile.theme.PiSuccess
-import dev.pi.mobile.theme.PiSurface
 import dev.pi.mobile.theme.PiType
 import dev.pi.mobile.theme.PiWarning
 import dev.pi.mobile.theme.piPressable
@@ -122,8 +121,6 @@ internal fun BotChatScreen(
   // The measured heights of the two glass bars: the transcript scrolls beneath both.
   var bottomOverlayHeightPx by remember { mutableIntStateOf(0) }
   var topOverlayHeightPx by remember { mutableIntStateOf(0) }
-  // Keep a quiet indication while the bot works between visible messages.
-  val typing = busy
   val name = bot?.name ?: stringResource(R.string.new_bot)
   val status = bot?.let { BotListReducer.statusLine(it) }.orEmpty()
   val job = bot?.let { BotListReducer.subtitle(it) }.orEmpty()
@@ -168,7 +165,6 @@ internal fun BotChatScreen(
           modifier = Modifier.fillMaxSize(),
           bottomOverlayHeightPx = bottomOverlayHeightPx,
           topOverlayHeightPx = topOverlayHeightPx,
-          typing = typing,
           busy = busy,
         )
       }

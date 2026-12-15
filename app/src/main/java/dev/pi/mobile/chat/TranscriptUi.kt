@@ -115,11 +115,11 @@ internal fun Transcript(
   bottomOverlayHeightPx: Int = 0,
   /** The measured height of the navigation bar the list scrolls beneath. */
   topOverlayHeightPx: Int = 0,
-  /** True once the person has sent and the first token of a reply has not arrived yet. */
-  typing: Boolean = false,
+  /** True while the conversation is working: the typing bubble shows until its first reply text. */
   busy: Boolean = false,
 ) {
-  val rows = remember(entries, busy) { TranscriptGrouping.visibleRows(entries, busy) }
+  val rows = remember(entries) { TranscriptGrouping.visibleRows(entries) }
+  val typing = TranscriptGrouping.showsTyping(rows, busy)
   val listState = rememberLazyListState()
   val density = LocalDensity.current
   // Sticky auto-follow: only while the reader is near the bottom; content growth re-triggers it.
@@ -316,7 +316,7 @@ internal fun TranscriptEntry(
   )
 }
 
-/** The bot's answer: the system's grey bubble, on the leading edge, tailed when it ends a run. */
+/** The bot's answer: the grey bubble, on the leading edge, tailed when it ends a run. */
 @Composable
 internal fun AssistantBubble(entry: ChatEntry.Assistant, tail: Boolean) {
   if (entry.markdown.isBlank()) return

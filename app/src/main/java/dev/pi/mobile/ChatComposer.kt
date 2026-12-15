@@ -10,6 +10,7 @@ import dev.pi.mobile.chat.ChatAttachmentReducer
 import dev.pi.mobile.chat.ChatEntry
 import dev.pi.mobile.chat.CommandRow
 import dev.pi.mobile.chat.ComposerDraft
+import dev.pi.mobile.chat.DurableEvent
 import dev.pi.mobile.chat.ModelCatalogReducer
 import dev.pi.mobile.chat.PendingAttachment
 import dev.pi.mobile.chat.PickerSheet
@@ -84,9 +85,7 @@ internal fun MainActivity.sendToBot() {
     try {
       val prompt = if (staged.isEmpty()) text else withContext(Dispatchers.IO) { buildPrompt(text, staged) }
       if (epoch != runtimeEpoch || runtime !== targetRuntime) {
-        RuntimeOwner.cancelTurnStarting(requestId)
-        pendingSends.finish(conversationId, requestId)
-        attachmentLifecycle.unmarkAccepted(staged)
+        releasePreparedSend(conversationId, requestId, staged)
         return@launch
       }
       preparingSends.remove(conversationId)
@@ -96,8 +95,8 @@ internal fun MainActivity.sendToBot() {
           .put("modelId", model.modelId).put("thinkingLevel", effort),
       )
     } catch (cancelled: CancellationException) {
-      RuntimeOwner.cancelTurnStarting(requestId)
       if (epoch == runtimeEpoch) {
+        RuntimeOwner.cancelTurnStarting(requestId)
         settlePendingSend(failed = true, conversationId = conversationId, requestId = requestId)
         if (conversationId == activeConversationId) {
           busy = conversationIsWorking(conversationId)
@@ -105,19 +104,17 @@ internal fun MainActivity.sendToBot() {
           optimisticRowIds = optimisticRowIds - optimistic.id
         }
       } else {
-        pendingSends.finish(conversationId, requestId)
-        attachmentLifecycle.unmarkAccepted(staged)
+        releasePreparedSend(conversationId, requestId, staged)
       }
       throw cancelled
     } catch (error: Exception) {
-      RuntimeOwner.cancelTurnStarting(requestId)
       if (epoch == runtimeEpoch) {
-        handle(dev.pi.mobile.chat.DurableEvent.Failure(
+        RuntimeOwner.cancelTurnStarting(requestId)
+        handle(DurableEvent.Failure(
           error.message ?: "Could not prepare the message.", "send", requestId, conversationId,
         ))
       } else {
-        pendingSends.finish(conversationId, requestId)
-        attachmentLifecycle.unmarkAccepted(staged)
+        releasePreparedSend(conversationId, requestId, staged)
       }
     } finally {
       preparingSends.remove(conversationId)
@@ -125,6 +122,17 @@ internal fun MainActivity.sendToBot() {
   }
   preparingSends[conversationId] = preparation
   preparation.start()
+}
+
+/**
+ * Release a preparation that never left, without touching the screen it was prepared for. The
+ * runtime was replaced under it, so the reservation, the send slot and the accepted files are
+ * dropped here and nothing is put back.
+ */
+private fun MainActivity.releasePreparedSend(conversationId: Long, requestId: String, staged: List<PendingAttachment>) {
+  RuntimeOwner.cancelTurnStarting(requestId)
+  pendingSends.finish(conversationId, requestId)
+  attachmentLifecycle.unmarkAccepted(staged)
 }
 
 internal fun MainActivity.stopCurrentTurn() {

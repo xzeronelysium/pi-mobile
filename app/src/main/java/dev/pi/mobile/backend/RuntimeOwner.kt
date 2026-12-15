@@ -11,7 +11,7 @@ import java.io.File
 /**
  * The one durable runtime this process owns.
  *
- * Pi Durable is a single runtime: one WebView, one database connection, one active conversation. The
+ * Pi Durable is a single runtime: one WebView, one database connection, one conversation being read. The
  * app used to own it from [dev.pi.mobile.MainActivity], which meant closing the screen closed the
  * agent. The always-on service owns it instead, and the Activity attaches to the same instance — so
  * a job can run while the app is closed, and opening the app resumes the conversation that runtime

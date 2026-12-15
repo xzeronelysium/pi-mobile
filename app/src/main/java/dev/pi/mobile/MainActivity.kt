@@ -46,6 +46,7 @@ import dev.pi.mobile.chat.McpState
 import dev.pi.mobile.chat.ModelKind
 import dev.pi.mobile.chat.NoticeDialog
 import dev.pi.mobile.chat.PendingAttachment
+import dev.pi.mobile.chat.PendingSends
 import dev.pi.mobile.chat.PickerSheet
 import dev.pi.mobile.chat.SettingsUiReducer
 import dev.pi.mobile.chat.SettingsUiState
@@ -57,6 +58,7 @@ import dev.pi.mobile.jobs.AlwaysOn
 import dev.pi.mobile.jobs.PiJob
 import dev.pi.mobile.service.PiService
 import dev.pi.mobile.theme.PiAITheme
+import kotlinx.coroutines.Job
 
 /**
  * The durable-native chat screen.
@@ -90,6 +92,8 @@ class MainActivity : ComponentActivity() {
 
   internal var ready by mutableStateOf(false)
   internal var busy by mutableStateOf(false)
+  /** True while any conversation's turn is live: what gates a change to the runtime as a whole. */
+  internal var anyTurnActive by mutableStateOf(false)
   internal var transcript by mutableStateOf<List<ChatEntry>>(emptyList())
   /**
    * Ids of rows staged optimistically (the user's own bubble, shown before the
@@ -110,11 +114,11 @@ class MainActivity : ComponentActivity() {
   /** Which folded agent-work runs are open; pruned to the runs actually on screen. */
   internal var transcriptFold by mutableStateOf(TranscriptFoldState())
 
-  internal val pendingSends = dev.pi.mobile.chat.PendingSends()
-  internal val preparingSends = mutableMapOf<Long, kotlinx.coroutines.Job>()
+  internal val pendingSends = PendingSends()
+  internal val preparingSends = mutableMapOf<Long, Job>()
   internal val pendingFollowUps = mutableMapOf<String, Pair<Long, String>>()
   internal val draftsByConversation = mutableMapOf<Long, ComposerDraft>()
-  internal val pendingInteractions = linkedMapOf<String, dev.pi.mobile.chat.DurableEvent>()
+  internal val pendingInteractions = linkedMapOf<String, DurableEvent>()
 
   /** Staged files stay on disk for tools and history; this owns when an idle chip may be deleted. */
   internal val attachmentLifecycle = AttachmentLifecycle()
@@ -464,6 +468,7 @@ class MainActivity : ComponentActivity() {
     runtimeEpoch++
     ready = false
     busy = false
+    anyTurnActive = false
     // The pre-workspace build kept every conversation in one database. The first workspace this
     // build opens adopts that file whole; every other workspace starts with its own empty store.
     // Runs before the runtime can open the database, so the move never races a live connection.

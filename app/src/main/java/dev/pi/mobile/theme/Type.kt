@@ -85,6 +85,8 @@ object PiType {
   )
   /** A navigation screen's large title. */
   val LargeTitle = sans(34, FontWeight.Bold, 41, -0.4f)
+  /** The grid's masthead: one word, set as large as a phone column allows. */
+  val Masthead = sans(46, FontWeight.Bold, 46, -1.6f)
   /** The quiet voice of an empty screen. */
   val QuietDisplay = sans(20, FontWeight.SemiBold, 25, -0.2f)
   /** A navigation-bar title. */

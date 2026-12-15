@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
@@ -27,8 +28,11 @@ import dev.pi.mobile.ComposerAction
 import dev.pi.mobile.R
 import dev.pi.mobile.theme.PiAccent
 import dev.pi.mobile.theme.PiAlertAction
+import dev.pi.mobile.theme.PiBarShape
 import dev.pi.mobile.theme.PiGlassBorder
+import dev.pi.mobile.theme.PiGlassEdge
 import dev.pi.mobile.theme.PiGlassFill
+import dev.pi.mobile.theme.PiGlassSheen
 import dev.pi.mobile.theme.PiGlass
 import dev.pi.mobile.theme.PiComposerShape
 import dev.pi.mobile.theme.PiDialog
@@ -83,11 +87,15 @@ internal fun ComposerDock(
   Column(
     modifier
       .fillMaxWidth()
-      .background(PiGlass)
       .onSizeChanged { onSizeChanged(it.height) }
       .imePadding()
       .navigationBarsPadding()
-      .padding(bottom = PiSpace.x2),
+      .padding(start = PiSpace.Bar, end = PiSpace.Bar, bottom = PiSpace.x2)
+      .clip(PiBarShape)
+      .background(PiGlass)
+      .drawBehind { drawRect(PiGlassSheen) }
+      .border(PiSpace.Hairline, PiGlassEdge, PiBarShape)
+      .padding(vertical = PiSpace.x1),
   ) {
     status()
     if (attachments.isNotEmpty()) {

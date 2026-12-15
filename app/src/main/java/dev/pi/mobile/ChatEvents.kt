@@ -5,6 +5,7 @@ import dev.pi.mobile.backend.ConsoleRedaction
 import dev.pi.mobile.backend.RuntimeOwner
 import dev.pi.mobile.backend.WorkspaceIdentity
 import dev.pi.mobile.chat.ApprovalReducer
+import dev.pi.mobile.chat.ApprovalState
 import dev.pi.mobile.chat.BotListReducer
 import dev.pi.mobile.chat.ChatEntry
 import dev.pi.mobile.chat.ComposerDraft
@@ -12,6 +13,7 @@ import dev.pi.mobile.chat.ComposerSnapshotReconciler
 import dev.pi.mobile.chat.DurableEvent
 import dev.pi.mobile.chat.DurableTranscriptReducer
 import dev.pi.mobile.chat.HumanAskReducer
+import dev.pi.mobile.chat.HumanAskState
 import dev.pi.mobile.chat.ModelKind
 import dev.pi.mobile.chat.SettingsUiReducer
 import dev.pi.mobile.chat.TranscriptFoldReducer
@@ -45,11 +47,14 @@ internal fun MainActivity.handle(event: DurableEvent) {
   }
   // A whole-history read rebuilds the transcript; a page of a longer conversation is merged, so the
   // read can never delete the rows it does not carry (the settle/load/switch reconcile).
-  is DurableEvent.History -> if (event.conversationId == null || event.conversationId == activeConversationId)
-    applyTranscript(reconcileOptimistic(DurableTranscriptReducer.applyHistory(transcript, event.rows, event.complete)))
+  is DurableEvent.History ->
+    if (event.conversationId == null || event.conversationId == activeConversationId) {
+      applyTranscript(reconcileOptimistic(DurableTranscriptReducer.applyHistory(transcript, event.rows, event.complete)))
+    }
   // The frame carries the rows the UI renders, so it merges them by id instead of re-requesting
   // the whole transcript. `history()` stays the reconciliation read on settle/switch/error.
-  is DurableEvent.Message -> if (event.conversationId == null || event.conversationId == activeConversationId) mergeMessage(event)
+  is DurableEvent.Message ->
+    if (event.conversationId == null || event.conversationId == activeConversationId) mergeMessage(event)
   is DurableEvent.Submitted -> {
     if (event.conversationId == null || event.conversationId == activeConversationId) busy = true
     requestRoster()
@@ -59,8 +64,9 @@ internal fun MainActivity.handle(event: DurableEvent) {
   }
   is DurableEvent.Settled -> {
     pendingFollowUps.remove(event.requestId)
-    if (event.conversationId == null || event.conversationId == activeConversationId)
+    if (event.conversationId == null || event.conversationId == activeConversationId) {
       busy = RuntimeOwner.isConversationActive(activeConversationId)
+    }
     // A manual job run finishes in the service, which owns the record; re-read it so the agent's
     // schedule line stops saying "Running" the moment it is not.
     refreshJobs()
@@ -94,11 +100,27 @@ internal fun MainActivity.handle(event: DurableEvent) {
   }
   is DurableEvent.HiddenBots -> hiddenBots = event.list
   // The gate is blocked on this card until it is answered, so it takes the screen.
-  is DurableEvent.ApprovalAsk -> event.state.card?.requestId?.let { pendingInteractions[it] = event; showNextInteraction() }
-  is DurableEvent.ApprovalSettled -> { pendingInteractions.remove(event.requestId); approval = ApprovalReducer.settled(approval, event.requestId); showNextInteraction() }
+  is DurableEvent.ApprovalAsk ->
+    event.state.card?.requestId?.let {
+      pendingInteractions[it] = event
+      showNextInteraction()
+    }
+  is DurableEvent.ApprovalSettled -> {
+    pendingInteractions.remove(event.requestId)
+    approval = ApprovalReducer.settled(approval, event.requestId)
+    showNextInteraction()
+  }
   // A question card takes the screen the same way an approval does: the run is stopped on it.
-  is DurableEvent.HumanAsk -> event.state.card?.requestId?.let { pendingInteractions[it] = event; showNextInteraction() }
-  is DurableEvent.HumanSettled -> { pendingInteractions.remove(event.requestId); humanAsk = HumanAskReducer.settled(humanAsk, event.requestId); showNextInteraction() }
+  is DurableEvent.HumanAsk ->
+    event.state.card?.requestId?.let {
+      pendingInteractions[it] = event
+      showNextInteraction()
+    }
+  is DurableEvent.HumanSettled -> {
+    pendingInteractions.remove(event.requestId)
+    humanAsk = HumanAskReducer.settled(humanAsk, event.requestId)
+    showNextInteraction()
+  }
   // The app-owned commands: the composer's skills-only autocomplete and the Resources sheet read
   // these rows. Nothing here expands a skill — the host expands it into the invoking turn's prompt.
   is DurableEvent.Commands -> commands = event.catalog.copy(loading = false)
@@ -170,6 +192,8 @@ internal fun MainActivity.handle(event: DurableEvent) {
     ConsoleRedaction.redact("unknown.event type=${event.type} ${event.payload}"),
   )
   }
+  // Read once per frame, so a sheet that gates on it cannot go stale while a turn starts or ends.
+  anyTurnActive = RuntimeOwner.turnActive
 }
 
 /** Apply a model-list event to the state for its model type. */
@@ -198,9 +222,15 @@ internal fun MainActivity.mergeMessage(event: DurableEvent.Message) {
   applyTranscript(next)
 }
 
-/** The host named the conversation it is reading: keep it for this workspace's next launch. */
+/**
+ * The host named the conversation it is reading: keep it for this workspace's next launch.
+ *
+ * A switch this screen did not ask for (a job opening its bot's chat) arrives without
+ * [resetForSessionChange] first, so what was typed in the chat being left is kept here as well.
+ */
 internal fun MainActivity.recordActiveConversation(id: Long) {
   if (activeConversationId != id) {
+    activeConversationId?.let { draftsByConversation[it] = ComposerDraft(draft, attachments) }
     val saved = draftsByConversation.remove(id) ?: ComposerDraft("")
     draft = saved.text
     attachments = saved.attachments
@@ -267,12 +297,15 @@ internal fun MainActivity.showNextInteraction() {
   when (first) {
     is DurableEvent.ApprovalAsk -> {
       if (approval.card?.requestId != first.state.card?.requestId) approval = first.state
-      humanAsk = dev.pi.mobile.chat.HumanAskState()
+      humanAsk = HumanAskState()
     }
     is DurableEvent.HumanAsk -> {
       if (humanAsk.card?.requestId != first.state.card?.requestId) humanAsk = first.state
-      approval = dev.pi.mobile.chat.ApprovalState()
+      approval = ApprovalState()
     }
-    else -> { approval = dev.pi.mobile.chat.ApprovalState(); humanAsk = dev.pi.mobile.chat.HumanAskState() }
+    else -> {
+      approval = ApprovalState()
+      humanAsk = HumanAskState()
+    }
   }
 }

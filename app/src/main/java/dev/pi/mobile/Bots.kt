@@ -85,7 +85,9 @@ internal fun MainActivity.saveBot(): Boolean {
  * rosters; the screen returns to the team, because the bot it was showing is no longer on it.
  */
 internal fun MainActivity.archiveBot(row: BotRow) {
-  if (busy) {
+  // The gate is the bot's own turn: archiving a working teammate would leave a reply running
+  // somewhere the roster no longer points.
+  if (row.isWorking || row.isWaiting) {
     noticeDialog = getString(R.string.notice_turn_in_flight)
     return
   }

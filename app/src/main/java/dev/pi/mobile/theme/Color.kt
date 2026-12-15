@@ -9,7 +9,7 @@ import androidx.compose.ui.graphics.Brush
  */
 val PiBackground = Color(0xFF100F0F)
 
-/** A grouped-list card: the one raised plane, a step above the page. */
+/** The Material scheme's surface. Grouped lists draw [PiGlassSurface]; this is what Material widgets fall back to. */
 val PiSurface = Color(0xFF252320)
 
 /** A field, a search box and a code plane. */
@@ -29,7 +29,7 @@ val PiMuted = Color(0xFFA39B91)
 /** Separators between rows, inside a card. */
 val PiHairline = Color(0xFF3D3934)
 
-/** systemBlue: selection, links, buttons, the send control. */
+/** The accent: selection, links, glyphs and a filled action. */
 val PiAccent = Color(0xFFE2CBA7)
 
 /** systemGreen: active work and an on switch. */
@@ -50,8 +50,11 @@ val PiGrabber = Color(0xFF5A5A5E)
 /** The dim behind a sheet or alert. */
 val PiScrim = Color(0xB3000000)
 
-/** A glass bar, sheet or button: its plane is translucent over what it covers. */
-val PiGlass = Color(0xFA1F1D1B)
+/**
+ * A glass bar pinned to a screen edge, the chat header and the composer. It is flat and nearly
+ * opaque, so the transcript scrolling beneath it never competes with its controls.
+ */
+val PiGlass = Color(0xFF1F1D1B)
 
 /** The hairline that catches the light on a glass edge. */
 val PiGlassBorder = Color(0x1FFFFFFF)
@@ -59,16 +62,27 @@ val PiGlassBorder = Color(0x1FFFFFFF)
 /** A light fill for a small glass control. */
 val PiGlassFill = Color(0x1FFFFFFF)
 
-/** An incoming iMessage bubble: the system's grey. */
+/** An incoming bubble: a warm grey a step above the page. */
 val PiBubbleIncoming = Color(0xFF2D2A27)
+/** The outgoing bubble keeps the familiar message blue. */
 val PiMessageBlue = Color(0xFF087BEE)
+/** Text on the message blue is white, never the page's ivory. */
 val PiMessageText = Color(0xFFFFFFFF)
 val PiMessageSecondary = Color(0xD9FFFFFF)
 
-/** Layered color and highlights suggest depth even when the platform cannot blur behind a view. */
+/** The page behind everything: layering that suggests depth where the platform cannot blur. */
 val PiBackdrop = Brush.verticalGradient(listOf(Color(0xFF211E1C), Color(0xFF171614), PiBackground))
+/** A floating glass plane, a card or the bottom navigation: the same layering under a lighter wash. */
 val PiGlassSurface = Brush.verticalGradient(listOf(Color(0xE337342F), Color(0xEB252320)))
+/** The hairline that catches the light on a floating plane's edge. */
 val PiGlassEdge = Brush.verticalGradient(listOf(Color(0x38F4E8D6), Color(0x0DF4E8D6)))
+
+/**
+ * The light a lens gathers along the top of a pane, drawn over a glass surface. The platform cannot
+ * blur what sits behind a view before Android 12, so shape, edge and this wash carry the material;
+ * without it a translucent block reads as a flat slab.
+ */
+val PiGlassSheen = Brush.verticalGradient(listOf(Color(0x1AFFFFFF), Color(0x00FFFFFF)))
 
 private val avatarBrushes = listOf(
   Brush.linearGradient(listOf(Color(0xFF827568), Color(0xFF544A43))),

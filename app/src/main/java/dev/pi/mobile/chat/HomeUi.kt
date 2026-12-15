@@ -1,7 +1,6 @@
 package dev.pi.mobile.chat
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -26,14 +24,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.style.TextAlign
 import dev.pi.mobile.AppVersion
 import dev.pi.mobile.PiIcons
 import dev.pi.mobile.R
@@ -46,7 +42,6 @@ import dev.pi.mobile.theme.PiGeometry
 import dev.pi.mobile.theme.PiInsetDivider
 import dev.pi.mobile.theme.PiLiveRule
 import dev.pi.mobile.theme.PiMuted
-import dev.pi.mobile.theme.PiOnAccent
 import dev.pi.mobile.theme.PiScreenFrame
 import dev.pi.mobile.theme.PiSecondary
 import dev.pi.mobile.theme.PiSpace
@@ -110,15 +105,17 @@ internal fun BotsHome(
           item(key = "no-bots") {
             // The front door is the first step, not an empty roster. A model is the app; without
             // one there is nothing a teammate could do, so that is the only action offered.
-            HomeEmptyState(
+            PiEmptyState(
               headline = stringResource(
                 if (hasModel) R.string.empty_roster_headline else R.string.empty_setup_headline,
               ),
               detail = stringResource(
                 if (hasModel) R.string.empty_roster_detail else R.string.empty_roster_setup_detail,
               ),
+              modifier = Modifier.padding(start = PiSpace.x8, end = PiSpace.x8, top = PiSpace.x16),
               actionLabel = stringResource(if (hasModel) R.string.new_bot else R.string.choose_model),
               onAction = if (hasModel) onNewBot else onOpenModels,
+              featured = true,
             )
           }
         } else {
@@ -126,10 +123,10 @@ internal fun BotsHome(
             PiCard(Modifier.padding(horizontal = PiSpace.Screen, vertical = PiSpace.x2)) {
               rows.forEachIndexed { index, row ->
                 if (index > 0) {
-                  // iOS aligns a list separator with the text, after the avatar.
-                  PiInsetDivider(startInset = PiSpace.Screen + PiGeometry.Avatar + PiSpace.x3)
+                  // iOS aligns a list separator with the text: past the number and the avatar.
+                  PiInsetDivider(startInset = PiSpace.Screen + PiSpace.x6 + PiGeometry.Avatar + PiSpace.x3)
                 }
-                ContactRow(row = row, onOpen = { onOpenBot(row) })
+                ContactRow(row = row, index = index + 1, onOpen = { onOpenBot(row) })
               }
             }
           }
@@ -173,29 +170,10 @@ internal fun BotsHome(
   }
 }
 
-/** The first action gets a clear place without filling an otherwise quiet screen. */
-@Composable
-private fun HomeEmptyState(headline: String, detail: String, actionLabel: String, onAction: () -> Unit) {
-  Column(
-    Modifier.fillMaxWidth().padding(start = PiSpace.x8, end = PiSpace.x8, top = PiSpace.x16),
-    horizontalAlignment = Alignment.CenterHorizontally,
-  ) {
-    Text(headline, style = PiType.EditorialTitle, color = PiForeground, textAlign = TextAlign.Center)
-    Spacer(Modifier.height(PiSpace.x2))
-    Text(detail, style = PiType.BodySmall, color = PiSecondary, textAlign = TextAlign.Center)
-    Spacer(Modifier.height(PiSpace.x6))
-    Box(
-      Modifier.clip(CircleShape).background(PiAccent).heightIn(min = PiSpace.Touch)
-        .piPressable(onClick = onAction).padding(horizontal = PiSpace.x6, vertical = PiSpace.x2),
-      contentAlignment = Alignment.Center,
-    ) {
-      Text(actionLabel, style = PiType.BodyStrong, color = PiOnAccent)
-    }
-  }
-}
-
 /**
- * A centered mark and quiet summary keep the roster as the focus.
+ * The masthead is a column header, not a poster: the mark at the left edge, the word set as large
+ * as the phone allows, and the team's state on one quiet line beneath it. Everything below starts
+ * on the same left edge, which is what makes the screen read as a grid.
  */
 @Composable
 private fun HomeMasthead(status: Color?, summary: String?) {
@@ -203,15 +181,24 @@ private fun HomeMasthead(status: Color?, summary: String?) {
     Modifier
       .fillMaxWidth()
       .padding(
-        top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + PiSpace.x6,
-        bottom = PiSpace.x6,
+        top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + PiSpace.x4,
+        start = PiSpace.Screen,
+        end = PiSpace.Screen,
+        bottom = PiSpace.x3,
       ),
-    horizontalAlignment = Alignment.CenterHorizontally,
   ) {
-    PiMark(size = PiGeometry.Mark, status = status)
+    PiMark(size = PiGeometry.MarkSm, status = status)
+    Spacer(Modifier.height(PiSpace.x4))
+    Text(
+      stringResource(R.string.tab_team).uppercase(),
+      style = PiType.Masthead,
+      color = PiForeground,
+      maxLines = 1,
+      softWrap = false,
+    )
     if (summary != null) {
-      Spacer(Modifier.height(PiSpace.x2))
-      Text(summary, style = PiType.Meta, color = PiSecondary)
+      Spacer(Modifier.height(PiSpace.x3))
+      Text(summary, style = PiType.Label, color = PiSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
   }
 }
@@ -221,7 +208,7 @@ private fun AddContactRow(onClick: () -> Unit) {
   Row(
     Modifier.fillMaxWidth().heightIn(min = PiSpace.Touch).piPressable(onClick = onClick)
       .padding(horizontal = PiSpace.Screen, vertical = PiSpace.x2),
-    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+    horizontalArrangement = Arrangement.Center,
     verticalAlignment = Alignment.CenterVertically,
   ) {
     Icon(painterResource(PiIcons.plus), contentDescription = null, tint = PiAccent,
@@ -236,15 +223,22 @@ private fun AddContactRow(onClick: () -> Unit) {
  * name's initials — never a fetched image.
  */
 @Composable
-private fun ContactRow(row: BotRow, onOpen: () -> Unit) {
+private fun ContactRow(row: BotRow, index: Int, onOpen: () -> Unit) {
   Row(
     Modifier
       .fillMaxWidth()
-      .heightIn(min = PiSpace.RowTall)
+      .heightIn(min = PiSpace.RegisterRow)
       .piPressable(onClick = onOpen)
       .padding(horizontal = PiSpace.Screen, vertical = PiSpace.x2),
     verticalAlignment = Alignment.CenterVertically,
   ) {
+    // The register's number: the grid device that turns a list of rows into a table.
+    Text(
+      index.toString().padStart(2, '0'),
+      style = PiType.MicroStrong,
+      color = PiMuted,
+      modifier = Modifier.width(PiSpace.x6),
+    )
     PiAvatar(initials = row.initials, identity = row.name, size = PiGeometry.Avatar)
     Spacer(Modifier.width(PiSpace.x3))
     Column(Modifier.weight(1f)) {

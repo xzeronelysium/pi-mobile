@@ -73027,6 +73027,28 @@ ${stderr}`);
 
   // src/catalog-sync.mjs
   init_buffer();
+
+  // src/deadline.mjs
+  init_buffer();
+  function deadlineSignal(timeoutMs, signal) {
+    let controller = new AbortController(), cause = "timeout", abort = () => {
+      cause = "aborted", controller.abort(signal?.reason);
+    };
+    signal?.aborted ? abort() : signal?.addEventListener("abort", abort, { once: !0 });
+    let expired = new Promise((resolve3) => {
+      let settle3 = () => resolve3(cause);
+      controller.signal.aborted ? settle3() : controller.signal.addEventListener("abort", settle3, { once: !0 });
+    }), timer = setTimeout(() => controller.abort(new Error(`Deadline of ${timeoutMs}ms exceeded`)), timeoutMs);
+    return {
+      signal: controller.signal,
+      expired,
+      dispose() {
+        clearTimeout(timer), signal?.removeEventListener("abort", abort);
+      }
+    };
+  }
+
+  // src/catalog-sync.mjs
   var MODELS_DEV_URL = "https://models.dev/api.json", MAX_CATALOG_BYTES = 12 * 1024 * 1024, PROVIDER_ALIASES = Object.freeze({
     fireworks: "fireworks-ai",
     together: "togetherai",
@@ -73108,15 +73130,9 @@ ${stderr}`);
       async refresh({ signal, force = !1, allowNetwork = !0 } = {}) {
         if (!allowNetwork) return { status: "offline", ...snapshot() };
         if (signal?.aborted) return { status: "aborted", ...snapshot() };
-        let outerSignal = signal, controller = new AbortController();
-        signal = controller.signal;
-        let timer, onAbort, deadline = new Promise((resolve3) => {
-          timer = setTimeout(() => {
-            controller.abort(), resolve3({ status: "failed", ...snapshot(), error: "models.dev request timed out" });
-          }, timeoutMs), onAbort = () => {
-            controller.abort(), resolve3({ status: "aborted", ...snapshot() });
-          }, outerSignal?.aborted ? onAbort() : outerSignal?.addEventListener("abort", onAbort, { once: !0 });
-        }), work = async () => {
+        let deadline = deadlineSignal(timeoutMs, signal);
+        signal = deadline.signal;
+        let expired = deadline.expired.then((cause) => cause === "timeout" ? { status: "failed", ...snapshot(), error: "models.dev request timed out" } : { status: "aborted", ...snapshot() }), work = async () => {
           let headers = { accept: "application/json" };
           meta.etag && !force && (headers["if-none-match"] = meta.etag);
           let response;
@@ -73152,9 +73168,9 @@ ${stderr}`);
           return signal.aborted ? { status: "aborted", ...snapshot() } : (overlay = next, meta = { etag, fetchedAt }, { status: "updated", ...snapshot(), overlay });
         };
         try {
-          return await Promise.race([work(), deadline]);
+          return await Promise.race([work(), expired]);
         } finally {
-          clearTimeout(timer), outerSignal?.removeEventListener("abort", onAbort);
+          deadline.dispose();
         }
       },
       /** What the last successful restore/refresh knows, for the refresh event. */
@@ -73370,25 +73386,21 @@ ${stderr}`);
     let openai = idsFromOpenAiDocument(body);
     return openai.length > 0 ? openai : idsFromGoogleDocument(body);
   }
-  function limitSignal(signal) {
-    try {
-      if (typeof AbortSignal.timeout != "function") return signal;
-      let timeout = AbortSignal.timeout(LIST_TIMEOUT_MS);
-      return signal ? typeof AbortSignal.any == "function" ? AbortSignal.any([signal, timeout]) : signal : timeout;
-    } catch {
-      return signal;
-    }
-  }
   async function getJson(transport4, url, { headers, signal } = {}) {
-    let limited = limitSignal(signal), response = await transport4(url, { method: "GET", headers, ...limited ? { signal: limited } : {} });
-    if (!response) return;
-    let status = typeof response.status == "number" ? response.status : 0, ok2 = response.ok === !0 || status >= 200 && status < 300, json2;
+    let deadline = deadlineSignal(LIST_TIMEOUT_MS, signal);
     try {
-      json2 = await response.json();
-    } catch {
-      json2 = void 0;
+      let response = await transport4(url, { method: "GET", headers, signal: deadline.signal });
+      if (!response) return;
+      let status = typeof response.status == "number" ? response.status : 0, ok2 = response.ok === !0 || status >= 200 && status < 300, json2;
+      try {
+        json2 = await response.json();
+      } catch {
+        json2 = void 0;
+      }
+      return { status, ok: ok2, json: json2 };
+    } finally {
+      deadline.dispose();
     }
-    return { status, ok: ok2, json: json2 };
   }
   var bearerFor = (credential) => {
     let key = credential?.type === "oauth" ? credential.access : credential?.key;
@@ -76989,6 +77001,26 @@ ${stderr}`);
 
   // src/sessions.mjs
   init_buffer();
+
+  // src/input-origin.mjs
+  init_buffer();
+  var ORIGIN_PREFIX = "[[pi-origin:";
+  function withInputOrigin(prompt, origin) {
+    if (!origin || !["job", "message", "delegate", "broadcast"].includes(origin.kind) || typeof origin.label != "string" || !origin.label.trim()) return prompt;
+    let body = String(origin.body ?? ""), message4 = `${origin.label} asks you: ${body}
+
+Answer ${origin.label} directly; your reply is returned as-is.`, handoff = `${origin.label} handed you this work: ${body}
+
+Do the work, then answer with what you made, found or decided. Your answer is returned to ${origin.label} verbatim.`, reconstructible = origin.kind === "job" ? prompt === body : origin.kind === "delegate" ? prompt === handoff : prompt === message4, metadata = { kind: origin.kind, label: origin.label, ...reconstructible ? {} : { body } };
+    return `${ORIGIN_PREFIX}${JSON.stringify(metadata)}]]
+${prompt}`;
+  }
+  function stripInputOrigin(prompt) {
+    return typeof prompt != "string" || !prompt.startsWith(ORIGIN_PREFIX) ? prompt : prompt.slice(prompt.indexOf(`
+`) + 1);
+  }
+
+  // src/sessions.mjs
   var PAGE_LIMIT = 200, LIST_SCAN = 100, NAME_LENGTH = 120;
   function normalizeName(value) {
     let text5 = typeof value == "string" ? value.replace(/\s+/g, " ").trim() : "";
@@ -77244,7 +77276,7 @@ ${stderr}`);
         lines2.push(`## Tool: ${row.name ?? "tool"} [${row.status ?? "pending"}]`, ""), row.arguments && lines2.push("```json", row.arguments, "```", ""), row.output && lines2.push("```", row.output, "```", "");
         continue;
       }
-      lines2.push(HEADINGS[row.role] ?? `## ${row.role}`, ""), row.attachments && lines2.push(`_(+${row.attachments} attachment${row.attachments === 1 ? "" : "s"})_`, ""), row.text && lines2.push(row.text, "");
+      lines2.push(HEADINGS[row.role] ?? `## ${row.role}`, ""), row.attachments && lines2.push(`_(+${row.attachments} attachment${row.attachments === 1 ? "" : "s"})_`, ""), row.text && lines2.push(row.role === "user" ? stripInputOrigin(row.text) : row.text, "");
     }
     return `${lines2.join(`
 `).replace(/\n+$/, "")}
@@ -77292,8 +77324,8 @@ ${stderr}`);
       }
       if (row.role === "thinking")
         return `<section class="row thinking"><h2>thinking</h2><p>${escapeHtml2(row.text ?? "")}</p></section>`;
-      let heading = escapeHtml2(row.role === "user" ? "user" : row.role === "assistant" ? "assistant" : row.role), attachments = row.attachments ? `<p class="attachments">(+${Number(row.attachments)} attachment${row.attachments === 1 ? "" : "s"})</p>` : "";
-      return `<section class="row ${escapeHtml2(row.role)}"><h2>${heading}</h2>${attachments}<p>${escapeHtml2(row.text ?? "")}</p></section>`;
+      let heading = escapeHtml2(row.role === "user" ? "user" : row.role === "assistant" ? "assistant" : row.role), attachments = row.attachments ? `<p class="attachments">(+${Number(row.attachments)} attachment${row.attachments === 1 ? "" : "s"})</p>` : "", text5 = row.role === "user" ? stripInputOrigin(row.text ?? "") : row.text ?? "";
+      return `<section class="row ${escapeHtml2(row.role)}"><h2>${heading}</h2>${attachments}<p>${escapeHtml2(text5)}</p></section>`;
     }).join(`
 `);
     return [
@@ -77824,19 +77856,6 @@ ${rest}` : block;
     }, { tag: !0 });
   }
 
-  // src/input-origin.mjs
-  init_buffer();
-  function withInputOrigin(prompt, origin) {
-    if (!origin || !["job", "message", "delegate", "broadcast"].includes(origin.kind) || typeof origin.label != "string" || !origin.label.trim()) return prompt;
-    let body = String(origin.body ?? ""), message4 = `${origin.label} asks you: ${body}
-
-Answer ${origin.label} directly; your reply is returned as-is.`, handoff = `${origin.label} handed you this work: ${body}
-
-Do the work, then answer with what you made, found or decided. Your answer is returned to ${origin.label} verbatim.`, reconstructible = origin.kind === "job" ? prompt === body : origin.kind === "delegate" ? prompt === handoff : prompt === message4, metadata = { kind: origin.kind, label: origin.label, ...reconstructible ? {} : { body } };
-    return `[[pi-origin:${JSON.stringify(metadata)}]]
-${prompt}`;
-  }
-
   // src/host/sessions.mjs
   function createSessionSurface({
     bridge: bridge3,
@@ -77933,13 +77952,13 @@ ${prompt}`;
         let handle = await forkSession(state2.conversation, at, config?.agent ? { agent: config.agent } : {}, context2), opened = await openSession(state2.harness, handle.id, context2, {});
         await activate(handle);
         let page2 = { items: opened.items, ...opened.cursor ? { next: opened.cursor } : {} };
-        return bridge3.emit({ type: "history", value: historyFrame(page2) }), await emitConversations(), { conversationId: handle.id, parent: opened.parent ?? null, at };
+        return bridge3.emit({ type: "history", conversationId: handle.id, value: historyFrame(page2) }), await emitConversations(), { conversationId: handle.id, parent: opened.parent ?? null, at };
       },
       /** Start a new context in the active conversation, optionally with a handoff note. */
       async resetSession(config = {}) {
         requireOpen();
         let value = await resetSession(state2.conversation, config?.handoff, context2), page2 = await state2.conversation.entries({ order: "ascending" }, 200, void 0, context2);
-        return bridge3.emit({ type: "session.reset", ...value, value }), bridge3.emit({ type: "history", value: historyFrame(page2) }), value;
+        return bridge3.emit({ type: "session.reset", ...value, value }), bridge3.emit({ type: "history", conversationId: state2.conversation.id, value: historyFrame(page2) }), value;
       },
       /**
        * Rename a conversation. The name written here is the one the list and the tree already report:

@@ -3,6 +3,7 @@ package dev.pi.mobile
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
+import dev.pi.mobile.backend.RuntimeOwner
 import dev.pi.mobile.chat.CommandDiscoveryReducer
 import dev.pi.mobile.chat.ExtensionsSheet
 import dev.pi.mobile.chat.McpSheet
@@ -69,13 +70,15 @@ internal fun MainActivity.SettingsSheetHost() {
         PickerSheet.Advanced -> AdvancedSheet(
           enabled = settings.advancedTools,
           onToggle = {
-            if (busy) {
+            // The switch restarts the runtime, so it waits for every conversation's turn, not
+            // only the one on screen.
+            if (anyTurnActive) {
               noticeDialog = getString(R.string.notice_tools_busy)
             } else {
               // The registry is built when the runtime opens, so the pack is applied by a restart —
               // not by a flag the current WebView would never re-read.
               settings = SettingsUiReducer.setAdvancedTools(settings, !settings.advancedTools)
-              dev.pi.mobile.backend.RuntimeOwner.close()
+              RuntimeOwner.close()
               startRuntime()
             }
           },
@@ -181,7 +184,8 @@ internal fun MainActivity.SettingsSheetHost() {
         )
         PickerSheet.Mcp -> McpSheet(
           state = mcp,
-          busy = busy,
+          // Connect, disconnect and remove change the tools every live turn can still call.
+          busy = anyTurnActive,
           query = commandQuery,
           onQuery = { commandQuery = it },
           onDraftName = { mcp = McpUiReducer.setDraftName(mcp, it) },

@@ -17,6 +17,7 @@
 // throws — failures report as "not listed", which is what selects the overlay fallback.
 
 import { providerAlias } from './catalog-sync.mjs';
+import { deadlineSignal } from './deadline.mjs';
 
 /** Per-request ceiling for a provider list call; the transport enforces its own larger caps. */
 export const LIST_TIMEOUT_MS = 15_000;
@@ -102,32 +103,24 @@ export function idsFromListDocument(body) {
   return openai.length > 0 ? openai : idsFromGoogleDocument(body);
 }
 
-/** The caller's signal with a ceiling, where the runtime supports one. */
-function limitSignal(signal) {
-  try {
-    if (typeof AbortSignal.timeout !== 'function') return signal;
-    const timeout = AbortSignal.timeout(LIST_TIMEOUT_MS);
-    if (!signal) return timeout;
-    if (typeof AbortSignal.any === 'function') return AbortSignal.any([signal, timeout]);
-    return signal;
-  } catch {
-    return signal;
-  }
-}
-
+/** One list call, bounded by [LIST_TIMEOUT_MS]. */
 async function getJson(transport, url, { headers, signal } = {}) {
-  const limited = limitSignal(signal);
-  const response = await transport(url, { method: 'GET', headers, ...(limited ? { signal: limited } : {}) });
-  if (!response) return undefined;
-  const status = typeof response.status === 'number' ? response.status : 0;
-  const ok = response.ok === true || (status >= 200 && status < 300);
-  let json;
+  const deadline = deadlineSignal(LIST_TIMEOUT_MS, signal);
   try {
-    json = await response.json();
-  } catch {
-    json = undefined;
+    const response = await transport(url, { method: 'GET', headers, signal: deadline.signal });
+    if (!response) return undefined;
+    const status = typeof response.status === 'number' ? response.status : 0;
+    const ok = response.ok === true || (status >= 200 && status < 300);
+    let json;
+    try {
+      json = await response.json();
+    } catch {
+      json = undefined;
+    }
+    return { status, ok, json };
+  } finally {
+    deadline.dispose();
   }
-  return { status, ok, json };
 }
 
 const bearerFor = credential => {

@@ -12,6 +12,7 @@
 //   exportConversation()-> the `export` payload         (no reducer yet; the whole document)
 
 import { AgentDoc, defineDoc, InboxDoc, ROOT_CONVERSATION_ID } from '@earendil-works/pi-durable';
+import { stripInputOrigin } from './input-origin.mjs';
 import { projectTranscript } from './ui.mjs';
 
 /** Entries read per history page when opening a conversation. */
@@ -416,7 +417,7 @@ function renderMarkdown(conversationId, rows, meta) {
     }
     lines.push(HEADINGS[row.role] ?? `## ${row.role}`, '');
     if (row.attachments) lines.push(`_(+${row.attachments} attachment${row.attachments === 1 ? '' : 's'})_`, '');
-    if (row.text) lines.push(row.text, '');
+    if (row.text) lines.push(row.role === 'user' ? stripInputOrigin(row.text) : row.text, '');
   }
   return `${lines.join('\n').replace(/\n+$/, '')}\n`;
 }
@@ -483,7 +484,8 @@ function renderHtml(conversationId, rows, meta) {
     const attachments = row.attachments
       ? `<p class="attachments">(+${Number(row.attachments)} attachment${row.attachments === 1 ? '' : 's'})</p>`
       : '';
-    return `<section class="row ${escapeHtml(row.role)}"><h2>${heading}</h2>${attachments}<p>${escapeHtml(row.text ?? '')}</p></section>`;
+    const text = row.role === 'user' ? stripInputOrigin(row.text ?? '') : (row.text ?? '');
+    return `<section class="row ${escapeHtml(row.role)}"><h2>${heading}</h2>${attachments}<p>${escapeHtml(text)}</p></section>`;
   }).join('\n');
   return [
     '<!DOCTYPE html>',
@@ -508,6 +510,9 @@ function renderHtml(conversationId, rows, meta) {
 /**
  * Export a conversation's committed transcript. `limit` caps the entries read and the result says
  * `truncated` when it did; an unsupported format is rejected rather than guessed.
+ *
+ * Markdown and HTML leave out the origin hint ahead of an automated input, because the timeline
+ * shows it as a card instead of as the person's words. JSON and JSONL keep every row verbatim.
  */
 export async function exportConversation(conversation, { format = 'markdown', includeThinking = false, limit = EXPORT_LIMIT, now = Date.now } = {}, context) {
   if (!EXPORT_TARGETS.includes(format)) throw new Error(`Unsupported export format: ${format}`);

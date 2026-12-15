@@ -24,8 +24,13 @@ sealed interface TranscriptRow {
 /** Pure transcript → display-row folding. No Android dependencies so it stays unit-testable. */
 object TranscriptGrouping {
   private val textBlockSuffix = Regex(":text[0-9]+$")
-  /** Show only the last answer in each turn, after the current turn has finished. */
-  fun visibleRows(entries: List<ChatEntry>, busy: Boolean = false): List<TranscriptRow> {
+  /**
+   * The rows a conversation shows: every message, each turn's last answer, and only the work runs
+   * that failed. Text written before a tool call was the agent's process, so it folds away with the
+   * call. The text after the last call is the answer, and it stays on screen while it streams and
+   * after the turn ends.
+   */
+  fun visibleRows(entries: List<ChatEntry>): List<TranscriptRow> {
     val rows = group(entries)
     val finalAnswers = mutableSetOf<Int>()
     val currentAnswer = mutableListOf<Int>()
@@ -47,13 +52,24 @@ object TranscriptGrouping {
         currentAnswer.add(index)
       }
     }
-    if (!busy) finalAnswers.addAll(currentAnswer)
+    finalAnswers.addAll(currentAnswer)
     return rows.filterIndexed { index, row ->
       when (row) {
         is TranscriptRow.Work -> hasError(row.entries)
         is TranscriptRow.Message -> row.entry !is ChatEntry.Assistant || index in finalAnswers
       }
     }
+  }
+
+  /**
+   * True while the bot works and no reply text is on screen yet. The answer streams in place, so
+   * once it is visible it is the live indication and the typing bubble steps aside.
+   */
+  fun showsTyping(rows: List<TranscriptRow>, busy: Boolean): Boolean {
+    if (!busy) return false
+    val last = rows.lastOrNull() as? TranscriptRow.Message ?: return true
+    val entry = last.entry
+    return entry !is ChatEntry.Assistant || entry.markdown.isBlank()
   }
 
   /** Rows that count as agent machinery and fold into a [TranscriptRow.Work]. */

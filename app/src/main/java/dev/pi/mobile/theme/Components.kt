@@ -32,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.foundation.shape.GenericShape
@@ -67,11 +68,15 @@ fun PiScreenFrame(content: @Composable () -> Unit) {
 /**
  * A grouped list: rows stacked inside one rounded plane, separated by insets. This is the app's
  * only list shape, so a roster, an action sheet and a settings page all read as the same object.
+ *
+ * The sheen is what makes the plane read as glass rather than paint: the surface gradient is the
+ * material, the sheen is the light falling on it.
  */
 @Composable
 fun PiCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
   Column(
     modifier.fillMaxWidth().clip(PiCardShape).background(PiGlassSurface)
+      .drawBehind { drawRect(PiGlassSheen) }
       .border(PiSpace.Hairline, PiGlassEdge, PiCardShape),
     content = content,
   )
@@ -111,11 +116,11 @@ fun PiSectionHeader(text: String, modifier: Modifier = Modifier) {
   )
 }
 
-/** A glyph on its tinted iOS-style square, for a settings or action row. */
+/** A glyph on its tinted rounded square, for a settings or action row. */
 @Composable
 fun PiIconTile(glyph: Painter, tint: Color, modifier: Modifier = Modifier) {
   Box(
-    modifier.size(PiGeometry.IconTile).clip(PiCardShape).background(tint),
+    modifier.size(PiGeometry.IconTile).clip(PiTileShape).background(tint),
     contentAlignment = Alignment.Center,
   ) {
     Icon(glyph, contentDescription = null, tint = PiOnAccent, modifier = Modifier.size(PiGeometry.IconMd))
@@ -181,11 +186,17 @@ fun PiEmptyState(
   onAction: (() -> Unit)? = null,
   /** A subordinate empty region inside a sheet that still has other controls. */
   compact: Boolean = false,
+  /** The front door, where the first action is the point of the screen: a display title and a filled action. */
+  featured: Boolean = false,
 ) {
   Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
     Text(
       headline,
-      style = if (compact) PiType.Header else PiType.QuietDisplay,
+      style = when {
+        compact -> PiType.Header
+        featured -> PiType.EditorialTitle
+        else -> PiType.QuietDisplay
+      },
       color = PiForeground,
       textAlign = TextAlign.Center,
     )
@@ -198,15 +209,29 @@ fun PiEmptyState(
     )
     if (actionLabel != null && onAction != null) {
       Spacer(Modifier.height(PiSpace.x6))
-      Text(
-        actionLabel,
-        style = PiType.Ui,
-        color = PiAccent,
-        modifier = Modifier
-          .heightIn(min = PiSpace.Touch)
-          .piPressable(onClick = onAction)
-          .padding(horizontal = PiSpace.x4, vertical = PiSpace.x2),
-      )
+      if (featured) {
+        Box(
+          Modifier
+            .clip(CircleShape)
+            .background(PiAccent)
+            .heightIn(min = PiSpace.Touch)
+            .piPressable(onClick = onAction)
+            .padding(horizontal = PiSpace.x6, vertical = PiSpace.x2),
+          contentAlignment = Alignment.Center,
+        ) {
+          Text(actionLabel, style = PiType.BodyStrong, color = PiOnAccent)
+        }
+      } else {
+        Text(
+          actionLabel,
+          style = PiType.Ui,
+          color = PiAccent,
+          modifier = Modifier
+            .heightIn(min = PiSpace.Touch)
+            .piPressable(onClick = onAction)
+            .padding(horizontal = PiSpace.x4, vertical = PiSpace.x2),
+        )
+      }
     }
   }
 }

@@ -6,41 +6,31 @@ Notable changes to pi-bot are documented here. Entries are grouped by release; d
 
 - Conversations can run independently: switching teammates keeps turns running, retains per-chat
   drafts, and routes completion and approval events without changing another chat's state.
-- Refined the empty team screen and floating navigation with clearer proportions and a more
-  prominent first action.
 - Provider discovery applies fresh model metadata before listing, queues sign-in refreshes that
   overlap another refresh, and uses the same reasoning-effort capabilities for the picker and
   runtime. New models with unknown reasoning options no longer inherit another model's levels.
-- Added a restrained editorial palette and serif name treatment across the roster and chat header.
-- Refined the team and chat surfaces with softer neutral glass, matching teammate initials,
-  quieter edges, and a separate add action below the roster.
+- The interface has one editorial look: warm dark neutrals with ivory text and a champagne accent,
+  serif teammate names and the centred Pi mark over a grouped glass roster, with floating
+  navigation and an add row under the roster. Startup and an empty roster each have their own
+  state: a first run with no model offers the model picker, and once a model is selected the empty
+  roster offers the first teammate. Alerts, grouped settings sheets and switches keep the
+  platform's shapes, and type is the system sans face throughout — monospace remains only for code
+  and machine output.
+- A chat is iMessage to the edge: blue outgoing bubbles with white text and grey incoming bubbles
+  with tails, grouped runs with tight spacing, bubbles that fit a short message, and long messages
+  previewed and expanded on request.
+  Its glass header carries the teammate's initials and a round back control, and its glass composer
+  a circular plus and send, with a stop while a reply runs. A typing bubble shows until the first
+  token of a reply arrives.
 - Teammate handoffs refuse a busy conversation and withdraw an input that remains queued, instead
   of leaving the calling bot waiting indefinitely for a run that did not start.
 - Teammate messages, handoffs and scheduled runs carry their origin into the timeline and appear
   as compact event cards instead of looking like messages typed by the person.
 - Bots are instructed to answer concisely and skip routine process narration. The timeline hides
-  routine tool and thinking steps and interim bot messages, showing only each completed turn's
-  final answer; failures remain visible.
-- Conversations use blue outgoing bubbles with white text, a centered contact avatar, and compact
-  previews for long messages that expand on request. Short outgoing bubbles fit their contents.
-- The team screen and shared surfaces use a layered, cool-toned glass treatment, with a centered
-  mark, an add row in the roster and floating navigation.
-- The team screen now shows its activity summary and offers a direct add button when a roster
-  exists. Startup has its own state, and activity labels sit beneath each teammate's job so names
-  have more room on narrow screens.
-- The chat is iMessage to the edge: blue outgoing bubbles and grey incoming bubbles with tails,
-  grouped runs with tight spacing, a typing bubble while a reply's first token is on its way, a
-  glass navigation bar with one round chevron and no wordmark beside it, a glass composer with a
-  circular plus and send, and a glass More sheet. The team screen opens on the centred mark — a
-  Didone pi in warm ivory, hairline crossbar and tapered stems, with no container — instead of the
-  word "Team".
-- The whole interface is now in the platform's own idiom: a 34 pt large title over a grouped,
-  inset card list; a navigation bar with a blue back label, a centred title and one action; blue
-  outgoing chat bubbles against plain assistant prose; a filled composer with a circular send and
-  a stop while a reply runs; iOS alerts in place of Material dialogs; grouped settings sheets that
-  hug their content; green switches; and system blue, green, orange and red for selection, work,
-  attention and destruction. Type is the system sans face throughout — monospace remains only for
-  code and machine output. The terminal look is gone.
+  routine tool and thinking steps and the text a bot writes between tool calls, keeping each turn's
+  answer — which streams in as it is written — and any failure.
+- Each teammate's row shows its initials and whether it is working or waiting, with the state
+  under its job, and the team's activity summary sits under the mark.
 - Ease-of-use pass on the two screens. A chat has a back control in its header instead of only an
   unselected bottom tab; the schedule band is always present, so a bot with no jobs offers its first
   schedule in one tap rather than three through About; a running reply can be stopped even with text
@@ -51,9 +41,8 @@ Notable changes to pi-bot are documented here. Entries are grouped by release; d
   selection — and that same answer is what a turn is sent with. Before, a bot whose model the catalog
   no longer listed showed one model and ran another, and the effort picker offered levels for a model
   that was not the one about to run.
-- A roster row always answers a tap. Stepping back into the chat that is currently working is now a
-  plain navigation, and opening a different bot while a reply is running says so instead of doing
-  nothing.
+- A roster row always answers a tap: stepping back into the chat that is currently working is a
+  plain navigation.
 - Floating layers take a soft corner and the MORE sheet rises and settles instead of appearing at
   once; the page grid stays square, and both follow the system's reduced-motion setting.
 - Removed state and helpers nothing on screen used: the typed API-key draft and `setKey`, and five

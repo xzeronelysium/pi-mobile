@@ -54,8 +54,27 @@ class TranscriptGroupingTest {
       user("u2"), assistant("draft2"), tool("t2"), assistant("final2"))
     assertEquals(listOf("u1", "final1", "u2", "final2"),
       TranscriptGrouping.visibleRows(entries).map { it.key })
-    assertEquals(listOf("u1", "final1", "u2"),
-      TranscriptGrouping.visibleRows(entries, busy = true).map { it.key })
+  }
+
+  @Test
+  fun theAnswerStaysOnScreenWhileItStreams() {
+    val entries = listOf(user("u1"), assistant("final1"), user("u2"), assistant("draft"), tool("t2"),
+      assistant("streaming"))
+    assertEquals(listOf("u1", "final1", "u2", "streaming"),
+      TranscriptGrouping.visibleRows(entries).map { it.key })
+  }
+
+  @Test
+  fun theTypingBubbleYieldsToTheFirstReplyText() {
+    val waiting = TranscriptGrouping.visibleRows(listOf(user("u1")))
+    val working = TranscriptGrouping.visibleRows(
+      listOf(user("u1"), tool("t1", status = ChatEntry.ToolStatus.Running)),
+    )
+    val answering = TranscriptGrouping.visibleRows(listOf(user("u1"), assistant("first token")))
+    assertTrue(TranscriptGrouping.showsTyping(waiting, busy = true))
+    assertTrue(TranscriptGrouping.showsTyping(working, busy = true))
+    assertFalse(TranscriptGrouping.showsTyping(answering, busy = true))
+    assertFalse(TranscriptGrouping.showsTyping(waiting, busy = false))
   }
 
   @Test

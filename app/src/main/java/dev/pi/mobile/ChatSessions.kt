@@ -5,7 +5,10 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import dev.pi.mobile.chat.ApprovalState
 import dev.pi.mobile.chat.CommandCatalog
+import dev.pi.mobile.chat.ComposerDraft
+import dev.pi.mobile.chat.HumanAskState
 import dev.pi.mobile.chat.McpState
 
 // ---------------------------------------------------------------------------
@@ -33,7 +36,7 @@ internal fun MainActivity.requestRoster() {
  * the conversation it actually switched to, and asking earlier would render the old rows.
  */
 internal fun MainActivity.resetForSessionChange() {
-  activeConversationId?.let { draftsByConversation[it] = dev.pi.mobile.chat.ComposerDraft(draft, attachments) }
+  activeConversationId?.let { draftsByConversation[it] = ComposerDraft(draft, attachments) }
   applyTranscript(emptyList())
   optimisticRowIds = emptySet()
   busy = false
@@ -58,8 +61,8 @@ internal fun MainActivity.resetForWorkspaceChange() {
   pendingSends.clear()
   pendingFollowUps.clear()
   pendingInteractions.clear()
-  approval = dev.pi.mobile.chat.ApprovalState()
-  humanAsk = dev.pi.mobile.chat.HumanAskState()
+  approval = ApprovalState()
+  humanAsk = HumanAskState()
   commands = CommandCatalog(loading = true)
   mcp = McpState()
 }

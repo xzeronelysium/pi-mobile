@@ -186,7 +186,7 @@ export function createSessionSurface({
       const opened = await openDurableSession(state.harness, handle.id, context, {});
       await activate(handle);
       const page = { items: opened.items, ...(opened.cursor ? { next: opened.cursor } : {}) };
-      bridge.emit({ type: 'history', value: historyFrame(page) });
+      bridge.emit({ type: 'history', conversationId: handle.id, value: historyFrame(page) });
       await emitConversations();
       return { conversationId: handle.id, parent: opened.parent ?? null, at };
     },
@@ -197,7 +197,7 @@ export function createSessionSurface({
       const value = await resetDurableSession(state.conversation, config?.handoff, context);
       const page = await state.conversation.entries({ order: 'ascending' }, 200, undefined, context);
       bridge.emit({ type: 'session.reset', ...value, value });
-      bridge.emit({ type: 'history', value: historyFrame(page) });
+      bridge.emit({ type: 'history', conversationId: state.conversation.id, value: historyFrame(page) });
       return value;
     },
 

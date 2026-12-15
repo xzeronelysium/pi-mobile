@@ -69,8 +69,8 @@ import dev.pi.mobile.theme.PiType
 import dev.pi.mobile.theme.piPressable
 
 // The chrome's colours are the tokens in `theme/Color.kt`, imported above; nothing here declares
-// one. Sheets are [PiBackground] with a grabber; cards and fields are [PiCodeSurface] and
-// [dev.pi.mobile.theme.PiSurface]; selection is the system blue.
+// one. Sheets are [PiBackground] with a grabber; cards and fields are [PiCodeSurface]; selection
+// is the accent.
 
 // ---------------------------------------------------------------------------
 // Settings chrome: the sheet container, its rows and its fields

@@ -22,6 +22,12 @@ object PiSpace {
 
   /** The page margin, and the inset a grouped card's content aligns to. */
   val Screen = 16.dp
+
+  /** How far a floating bar stands off the screen edge. */
+  val Bar = 10.dp
+
+  /** A roster row is taller than a settings row: it carries a name, a job and a state. */
+  val RegisterRow = 76.dp
   /** The minimum comfortable target. */
   val Touch = 44.dp
   /** A list row: two lines of text and air. */

@@ -15,6 +15,7 @@
 // That way a curated pi-ai value — e.g. a context window that encodes an API's real cap — is not
 // replaced by a broader platform figure.
 
+import { deadlineSignal } from './deadline.mjs';
 import { THINKING_LEVELS } from './thinking.mjs';
 
 export const MODELS_DEV_URL = 'https://models.dev/api.json';
@@ -157,20 +158,12 @@ export function createCatalogSync({ transport, store, url = MODELS_DEV_URL, prov
     async refresh({ signal, force = false, allowNetwork = true } = {}) {
       if (!allowNetwork) return { status: 'offline', ...snapshot() };
       if (signal?.aborted) return { status: 'aborted', ...snapshot() };
-      const outerSignal = signal;
-      const controller = new AbortController();
-      signal = controller.signal;
-      let timer;
-      let onAbort;
-      const deadline = new Promise(resolve => {
-        timer = setTimeout(() => {
-          controller.abort();
-          resolve({ status: 'failed', ...snapshot(), error: 'models.dev request timed out' });
-        }, timeoutMs);
-        onAbort = () => { controller.abort(); resolve({ status: 'aborted', ...snapshot() }); };
-        if (outerSignal?.aborted) onAbort();
-        else outerSignal?.addEventListener('abort', onAbort, { once: true });
-      });
+      const deadline = deadlineSignal(timeoutMs, signal);
+      signal = deadline.signal;
+      // A transport that never notices the signal must not hold the refresh open.
+      const expired = deadline.expired.then(cause => (cause === 'timeout'
+        ? { status: 'failed', ...snapshot(), error: 'models.dev request timed out' }
+        : { status: 'aborted', ...snapshot() }));
       const work = async () => {
         const headers = { accept: 'application/json' };
         if (meta.etag && !force) headers['if-none-match'] = meta.etag;
@@ -214,10 +207,9 @@ export function createCatalogSync({ transport, store, url = MODELS_DEV_URL, prov
         return { status: 'updated', ...snapshot(), overlay };
       };
       try {
-        return await Promise.race([work(), deadline]);
+        return await Promise.race([work(), expired]);
       } finally {
-        clearTimeout(timer);
-        outerSignal?.removeEventListener('abort', onAbort);
+        deadline.dispose();
       }
     },
 

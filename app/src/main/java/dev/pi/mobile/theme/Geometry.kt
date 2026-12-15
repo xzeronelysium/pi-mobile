@@ -25,6 +25,8 @@ object PiGeometry {
   val Avatar = 40.dp
   /** The masthead / empty-room Pi mark. */
   val Mark = 40.dp
+  /** The mark at a masthead's corner, beside the wordmark. */
+  val MarkSm = 28.dp
   /** Activity dot on an avatar or list row. */
   val Dot = 8.dp
   /** Status tag square. */
@@ -40,21 +42,28 @@ object PiGeometry {
   /** The accent rail's length; its width is [PiSpace.RailWidth]. */
   val Rail = 24.dp
   /** A grouped card's corner. */
-  val CardRadius = 20.dp
+  val CardRadius = 26.dp
+  /** A settings glyph's tinted tile: a rounded square, whatever a card's corner is. */
+  val TileRadius = 12.dp
   /** A floating layer's corner: an alert, a sheet, a field. */
-  val FloatingRadius = 16.dp
+  val FloatingRadius = 20.dp
   /** The filled send circle. */
   val SendCircle = 32.dp
   /** A circular glass control on a bar. */
   val GlassButton = 44.dp
   /** A chat bubble's corner. */
-  val BubbleRadius = 18.dp
+  val BubbleRadius = 20.dp
   /** The composer field's pill. */
-  val ComposerRadius = 20.dp
+  val ComposerRadius = 31.dp
+  /** A bar or dock that floats clear of the screen edge. */
+  val BarRadius = 26.dp
 }
 
 /** A grouped card: rows stacked inside one rounded plane. */
 val PiCardShape = RoundedCornerShape(PiGeometry.CardRadius)
+
+/** A settings glyph's tinted tile. */
+val PiTileShape = RoundedCornerShape(PiGeometry.TileRadius)
 
 /** A sheet rising from the bottom edge: soft on top, flush with the screen below. */
 val PiSheetShape = RoundedCornerShape(topStart = PiGeometry.CardRadius, topEnd = PiGeometry.CardRadius)
@@ -64,6 +73,9 @@ val PiDialogShape = RoundedCornerShape(PiGeometry.FloatingRadius)
 
 /** The composer's input pill. */
 val PiComposerShape = RoundedCornerShape(PiGeometry.ComposerRadius)
+
+/** A bar or dock that floats clear of the screen edge. */
+val PiBarShape = RoundedCornerShape(PiGeometry.BarRadius)
 
 /** A chat bubble. */
 val PiBubbleShape = RoundedCornerShape(PiGeometry.BubbleRadius)

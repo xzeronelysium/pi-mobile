@@ -19,9 +19,10 @@ import org.json.JSONObject
  *
  * A job run is three steps, each awaited on a real event rather than a timer guess: open the bot's
  * own conversation (`Switched`), hand the model the prompt (`Submitted`), and wait for the durable
- * turn to settle (`Settled`). The runtime allows one turn at a time, so the daemon is a queue of one
- * runner — it never races a person, and it never starts a job while the app is on screen, because a
- * job that yanks the conversation the person is reading is not "working automatically".
+ * turn to settle (`Settled`). Conversations run independently, but a job still gets the device to
+ * itself: the daemon is a queue of one runner that never starts beside a live turn. It never races
+ * a person, and it never starts a job while the app is on screen, because a job that yanks the
+ * conversation the person is reading is not "working automatically".
  *
  * The two guarantees that keep a phone honest:
  *
@@ -161,7 +162,7 @@ class JobDaemon(
     val next = queue.first()
     if (!next.manual && RuntimeOwner.uiVisible) return
     if (RuntimeOwner.turnActive) {
-      // The runtime refuses a second send; retry after the current turn has had a moment to settle.
+      // Another conversation's turn is live; retry after it has had a moment to settle.
       main.postDelayed({ pump() }, TURN_BUSY_RETRY_MILLIS)
       return
     }

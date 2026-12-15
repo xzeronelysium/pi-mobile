@@ -81,8 +81,9 @@ time, and a missed run is due once rather than once per missed window.
 
 `JobDaemon` (`jobs/JobDaemon.kt`) is the only thing that runs a job. It waits for `ready`, opens the
 bot's own conversation (`openBot`), waits for the `session` frame that proves the switch, sends the
-prompt through the bridge (`send`), and waits for the durable turn to settle. One turn at a time —
-the runtime refuses two sends, so the daemon serializes and never races a person. A due job is
+prompt through the bridge (`send`), and waits for the durable turn to settle. Conversations run
+independently — one turn per conversation — but a job still gets the device to itself: the daemon
+never starts a job beside a live turn, so it never races a person. A due job is
 deferred while `RuntimeOwner` says the UI is visible, which is what "runs when you leave" means.
 After a scheduled run the pre-job conversation is restored when no screen is attached; a `Run now`
 keeps the bot on screen. While a run is in flight the service's ongoing line says what is running, a
@@ -165,6 +166,8 @@ The multi-agent tools, including the Chief of Staff (CoS) role:
   core and Advanced. The flag lives on the record (`bots.mjs`); it is no longer offered in the
   create dialog and is not a roster badge, so the default UI stays a plain roster.
 - **`message_bot`** — ask a teammate a question; their own turn runs, their reply returns as-is.
+  A teammate that is already working refuses the request, and an input that would stay queued is
+  withdrawn, so the caller gets an error instead of waiting on a turn that never started.
 - **`delegate_bot`** — hand a piece of work over. The brief must stand on its own (at least the
   eighty characters of figures, names, links and constraints the work needs) and is refused when it
   is too thin, because the delegatee cannot see the delegator's conversation. The delegation lands

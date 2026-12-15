@@ -193,7 +193,7 @@ test('the packaged asset is byte-for-byte what the current source builds', async
     assert.ok(fresh.length > 0, 'the build produced an empty bundle');
     assert.equal(
       digest(fresh),
-      'e8b12732fa3008e0069e59f80eff3ee4ec5eff29f26fab4ab01d712e14b14350',
+      'ee5dfdada7df6a02aa76d3af0d01153f661782b35734bf4ccf721ee2407dc196',
       'the runtime build changed; rebuild app/src/main/assets/native-runtime/runtime.js',
     );
     const shipped = await readFile(SHIPPED_BUNDLE);

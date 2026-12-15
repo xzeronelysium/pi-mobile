@@ -6,7 +6,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
 
-private val SystemColorScheme = darkColorScheme(
+private val PiColorScheme = darkColorScheme(
   primary = PiAccent,
   onPrimary = PiOnAccent,
   secondary = PiSecondary,
@@ -24,7 +24,7 @@ private val SystemColorScheme = darkColorScheme(
   outlineVariant = PiHairline,
 )
 
-private val SystemShapes = Shapes(
+private val PiShapes = Shapes(
   extraSmall = PiCardShape,
   small = PiCardShape,
   medium = PiDialogShape,
@@ -33,7 +33,7 @@ private val SystemShapes = Shapes(
 )
 
 /**
- * The app's one theme: iOS system colours in dark mode.
+ * The app's one theme: warm dark neutrals, ivory text and one champagne accent.
  *
  * Material widgets inherit the palette and the typography; content composables read [PiType] and
  * the colour tokens directly. There is no light variant or dynamic colour, so this takes no
@@ -42,9 +42,9 @@ private val SystemShapes = Shapes(
 @Composable
 fun PiAITheme(content: @Composable () -> Unit) {
   MaterialTheme(
-    colorScheme = SystemColorScheme,
+    colorScheme = PiColorScheme,
     typography = Typography,
-    shapes = SystemShapes,
+    shapes = PiShapes,
     content = content,
   )
 }

@@ -4,6 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fauxAssistantMessage, fauxText, fauxThinking, fauxToolCall } from '@earendil-works/pi-ai/providers/faux';
+import { withInputOrigin } from '../src/input-origin.mjs';
 import { EXPORT_FORMATS, exportConversation } from '../src/sessions.mjs';
 import { withFauxHarness } from './support/durable.mjs';
 
@@ -49,6 +50,22 @@ test('exportConversation folds a tool result onto one tool row with its status',
     assert.equal(headings.filter(line => line.startsWith('## Tool: bash')).length, 1);
     assert.equal(headings.filter(line => line.startsWith('## User')).length, 1);
     assert.match(content, /## Tool: bash \[(ok|error)\]/);
+  });
+});
+
+test('exportConversation leaves the origin hint out of the readable document', async () => {
+  await withFauxHarness(async ({ context, faux, root }) => {
+    const prompt = withInputOrigin('Check the inbox', { kind: 'job', label: 'Morning', body: 'Check the inbox' });
+    await turn(context, faux, root, [fauxAssistantMessage('all clear')], { prompt, requestId: 'e5' });
+
+    const markdown = await exportConversation(root, { format: 'markdown', now: 0 }, context);
+    assert.equal(markdown.content.includes('[[pi-origin:'), false);
+    assert.equal(markdown.content.includes('Check the inbox'), true);
+    const html = await exportConversation(root, { format: 'html', now: 0 }, context);
+    assert.equal(html.content.includes('[[pi-origin:'), false);
+    // The structured formats stay a verbatim copy of what was stored.
+    const json = await exportConversation(root, { format: 'json', now: 0 }, context);
+    assert.equal(JSON.parse(json.content).messages.find(row => row.role === 'user').text, prompt);
   });
 });
 

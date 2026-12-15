@@ -39,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -56,6 +57,8 @@ import dev.pi.mobile.PiLogo
 import dev.pi.mobile.R
 import dev.pi.mobile.theme.PiAccent
 import dev.pi.mobile.theme.PiAvatar
+import dev.pi.mobile.theme.PiBarShape
+import dev.pi.mobile.theme.PiGlassSheen
 import dev.pi.mobile.theme.PiCard
 import dev.pi.mobile.theme.PiForeground
 import dev.pi.mobile.theme.PiGlass
@@ -105,19 +108,28 @@ internal fun ChatHeader(
   actionLabel: String? = null,
   actionGlyph: Int? = null,
   onAction: (() -> Unit)? = null,
-  /** A blue progress line under the bar while a turn runs. */
+  /** An accent progress line under the bar while a turn runs. */
   live: Boolean = false,
 ) {
-  Column(modifier.fillMaxWidth().background(PiGlass)) {
+  Column(
+    modifier
+      .fillMaxWidth()
+      .padding(
+        top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + PiSpace.x2,
+        start = PiSpace.Bar,
+        end = PiSpace.Bar,
+        bottom = PiSpace.x2,
+      )
+      .clip(PiBarShape)
+      .background(PiGlass)
+      .drawBehind { drawRect(PiGlassSheen) }
+      .border(PiSpace.Hairline, PiGlassEdge, PiBarShape),
+  ) {
     Box(
       Modifier
         .fillMaxWidth()
         .heightIn(min = PiSpace.Header)
-        .padding(
-          top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding(),
-          start = PiSpace.x2,
-          end = PiSpace.x2,
-        ),
+        .padding(horizontal = PiSpace.x2),
     ) {
       if (onBack != null) {
         PiGlassButton(
@@ -163,8 +175,10 @@ internal fun ChatHeader(
         )
       }
     }
-    GlassHairline()
-    if (live) PiLiveRule(live = true)
+    if (live) {
+      GlassHairline()
+      PiLiveRule(live = true)
+    }
   }
 }
 
